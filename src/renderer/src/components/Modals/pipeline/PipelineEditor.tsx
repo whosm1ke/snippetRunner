@@ -42,10 +42,12 @@ function AddButton({ kind, name, hint, onClick }: { kind: NodeKind; name: string
   );
 }
 
-function newNode(kind: NodeKind, nodes: PipelineNode[], after: PipelineNode | undefined, target: Partial<PipelineNode>): PipelineNode {
+function newNode(kind: NodeKind, nodes: PipelineNode[], edges: PipelineEdge[], selectedId: string | null, target: Partial<PipelineNode>): PipelineNode {
+  const after = nodes.find((n) => n.id === selectedId) ?? nodes.at(-1);
+  const connected = after !== undefined && edges.some((e) => e.from === after.id || e.to === after.id);
   return {
     id: newId('node'), kind, snippetId: '', subPipelineId: '', groupId: '', delaySeconds: 5, label: '',
-    retries: 0, retryDelaySeconds: 5, joinMode: 'any', ...freeNodePosition(nodes, after), ...target,
+    retries: 0, retryDelaySeconds: 5, joinMode: 'any', ...freeNodePosition(nodes, after, nodes.length > 1 && !connected), ...target,
   };
 }
 
@@ -91,7 +93,7 @@ export function PipelineEditor({ editingId }: { editingId: string | null }) {
       showToast(`A pipeline can have ${LIMITS.steps} steps at most`, 'error');
       return;
     }
-    const node = newNode(kind, nodes, nodes.find((n) => selection?.type === 'node' && n.id === selection.id), target);
+    const node = newNode(kind, nodes, edges, selection?.type === 'node' ? selection.id : null, target);
     setNodes([...nodes, node]);
     setSelection({ type: 'node', id: node.id });
     setFitViewSignal((v) => v + 1); // the new step may lie outside what is in view

@@ -14,10 +14,16 @@ type Place = Pick<PipelineNode, 'x' | 'y'>;
 const FIRST: Place = { x: 60, y: 60 };
 const GAP = { x: 110, y: 32 }; // across: room for the label of a connection
 
-/** Where a newly added step goes: to the right of `after`, the one it most likely follows, and below whatever is there already. */
-export function freeNodePosition(nodes: Place[], after: Place | undefined = nodes.at(-1)): Place {
+/**
+ * Where a newly added step goes: to the right of `after`, the one it most
+ * likely follows, and below whatever is there already. With `beside` it goes
+ * into the same column instead: steps added one after another and not
+ * connected yet would otherwise stand in a row, and a connection from the
+ * first to the third would run unseen behind the second.
+ */
+export function freeNodePosition(nodes: Place[], after: Place | undefined = nodes.at(-1), beside = false): Place {
   if (!after) return FIRST;
-  const x = after.x + NODE_WIDTH + GAP.x;
+  const x = beside ? after.x : after.x + NODE_WIDTH + GAP.x;
   let { y } = after;
   const inTheWay = () => nodes.find((n) => Math.abs(n.x - x) < NODE_WIDTH + 20 && Math.abs(n.y - y) < NODE_HEIGHT + GAP.y / 2);
   for (let n = inTheWay(); n; n = inTheWay()) y = n.y + NODE_HEIGHT + GAP.y;

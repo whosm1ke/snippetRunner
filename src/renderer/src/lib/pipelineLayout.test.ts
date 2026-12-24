@@ -17,6 +17,13 @@ describe('freeNodePosition', () => {
     expect(third.y).toBeGreaterThanOrEqual(second.y + NODE_HEIGHT);
   });
 
+  it('stacks steps that are not connected yet, so that every connection from the first can be seen', () => {
+    const first = freeNodePosition([]);
+    const second = freeNodePosition([first], first);
+    const third = freeNodePosition([first, second], second, true);
+    expect(third).toEqual({ x: second.x, y: second.y + NODE_HEIGHT + 32 });
+  });
+
   it('never covers another step', () => {
     const nodes: { x: number; y: number }[] = [];
     for (let i = 0; i < 50; i++) nodes.push(freeNodePosition(nodes, nodes[(i * 7) % Math.max(nodes.length, 1)]));
