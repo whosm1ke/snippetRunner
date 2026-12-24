@@ -7,8 +7,10 @@
 import { useState } from 'react';
 import { RotateCcw, Check, Copy, X, Terminal, ChevronDown } from 'lucide-react';
 import type { HistoryEntry } from '@shared/types';
-import { escapeHtml, timeAgo } from '../../lib/utils';
+import { timeAgo } from '../../lib/utils';
+import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { Dialog } from '../shared/Dialog';
+import { FieldError } from '../shared/FieldError';
 import { useHistoryStore, closeHistory, clearHistory, rerunFromHistory, setHistoryQuery } from '../../store/useHistoryStore';
 
 function HistoryItem({ entry }: { entry: HistoryEntry }) {
@@ -20,19 +22,25 @@ function HistoryItem({ entry }: { entry: HistoryEntry }) {
   // pointless scrolling to see just a few entries at once.
   const [outputOpen, setOutputOpen] = useState(false);
   const hasOutput = Boolean(entry.stdoutPreview || entry.stderrPreview);
+  const running = useHistoryStore().rerunning.includes(entry.id);
+  const [cantRerun, setCantRerun] = useState<string | null>(null);
+  const ok = entry.exitCode === 0;
 
   return (
     <div className="history-item">
       <div className="history-item-header">
-        <span className={`status-dot ${entry.exitCode === 0 ? 'ok' : 'error'}`} />
-        <span className="history-item-name">{escapeHtml(entry.snippetName || 'Untitled')}</span>
-        <span className="history-item-time">{escapeHtml(timeAgo(entry.startedAt))}</span>
+        <span className={`status-dot ${ok ? 'ok' : 'error'}`} role="img" aria-label={ok ? 'Succeeded' : 'Failed'} />
+        <span className="history-item-name">{entry.snippetName || 'Untitled'}</span>
+        <span className="history-item-time">
+          {ok ? '' : `exit code ${entry.exitCode} · `}
+          {timeAgo(entry.startedAt)}
+        </span>
       </div>
       <div className="history-item-command">{entry.command}</div>
       <div className="history-item-actions">
-        <button type="button" className="btn" onClick={() => rerunFromHistory(entry)}>
-          <RotateCcw size={12} />
-          <span>Re-run</span>
+        <button type="button" className="btn" disabled={running} onClick={async () => setCantRerun(await rerunFromHistory(entry))}>
+          <RotateCcw size={12} className={running ? 'spin' : undefined} />
+          <span>{running ? 'Running…' : 'Re-run'}</span>
         </button>
         <button
           type="button"
@@ -56,13 +64,14 @@ function HistoryItem({ entry }: { entry: HistoryEntry }) {
           )}
         </button>
         {hasOutput && (
-          <button type="button" className="btn" onClick={() => setOutputOpen((v) => !v)}>
+          <button type="button" className="btn" aria-expanded={outputOpen} onClick={() => setOutputOpen((v) => !v)}>
             <Terminal size={12} />
             <span>Output</span>
             <ChevronDown size={12} className={'history-output-chevron' + (outputOpen ? ' open' : '')} />
           </button>
         )}
       </div>
+      <FieldError id={`rerun-${entry.id}`} message={cantRerun} />
       {outputOpen && hasOutput && (
         <div className="card-output history-item-output">
           <div className="card-output-body no-scrollbar">
@@ -76,7 +85,8 @@ function HistoryItem({ entry }: { entry: HistoryEntry }) {
 }
 
 export function HistoryDrawer() {
-  const { open, entries, query } = useHistoryStore();
+  const { open, status, entries, query } = useHistoryStore();
+  const [confirmClear, setConfirmClear] = useState(false);
   if (!open) return null;
 
   const q = query.trim().toLowerCase();
@@ -88,33 +98,51 @@ export function HistoryDrawer() {
         `${e.snippetName || ''} ${e.command || ''} ${e.stdoutPreview || ''} ${e.stderrPreview || ''}`.toLowerCase().includes(q),
       )
     : entries;
+  const emptyText =
+    status === 'loading' ? 'Loading…'
+    : status === 'failed' ? 'The run history could not be read. Close this and open it again.'
+    : entries.length === 0 ? 'Nothing has run yet. Every run will be listed here.'
+    : `No run matches "${query.trim()}". The search looks at names, commands and output.`;
 
   return (
-    <Dialog labelledBy="historyTitle" overlayClassName="drawer-overlay" className="drawer" returnToSearch onRequestClose={closeHistory}>
-      <div className="drawer-header">
-        <h2 id="historyTitle">Run history</h2>
-        <div className="drawer-header-actions">
-          <button type="button" className="btn btn-ghost btn-danger" onClick={() => clearHistory()}>
-            Clear
-          </button>
-          <button type="button" className="icon-btn" title="Close (Esc)" onClick={closeHistory}>
-            <X size={16} />
-          </button>
+    <>
+      <Dialog labelledBy="historyTitle" overlayClassName="drawer-overlay" className="drawer" returnToSearch onRequestClose={closeHistory} onEscape={closeHistory}>
+        <div className="drawer-header">
+          <h2 id="historyTitle">Run history</h2>
+          <div className="drawer-header-actions">
+            <button type="button" className="btn btn-ghost btn-danger" disabled={entries.length === 0} onClick={() => setConfirmClear(true)}>
+              Clear
+            </button>
+            <button type="button" className="icon-btn" title="Close (Esc)" onClick={closeHistory}>
+              <X size={16} />
+            </button>
+          </div>
         </div>
-      </div>
-      <div className="drawer-search-row">
-        <input
-          type="text"
-          className="drawer-search"
-          placeholder="Search history…"
-          autoComplete="off"
-          value={query}
-          onChange={(e) => setHistoryQuery(e.target.value)}
+        <div className="drawer-search-row">
+          <input
+            type="text"
+            className="drawer-search"
+            aria-label="Search run history"
+            placeholder="Search history…"
+            autoComplete="off"
+            value={query}
+            onChange={(e) => setHistoryQuery(e.target.value)}
+          />
+        </div>
+        <div className="drawer-body no-scrollbar">
+          {visible.length === 0 ? <div className="history-empty">{emptyText}</div> : visible.map((entry) => <HistoryItem key={entry.id} entry={entry} />)}
+        </div>
+      </Dialog>
+      {confirmClear && (
+        <ConfirmDialog
+          title="Clear the run history?"
+          text={`All ${entries.length} entries and their output will be deleted. This can't be undone.`}
+          confirmLabel="Clear history"
+          cancelLabel="Keep it"
+          onConfirm={() => { setConfirmClear(false); void clearHistory(); }}
+          onCancel={() => setConfirmClear(false)}
         />
-      </div>
-      <div className="drawer-body no-scrollbar">
-        {visible.length === 0 ? <div className="history-empty">No matching commands.</div> : visible.map((entry) => <HistoryItem key={entry.id} entry={entry} />)}
-      </div>
-    </Dialog>
+      )}
+    </>
   );
 }

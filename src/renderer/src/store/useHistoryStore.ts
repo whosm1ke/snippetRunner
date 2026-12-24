@@ -1,27 +1,36 @@
 // useHistoryStore.ts — the run-history drawer's data + open/closed state.
-// Ported from modules/history-drawer.js. Same imperative-API-over-Zustand
-// pattern as useToastStore.ts: openHistory()/closeHistory()/isHistoryOpen()
-// stay callable exactly as before from every not-yet-ported module (via
-// modules/history-drawer.js, now a re-export shim).
 import { create } from 'zustand';
-import type { HistoryEntry } from '@shared/types';
+import type { HistoryEntry, Snippet } from '@shared/types';
+import { state } from '../../modules/state';
+import { showToast } from '../lib/toast';
+import { planRerun } from './historyRerun';
 
 interface HistoryState {
   open: boolean;
+  status: 'loading' | 'ready' | 'failed';
   entries: HistoryEntry[];
   query: string;
+  rerunning: string[]; // ids of entries whose command is running again right now
 }
 
-const useStore = create<HistoryState>(() => ({ open: false, entries: [], query: '' }));
+const useStore = create<HistoryState>(() => ({ open: false, status: 'loading', entries: [], query: '', rerunning: [] }));
 
 export function useHistoryStore(): HistoryState {
   return useStore();
 }
 
+async function loadEntries(): Promise<void> {
+  try {
+    useStore.setState({ entries: await window.electronAPI.getHistory(), status: 'ready' });
+  } catch (err) {
+    console.error('Reading run history failed:', err);
+    useStore.setState({ status: 'failed' });
+  }
+}
+
 export async function openHistory(): Promise<void> {
   useStore.setState({ open: true, query: '' });
-  const entries = await window.electronAPI.getHistory();
-  useStore.setState({ entries });
+  await loadEntries();
 }
 
 export function closeHistory(): void {
@@ -37,16 +46,31 @@ export function setHistoryQuery(query: string): void {
 }
 
 export async function clearHistory(): Promise<void> {
-  const entries = await window.electronAPI.clearHistory();
-  useStore.setState({ entries, query: '' });
+  try {
+    useStore.setState({ entries: await window.electronAPI.clearHistory(), query: '' });
+  } catch (err) {
+    console.error('Clearing run history failed:', err);
+    showToast('Not cleared: the history file is read-only or in use. Try again in a moment.', 'error');
+  }
 }
 
-export async function rerunFromHistory(entry: HistoryEntry): Promise<void> {
-  closeHistory();
-  await window.electronAPI.runCommand({
-    command: entry.command,
-    snippetId: entry.snippetId,
-    snippetName: entry.snippetName,
-  });
-  await openHistory();
+/** Runs an entry's command again the way its snippet runs. Resolves to the reason when it can't. */
+export async function rerunFromHistory(entry: HistoryEntry): Promise<string | null> {
+  if (useStore.getState().rerunning.includes(entry.id)) return null;
+  const plan = planRerun(entry, state.snippets as Snippet[], await window.electronAPI.getVariables());
+  if (!plan.ok) return plan.reason;
+
+  const { snippet, command, steps } = plan;
+  const how = { snippetId: snippet.id, snippetName: snippet.name, cwd: snippet.cwd, shell: snippet.shell, elevated: snippet.elevated, env: snippet.env, ssh: snippet.ssh };
+  useStore.setState((s) => ({ rerunning: [...s.rerunning, entry.id] }));
+  try {
+    const code = steps
+      ? (await window.electronAPI.runSequence({ ...how, steps, stopOnError: snippet.stopOnStepError })).overallCode
+      : (await window.electronAPI.runCommand({ ...how, command, stdin: snippet.stdin })).code;
+    showToast(code === 0 ? `"${snippet.name}" finished successfully` : `"${snippet.name}" failed (exit code ${code})`, code === 0 ? 'info' : 'error');
+  } finally {
+    useStore.setState((s) => ({ rerunning: s.rerunning.filter((id) => id !== entry.id) }));
+    if (isHistoryOpen()) await loadEntries(); // closed meanwhile: don't pop up over whatever the user does now
+  }
+  return null;
 }

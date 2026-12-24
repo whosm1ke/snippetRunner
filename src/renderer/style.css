@@ -1989,7 +1989,10 @@ select.field-input {
   background: rgba(0, 0, 0, 0.4);
   display: flex;
   justify-content: flex-end;
-  z-index: 90;
+  /* Above .screen (100): clicking a run's notification opens this drawer over
+     whatever screen was left open, and at 90 it opened unseen behind it.
+     Below .modal-overlay (150). */
+  z-index: 120;
   animation: fade-in 0.15s ease both;
 }
 

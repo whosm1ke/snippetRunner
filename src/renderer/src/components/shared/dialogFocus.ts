@@ -68,7 +68,12 @@ interface DialogFocusOptions {
   /** CSS selector of the field to start in; the dialog itself when omitted. */
   initialFocus?: string;
   returnToSearch?: boolean;
-  /** Takes Escape over completely. Only for a dialog keyboard.ts doesn't know about. */
+  /**
+   * Takes Escape over completely, ahead of lib/keyboard.ts: for a dialog that
+   * file doesn't know about, or one that can be on top of a screen it would
+   * close first. Not for a dialog with dropdowns in it — they need to see
+   * Escape before the dialog does.
+   */
   onEscape?: () => void;
 }
 
