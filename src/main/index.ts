@@ -39,7 +39,20 @@ process.on('unhandledRejection', (reason) => {
 
 const HOTKEYS = ['Control+Shift+Space', 'Alt+Space'];
 
-app.whenReady().then(() => {
+// Only one copy may run per data folder. Closing the launcher only hides it,
+// so starting it again from the Start menu is the natural way to look for it
+// — and a second copy would run every schedule and trigger twice and
+// overwrite the first one's files. It asks the running copy to show itself
+// and leaves before touching anything. Installed and portable builds share
+// the data folder, so they share this lock too.
+if (app.requestSingleInstanceLock()) {
+  app.on('second-instance', () => showWindow());
+  app.whenReady().then(start);
+} else {
+  app.exit(0);
+}
+
+function start(): void {
   ensureSnippetsFile();
   ensureHistoryFile();
   registerIpcHandlers();
@@ -75,7 +88,7 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow(appIcon);
     else showWindow();
   });
-});
+}
 
 app.on('window-all-closed', () => {
   // Keep the app alive in the background (tray + hotkey stay functional),
