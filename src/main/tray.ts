@@ -2,7 +2,7 @@
 // first-run hint notification pointing new users at the hotkey/tray.
 import { Tray, Menu, app, Notification, type NativeImage } from 'electron';
 import { toggleWindow } from './window';
-import { writeAppSettings } from './storage/app-settings';
+import { updateAppSettings } from './storage/app-settings';
 import type { AppSettings } from '@shared/types';
 
 let tray: Tray | null = null;
@@ -45,5 +45,5 @@ export function maybeShowTrayHint(appSettings: AppSettings, activeHotkeyLabel: s
   } catch (err) {
     console.error('Failed to show tray hint notification:', err);
   }
-  writeAppSettings({ ...appSettings, hasShownTrayHint: true });
+  updateAppSettings((settings) => ({ ...settings, hasShownTrayHint: true }));
 }

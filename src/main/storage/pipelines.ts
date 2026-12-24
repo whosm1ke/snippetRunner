@@ -14,6 +14,9 @@
 import fs from 'node:fs';
 import { PIPELINES_FILE } from '../paths';
 import { readJsonFileSafe, writeJsonFileAtomic } from '../json-file';
+import { pushToWindow } from '../window-push';
+import { keepInventedIds } from './ids';
+import { mergeRunStats } from './run-stats';
 import type { Pipeline } from '@shared/types';
 import { PipelineSchema } from '@shared/types';
 
@@ -25,11 +28,29 @@ export function sanitizePipeline(p: unknown): Pipeline {
 export function readPipelines(): Pipeline[] {
   if (!fs.existsSync(PIPELINES_FILE)) return [];
   const parsed = readJsonFileSafe<Pipeline[]>(PIPELINES_FILE, [], Array.isArray);
-  return parsed.map(sanitizePipeline);
+  const pipelines = parsed.map(sanitizePipeline);
+  keepInventedIds(parsed, () => writePipelines(pipelines));
+  return pipelines;
 }
 
 export function writePipelines(pipelines: unknown): Pipeline[] {
   const sanitized = Array.isArray(pipelines) ? pipelines.map(sanitizePipeline) : [];
   writeJsonFileAtomic(PIPELINES_FILE, sanitized);
   return sanitized;
+}
+
+/** The main process's own way to change pipelines — same contract as snippets.ts's updateSnippets(). */
+export function updatePipelines(mutate: (pipelines: Pipeline[]) => Pipeline[] | null): Pipeline[] {
+  const current = readPipelines();
+  const next = mutate(current);
+  if (!next) return current;
+  const saved = writePipelines(next);
+  pushToWindow('pipelines-changed', saved);
+  return saved;
+}
+
+/** Saves the window's whole edited list, keeping newer schedule stats that the main process wrote since the window last loaded it. */
+export function savePipelinesFromWindow(pipelines: unknown): Pipeline[] {
+  if (!Array.isArray(pipelines)) throw new Error('Pipelines payload must be an array.');
+  return writePipelines(mergeRunStats(pipelines.map(sanitizePipeline), readPipelines()));
 }

@@ -9,9 +9,14 @@
 // no-op stub.
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
+
+// One private folder per test file (Vitest loads this module afresh for each
+// of them), so storage tests running in parallel never share a data file.
+export const testDataDir = path.join(os.tmpdir(), 'snippet-runner-vitest', crypto.randomUUID());
 
 export const app = {
-  getPath: (name: string) => path.join(os.tmpdir(), 'snippet-runner-vitest', name),
+  getPath: (name: string) => path.join(testDataDir, name),
   getName: () => 'snippet-runner-vitest',
   getVersion: () => '0.0.0-test',
   isPackaged: false,
@@ -23,11 +28,16 @@ export const app = {
   quit: () => {},
 };
 
+/** Every notification the code under test has shown, newest last. */
+export const shownNotifications: { title?: string; body?: string }[] = [];
+
 export class Notification {
   static isSupported() {
-    return false;
+    return true;
   }
-  constructor(_opts: unknown) {}
+  constructor(opts: { title?: string; body?: string }) {
+    shownNotifications.push(opts);
+  }
   show() {}
   on() {}
 }
@@ -77,6 +87,18 @@ export class Tray {
   setContextMenu() {}
   on() {}
 }
+
+// Reversible and visibly not plaintext, with the same per-value overhead a
+// real AES-GCM blob has (prefix + nonce + tag), so length caps are realistic.
+const CIPHER_OVERHEAD = Buffer.alloc(31, 0x2e);
+export const safeStorage = {
+  isEncryptionAvailable: () => true,
+  encryptString: (text: string) => Buffer.concat([CIPHER_OVERHEAD, Buffer.from(text, 'utf8').map((b) => b ^ 0x5a)]),
+  decryptString: (blob: Buffer) => {
+    if (!blob.subarray(0, 31).equals(CIPHER_OVERHEAD)) throw new Error('Error while decrypting the ciphertext');
+    return Buffer.from(blob.subarray(31).map((b) => b ^ 0x5a)).toString('utf8');
+  },
+};
 
 export const Menu = { buildFromTemplate: () => ({}) };
 export const contextBridge = { exposeInMainWorld: () => {} };

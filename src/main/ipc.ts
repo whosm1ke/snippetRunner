@@ -24,8 +24,8 @@ import * as variablesStore from './storage/variables';
 import * as groupsStore from './storage/groups';
 import * as pipelinesStore from './storage/pipelines';
 import * as librariesStore from './storage/libraries';
+import { loadForWindow, assertWindowHasList } from './storage/window-copy';
 import * as updater from './updater';
-import crypto from 'node:crypto';
 import { startTriggerServer, stopTriggerServer, isTriggerServerRunning } from './triggerServer';
 
 import type {
@@ -154,11 +154,12 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('load-snippets', async () => {
-    return snippetsStore.readSnippets();
+    return loadForWindow('snippets');
   });
 
   ipcMain.handle('save-snippets', async (_event: IpcMainInvokeEvent, snippets: unknown) => {
-    return snippetsStore.writeSnippets(snippets);
+    assertWindowHasList('snippets');
+    return snippetsStore.saveSnippetsFromWindow(snippets);
   });
 
   ipcMain.handle('extract-captures', async (_event: IpcMainInvokeEvent, captures: Capture[] | null, text: string) => {
@@ -233,7 +234,7 @@ export function registerIpcHandlers(): void {
     }
     const ok = registerHotkey(accelerator);
     if (ok) {
-      appSettingsStore.writeAppSettings({ ...appSettingsStore.readAppSettings(), hotkey: accelerator });
+      appSettingsStore.updateAppSettings((settings) => ({ ...settings, hotkey: accelerator }));
       return { ok: true, active: getCurrentHotkey() };
     }
     return {
@@ -244,27 +245,30 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('get-variables', async () => {
-    return variablesStore.readVariables();
+    return loadForWindow('variables');
   });
 
   ipcMain.handle('save-variables', async (_event: IpcMainInvokeEvent, vars: unknown) => {
+    assertWindowHasList('variables');
     return variablesStore.writeVariables(vars);
   });
 
   ipcMain.handle('get-groups', async () => {
-    return groupsStore.readGroups();
+    return loadForWindow('groups');
   });
 
   ipcMain.handle('save-groups', async (_event: IpcMainInvokeEvent, groups: unknown) => {
-    return groupsStore.writeGroups(groups);
+    assertWindowHasList('groups');
+    return groupsStore.saveGroupsFromWindow(groups);
   });
 
   ipcMain.handle('get-pipelines', async () => {
-    return pipelinesStore.readPipelines();
+    return loadForWindow('pipelines');
   });
 
   ipcMain.handle('save-pipelines', async (_event: IpcMainInvokeEvent, pipelines: unknown) => {
-    return pipelinesStore.writePipelines(pipelines);
+    assertWindowHasList('pipelines');
+    return pipelinesStore.savePipelinesFromWindow(pipelines);
   });
 
   // Backs the Health panel's "missing working directory" check — a plain
@@ -386,19 +390,20 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('set-trigger-config', async (_event: IpcMainInvokeEvent, patch: { enabled?: boolean; port?: number }) => {
-    const settings = appSettingsStore.readAppSettings();
-    const port = Number.isFinite(patch.port) ? Math.min(65535, Math.max(1024, Math.round(patch.port as number))) : settings.trigger.port;
-    const trigger: TriggerConfig = { ...settings.trigger, port, enabled: Boolean(patch.enabled ?? settings.trigger.enabled) };
-    appSettingsStore.writeAppSettings({ ...settings, trigger });
+    const { trigger } = appSettingsStore.updateAppSettings((settings) => {
+      const port = Number.isFinite(patch.port) ? Math.min(65535, Math.max(1024, Math.round(patch.port as number))) : settings.trigger.port;
+      return { ...settings, trigger: { ...settings.trigger, port, enabled: Boolean(patch.enabled ?? settings.trigger.enabled) } };
+    });
     if (trigger.enabled) startTriggerServer(trigger.port);
     else stopTriggerServer();
     return { ...trigger, running: isTriggerServerRunning() };
   });
 
   ipcMain.handle('regenerate-trigger-token', async () => {
-    const settings = appSettingsStore.readAppSettings();
-    const trigger: TriggerConfig = { ...settings.trigger, token: crypto.randomBytes(24).toString('hex') };
-    appSettingsStore.writeAppSettings({ ...settings, trigger });
+    const { trigger } = appSettingsStore.updateAppSettings((settings) => ({
+      ...settings,
+      trigger: { ...settings.trigger, token: appSettingsStore.newTriggerToken() },
+    }));
     // A live server reads the token fresh from disk on every request (see
     // triggerServer.ts's handleRequest), so no restart is needed here.
     return { ...trigger, running: isTriggerServerRunning() };

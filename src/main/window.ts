@@ -2,7 +2,8 @@
 // and (since the window became user-resizable) persisting/restoring its size.
 import path from 'node:path';
 import { app, BrowserWindow, screen, type NativeImage } from 'electron';
-import { readAppSettings, writeAppSettings } from './storage/app-settings';
+import { readAppSettings, updateAppSettings } from './storage/app-settings';
+import { setWindowSender } from './window-push';
 
 export const WINDOW_WIDTH = 760;
 export const WINDOW_HEIGHT = 620;
@@ -39,8 +40,7 @@ export function suppressNextBlurHide(ms = 2000): void {
 /** Persists the window's current size to app-settings.json — merged in, not overwriting the rest (hotkey, hasShownTrayHint). */
 function saveWindowSize(win: BrowserWindow): void {
   const [width, height] = win.getSize();
-  const settings = readAppSettings();
-  writeAppSettings({ ...settings, windowSize: { width, height } });
+  updateAppSettings((settings) => ({ ...settings, windowSize: { width, height } }));
 }
 
 // 'resize' fires continuously while the user drags an edge — debounced so a
@@ -114,6 +114,10 @@ export function createWindow(appIcon: NativeImage): BrowserWindow {
       sandbox: true,
       spellcheck: false,
     },
+  });
+
+  setWindowSender((channel, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
   });
 
   loadRendererContent(mainWindow);

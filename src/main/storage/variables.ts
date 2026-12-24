@@ -16,6 +16,8 @@ import fs from 'node:fs';
 import { safeStorage } from 'electron';
 import { VARIABLES_FILE } from '../paths';
 import { readJsonFileSafe, writeJsonFileAtomic } from '../json-file';
+import { pushToWindow } from '../window-push';
+import { keepInventedIds } from './ids';
 import type { Variable } from '@shared/types';
 import { VariableSchema } from '@shared/types';
 
@@ -45,7 +47,9 @@ function decryptSecret(value: string): string {
 export function readVariables(): Variable[] {
   if (!fs.existsSync(VARIABLES_FILE)) return [];
   const parsed = readJsonFileSafe<Variable[]>(VARIABLES_FILE, [], Array.isArray);
-  return parsed.map(sanitizeVariable).map((v) => (v.secret ? { ...v, value: decryptSecret(v.value) } : v));
+  const variables = parsed.map(sanitizeVariable).map((v) => (v.secret ? { ...v, value: decryptSecret(v.value) } : v));
+  keepInventedIds(parsed, () => writeVariables(variables));
+  return variables;
 }
 
 export function writeVariables(vars: unknown): Variable[] {
@@ -53,6 +57,16 @@ export function writeVariables(vars: unknown): Variable[] {
   const toDisk = sanitized.map((v) => (v.secret ? { ...v, value: encryptSecret(v.value) } : v));
   writeJsonFileAtomic(VARIABLES_FILE, toDisk);
   return sanitized; // callers always get plaintext back, never the on-disk ciphertext
+}
+
+/** The main process's own way to change variables — same contract as snippets.ts's updateSnippets(). */
+export function updateVariables(mutate: (variables: Variable[]) => Variable[] | null): Variable[] {
+  const current = readVariables();
+  const next = mutate(current);
+  if (!next) return current;
+  const saved = writeVariables(next);
+  pushToWindow('variables-refreshed', saved);
+  return saved;
 }
 
 /** Whether this machine can actually encrypt secrets — surfaced to the renderer so it can warn rather than silently storing plaintext. */

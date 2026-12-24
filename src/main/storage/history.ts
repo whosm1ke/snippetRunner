@@ -29,8 +29,10 @@ export function appendHistory(entry: HistoryEntry): HistoryEntry[] {
     writeJsonFileAtomic(HISTORY_FILE, trimmed);
     return trimmed;
   } catch (err) {
+    // The run already happened: a history file that is locked or read-only
+    // must not turn its result into an error.
     console.error('Failed to append history:', err);
-    return readHistory();
+    return [];
   }
 }
 

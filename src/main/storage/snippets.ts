@@ -8,6 +8,9 @@
 import fs from 'node:fs';
 import { SNIPPETS_FILE } from '../paths';
 import { readJsonFileSafe, writeJsonFileAtomic } from '../json-file';
+import { pushToWindow } from '../window-push';
+import { keepInventedIds } from './ids';
+import { mergeRunStats } from './run-stats';
 import type { Snippet } from '@shared/types';
 import { SnippetSchema, VALID_SHELLS } from '@shared/types';
 
@@ -173,7 +176,9 @@ export function ensureSnippetsFile(): void {
 export function readSnippets(): Snippet[] {
   ensureSnippetsFile();
   const parsed = readJsonFileSafe<Record<string, unknown>[]>(SNIPPETS_FILE, DEFAULT_SNIPPETS as unknown as Record<string, unknown>[], Array.isArray);
-  return parsed.map(sanitizeSnippet);
+  const snippets = parsed.map(sanitizeSnippet);
+  keepInventedIds(parsed, () => writeSnippets(snippets));
+  return snippets;
 }
 
 export function writeSnippets(snippets: unknown): Snippet[] {
@@ -183,4 +188,41 @@ export function writeSnippets(snippets: unknown): Snippet[] {
   const sanitized = snippets.map(sanitizeSnippet);
   writeJsonFileAtomic(SNIPPETS_FILE, sanitized);
   return sanitized;
+}
+
+/**
+ * The main process's own way to change snippets: reads the file, applies
+ * `mutate`, writes, and tells the window — all without a gap, so an edit the
+ * user saved in the meantime is never overwritten. Never keep a list from
+ * readSnippets() across an `await` and write it back; call this afterwards.
+ * `mutate` returns null when there is nothing to change.
+ */
+export function updateSnippets(mutate: (snippets: Snippet[]) => Snippet[] | null): Snippet[] {
+  const current = readSnippets();
+  const next = mutate(current);
+  if (!next) return current;
+  const saved = writeSnippets(next);
+  pushToWindow('snippets-changed', saved);
+  return saved;
+}
+
+/** Saves the window's whole edited list, keeping newer run stats that the main process wrote since the window last loaded it. */
+export function saveSnippetsFromWindow(snippets: unknown): Snippet[] {
+  if (!Array.isArray(snippets)) throw new Error('Snippets payload must be an array.');
+  return writeSnippets(mergeRunStats(snippets.map(sanitizeSnippet), readSnippets()));
+}
+
+/** Counts one finished run of a snippet. Does nothing if it was deleted while it ran, and never throws: the run itself already happened. */
+export function recordSnippetRun(snippetId: string): void {
+  try {
+    updateSnippets((snippets) => {
+      const snippet = snippets.find((s) => s.id === snippetId);
+      if (!snippet) return null;
+      snippet.runCount += 1;
+      snippet.lastRunAt = new Date().toISOString();
+      return snippets;
+    });
+  } catch (err) {
+    console.error('Could not record a run:', err);
+  }
 }
