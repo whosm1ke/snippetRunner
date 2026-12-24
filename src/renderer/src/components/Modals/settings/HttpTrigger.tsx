@@ -9,6 +9,9 @@ import { IconButton } from '../../shared/IconButton';
 import { errorText } from '../../../lib/errors';
 import { showToast } from '../../../lib/toast';
 import { CopyButton } from '../../shared/CopyButton';
+import { SnippetPickerField } from '../../shared/SnippetPicker';
+import { useSnippetsVersion } from '../../../store/useSnippetsVersion';
+import { state } from '../../../../modules/state';
 import { Toggle } from './Setting';
 
 type Config = TriggerConfig & { running: boolean };
@@ -19,6 +22,8 @@ export function HttpTrigger() {
   const [portInput, setPortInput] = useState('');
   const [portProblem, setPortProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [chosen, setChosen] = useState('');
+  useSnippetsVersion();
 
   useEffect(() => {
     window.electronAPI.getTriggerConfig().then(
@@ -66,7 +71,8 @@ export function HttpTrigger() {
 
   const failed = config.enabled && !config.running && !busy;
   const problem = portProblem ?? (failed ? `Port ${config.port} could not be opened, most likely because another program uses it. Enter another port and click Save.` : null);
-  const url = `http://127.0.0.1:${config.port}/run/<snippetId>?token=${config.token}`;
+  const target = state.snippets.find((s) => s.id === chosen) ?? state.filtered[state.selectedIndex] ?? state.snippets[0];
+  const url = `http://127.0.0.1:${config.port}/run/${target ? encodeURIComponent(target.id) : '<snippetId>'}?token=${config.token}`;
 
   return (
     <section className="settings-group" aria-label="HTTP trigger">
@@ -105,12 +111,15 @@ export function HttpTrigger() {
       </div>
 
       <div>
-        <span className="field-label" id="triggerAddressLabel">Address</span>
+        <div className="settings-line trigger-target">
+          <span className="field-label" id="triggerAddressLabel">Address that starts</span>
+          <SnippetPickerField value={target?.id ?? ''} onChange={setChosen} snippets={state.snippets} label="Address that starts" />
+        </div>
         <div className="settings-line">
           <span className="trigger-address mono cut" aria-labelledby="triggerAddressLabel" data-tip-cut="">POST {url}</span>
           <CopyButton label="Copy address" text={url} />
         </div>
-        <p className="field-hint">Only this computer can reach it. The snippet ID is in Details; Help says how to send values and how to run a group.</p>
+        <p className="field-hint">Copy it into the other program. Only this computer can reach it. Help says how to send values and how to run a group.</p>
       </div>
     </section>
   );

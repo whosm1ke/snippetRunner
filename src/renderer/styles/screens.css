@@ -335,6 +335,20 @@ body:has(.screen-full) .screen:not(.screen-full) {
   text-overflow: ellipsis;
 }
 
+.trigger-target {
+  margin-bottom: 6px;
+}
+
+.trigger-target .field-label {
+  flex: none;
+  margin: 0;
+}
+
+.trigger-target .snippet-picker-field {
+  flex: 0 1 260px;
+  min-width: 0;
+}
+
 .trigger-address {
   flex: 1;
   min-width: 0;
