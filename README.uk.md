@@ -116,7 +116,9 @@ npm start
 | <kbd>1</kbd> … <kbd>9</kbd> | Запустити одну з перших дев’яти, якщо ви не пишете в полі |
 | <kbd>Ctrl</kbd> <kbd>K</kbd> | Знайти будь-яку команду чи екран |
 | <kbd>Ctrl</kbd> <kbd>N</kbd> | Нова команда |
-| <kbd>Ctrl</kbd> <kbd>C</kbd>, <kbd>Ctrl</kbd> <kbd>D</kbd>, <kbd>Ctrl</kbd> <kbd>P</kbd> | Скопіювати, продублювати або закріпити відкриту команду |
+| <kbd>Ctrl</kbd> <kbd>C</kbd> | Скопіювати відкриту команду |
+| <kbd>Ctrl</kbd> <kbd>D</kbd> | Продублювати її |
+| <kbd>Ctrl</kbd> <kbd>P</kbd> | Закріпити або відкріпити її |
 | <kbd>Ctrl</kbd> <kbd>H</kbd> | Історія |
 | <kbd>Esc</kbd> | Закрити відкрите, а потім сховати вікно |
 

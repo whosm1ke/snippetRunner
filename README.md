@@ -114,7 +114,9 @@ Save it, press <kbd>Enter</kbd>, and it asks for the host.
 | <kbd>1</kbd> … <kbd>9</kbd> | Run one of the first nine, when you are not typing in a field |
 | <kbd>Ctrl</kbd> <kbd>K</kbd> | Find any snippet or screen |
 | <kbd>Ctrl</kbd> <kbd>N</kbd> | New snippet |
-| <kbd>Ctrl</kbd> <kbd>C</kbd>, <kbd>Ctrl</kbd> <kbd>D</kbd>, <kbd>Ctrl</kbd> <kbd>P</kbd> | Copy, duplicate or pin the open snippet |
+| <kbd>Ctrl</kbd> <kbd>C</kbd> | Copy the open snippet |
+| <kbd>Ctrl</kbd> <kbd>D</kbd> | Duplicate it |
+| <kbd>Ctrl</kbd> <kbd>P</kbd> | Pin or unpin it |
 | <kbd>Ctrl</kbd> <kbd>H</kbd> | History |
 | <kbd>Esc</kbd> | Close what is open, then hide the window |
 
