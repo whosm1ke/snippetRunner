@@ -14,16 +14,15 @@ import { showToast } from '../../lib/toast';
 import { ParamForm } from './ParamForm';
 import { state } from '../../../modules/state';
 import { togglePin, duplicateSnippet, deleteSnippet, undoDelete } from '../../lib/snippetsStore';
-import { runSnippet } from '../../lib/runEngine';
 import { syncCardRunUI } from '../../lib/runView';
-import { syncVariablesFromValues, refreshComputedVariablesFor } from '../../lib/variables';
+import { runFromCard, runWithValues } from '../../lib/cardActions';
+import { closeParamForm, paramFormOf } from '../../lib/paramForms';
 import { CardContextMenu } from './CardContextMenu';
 import { CopyAsDropdown } from './CopyAsDropdown';
 import { openModal } from '../../store/useEditorStore';
 import { openDetails } from '../../store/useDetailsStore';
 import { groupsForSnippet } from '../../store/useGroupsStore';
 import {
-  startBackground,
   stopBackground,
   restartBackground,
   syncCardBackgroundUI,
@@ -50,7 +49,6 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
   const restartBtnRef = useRef<HTMLButtonElement>(null);
   const copyBtnRef = useRef<HTMLButtonElement>(null);
   const copyCaretBtnRef = useRef<HTMLButtonElement>(null);
-  const [paramNames, setParamNames] = useState<string[] | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [copyLabel, setCopyLabel] = useState(false);
   const [copyOutputCopied, setCopyOutputCopied] = useState(false);
@@ -84,48 +82,15 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
     else syncCardRunUI(cardRef.current, snippet.id);
   });
 
+  const paramForm = paramFormOf(snippet.id);
+  const paramNames = paramForm ? snippetPlaceholders(snippet) : [];
+
   function closeOutput() {
     const record = outputFromProcess ? null : state.runs[snippet.id];
     if (record) record.closed = true;
     else if (state.runningProcesses[snippet.id]) state.runningProcesses[snippet.id].outputClosed = true;
     const output = cardRef.current?.querySelector<HTMLElement>('.card-output');
     if (output) output.hidden = true;
-  }
-
-  function proceedRun(values: Record<string, string> | null) {
-    void runSnippet(snippet, values);
-  }
-
-  async function handleRunClick(e: React.MouseEvent) {
-    e.stopPropagation();
-    if (paramNames) return; // form already open — use its own Run button
-    const names = snippetPlaceholders(snippet);
-    if (names.length > 0) {
-      // Refresh any COMPUTED variable among these names first, so the form
-      // ParamForm is about to prefill shows a live value instead of
-      // whatever manual/interval refresh last cached — see
-      // lib/variables.ts's own comment on why this matters.
-      await refreshComputedVariablesFor(names);
-      setParamNames(names);
-      return;
-    }
-    proceedRun(null);
-  }
-
-  async function handleStartStopClick(e: React.MouseEvent) {
-    e.stopPropagation();
-    if (isProcessRunning(snippet.id)) {
-      stopBackground(snippet);
-      return;
-    }
-    if (paramNames) return;
-    const names = snippetPlaceholders(snippet);
-    if (names.length > 0) {
-      await refreshComputedVariablesFor(names);
-      setParamNames(names);
-    } else {
-      void startBackground(snippet, null);
-    }
   }
 
   // Shared by the Delete button and the context menu's Delete item — kept
@@ -323,7 +288,7 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
       <div className="card-actions">
         {isProcessCard ? (
           <>
-            <button ref={startStopBtnRef} type="button" className="btn btn-small btn-primary bg-startstop-btn" onClick={handleStartStopClick}>
+            <button ref={startStopBtnRef} type="button" className="btn btn-small btn-primary bg-startstop-btn" onClick={(e) => { e.stopPropagation(); void (isProcessRunning(snippet.id) ? stopBackground(snippet) : runFromCard(snippet)); }}>
               {/* Overwritten imperatively by processEngine.ts's syncCardBackgroundUI as soon as this snippet's live status is known (see the useEffect above) — this is just the pre-sync initial paint. */}
               <Play size={13} fill="currentColor" stroke="none" />
               <span>Start</span>
@@ -343,7 +308,7 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
             </button>
           </>
         ) : (
-          <button type="button" className="btn btn-primary card-run-btn" onClick={handleRunClick}>
+          <button type="button" className="btn btn-primary card-run-btn" onClick={(e) => { e.stopPropagation(); void runFromCard(snippet); }}>
             <Play size={13} fill="currentColor" stroke="none" />
             <span>Run</span>
           </button>
@@ -409,30 +374,17 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
         </button>
       </div>
 
-      {/* Inserted before the output panel — matches the original's
-          card.insertBefore(paramFormEl, output). */}
-      {paramNames &&
-        (snippet.background ? (
-          <ParamForm
-            names={paramNames}
-            onCancel={() => setParamNames(null)}
-            onRun={(values) => {
-              setParamNames(null);
-              void syncVariablesFromValues(values);
-              void startBackground(snippet, values);
-            }}
-          />
-        ) : (
-          <ParamForm
-            names={paramNames}
-            onCancel={() => setParamNames(null)}
-            onRun={(values) => {
-              setParamNames(null);
-              syncVariablesFromValues(values);
-              proceedRun(values);
-            }}
-          />
-        ))}
+      {paramForm && paramNames.length > 0 && (
+        <ParamForm
+          names={paramNames}
+          initialValues={paramForm.values}
+          onValuesChange={(values) => { paramForm.values = values; }}
+          focusRequested={paramForm.focus}
+          onFocused={() => { paramForm.focus = false; }}
+          onCancel={() => closeParamForm(snippet.id)}
+          onRun={(values) => runWithValues(snippet, values)}
+        />
+      )}
 
       {/* The header and everything in the body are written by runView.ts/processEngine.ts — keep .card-output-body free of React children. */}
       <div className="card-output" hidden>
