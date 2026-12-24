@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Copy, Check, RefreshCw, Trash2, BookMarked, FolderOpen, Palette, SlidersHorizontal, Webhook, Database, HelpCircle } from 'lucide-react';
 import type { TriggerConfig, Library, WatchTrigger, Snippet } from '@shared/types';
+import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { FieldError } from '../shared/FieldError';
 import { FileOrFolderMenu } from '../shared/FileOrFolderMenu';
 import { SnippetPickerField } from '../shared/SnippetPicker';
@@ -351,34 +352,45 @@ function TriggersSection() {
   );
 }
 
-function LibraryRow({ library, onChanged }: { library: Library; onChanged: (result: { snippets?: import('@shared/types').Snippet[]; libraries: Library[] }) => void }) {
-  const [busy, setBusy] = useState(false);
+type LibraryChange = { snippets?: Snippet[]; libraries: Library[] };
+
+/** `busy`/`onBusy` are shared by all rows: main rewrites the whole subscription list after each download, so removing one library while another syncs would bring it back. */
+function LibraryRow({ library, busy, onBusy, onChanged }: { library: Library; busy: boolean; onBusy: (busy: boolean) => void; onChanged: (result: LibraryChange) => void }) {
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const name = library.name || library.url;
+  const count = (state.snippets as Snippet[]).filter((s) => s.externalSource === library.url).length;
 
   async function sync() {
-    setBusy(true);
-    const res = await window.electronAPI.syncLibrary(library.id);
-    setBusy(false);
-    if (res.ok) {
-      showToast(`Synced "${library.name || library.url}" — ${res.count} snippet(s)`);
-      onChanged(res);
-    } else {
-      showToast(res.error, 'error');
+    onBusy(true);
+    try {
+      const res = await window.electronAPI.syncLibrary(library.id);
+      if (res.ok) {
+        showToast(`Synced "${name}" — ${res.count} snippet(s)`);
+        onChanged(res);
+      } else {
+        showToast(`"${name}" was not synced: ${res.error}`, 'error');
+      }
+    } finally {
+      onBusy(false);
     }
   }
 
   async function remove() {
-    setBusy(true);
-    const res = await window.electronAPI.removeLibrary(library.id);
-    setBusy(false);
-    showToast(`Removed "${library.name || library.url}" and its snippets`);
-    onChanged(res);
+    setConfirmRemove(false);
+    onBusy(true);
+    try {
+      onChanged(await window.electronAPI.removeLibrary(library.id));
+      showToast(`Removed "${name}" and its snippets`);
+    } finally {
+      onBusy(false);
+    }
   }
 
   return (
     <div className="group-row">
       <div className="group-row-info">
         <div className="group-row-name">
-          <BookMarked size={13} /> {library.name || library.url}
+          <BookMarked size={13} /> {name}
         </div>
         <div className="group-row-count">
           {library.url} · {library.lastSyncedAt ? `synced ${timeAgo(library.lastSyncedAt)} — ${library.lastSyncCount} snippet(s)` : 'never synced'}
@@ -388,9 +400,19 @@ function LibraryRow({ library, onChanged }: { library: Library; onChanged: (resu
         <RefreshCw size={12} />
         <span>Sync</span>
       </button>
-      <button type="button" className="btn btn-small btn-danger" disabled={busy} onClick={remove}>
+      <button type="button" className="btn btn-small btn-danger" title="Unsubscribe and remove its snippets" disabled={busy} onClick={() => setConfirmRemove(true)}>
         <Trash2 size={12} />
       </button>
+      {confirmRemove && (
+        <ConfirmDialog
+          title="Unsubscribe from this library?"
+          text={`The ${count} snippet(s) from "${name}" will be deleted, with any changes you made to them. This can't be undone.`}
+          confirmLabel="Unsubscribe"
+          cancelLabel="Keep it"
+          onConfirm={remove}
+          onCancel={() => setConfirmRemove(false)}
+        />
+      )}
     </div>
   );
 }
@@ -398,13 +420,13 @@ function LibraryRow({ library, onChanged }: { library: Library; onChanged: (resu
 function LibrariesSection() {
   const [libraries, setLibraries] = useState<Library[]>([]);
   const [url, setUrl] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false); // adding, syncing or removing — one at a time, see LibraryRow
 
   useEffect(() => {
     window.electronAPI.getLibraries().then(setLibraries);
   }, []);
 
-  function applyChange(result: { snippets?: import('@shared/types').Snippet[]; libraries: Library[] }) {
+  function applyChange(result: LibraryChange) {
     setLibraries(result.libraries);
     if (result.snippets) {
       state.snippets = result.snippets;
@@ -413,16 +435,19 @@ function LibrariesSection() {
   }
 
   async function add() {
-    if (!url.trim()) return;
-    setAdding(true);
-    const res = await window.electronAPI.addLibrary(url.trim());
-    setAdding(false);
-    if (res.ok) {
-      showToast(`Subscribed — pulled in ${res.count} snippet(s)`);
-      setUrl('');
-      applyChange(res);
-    } else {
-      showToast(res.error, 'error');
+    if (!url.trim() || busy) return; // Enter in the field gets here even while the button is disabled
+    setBusy(true);
+    try {
+      const res = await window.electronAPI.addLibrary(url.trim());
+      if (res.ok) {
+        showToast(`Subscribed — pulled in ${res.count} snippet(s)`);
+        setUrl('');
+        applyChange(res);
+      } else {
+        showToast(`Not subscribed: ${res.error}`, 'error');
+      }
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -435,20 +460,21 @@ function LibrariesSection() {
         <input
           type="text"
           className="field-input hotkey-input"
+          aria-label="Library URL"
           placeholder="https://example.com/team-snippets.json"
           autoComplete="off"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') add(); }}
         />
-        <button type="button" className="btn btn-small" disabled={adding} onClick={add}>
+        <button type="button" className="btn btn-small" disabled={busy} onClick={add}>
           Subscribe
         </button>
       </div>
       {libraries.length > 0 && (
         <div className="groups-list" style={{ marginTop: 10 }}>
           {libraries.map((l) => (
-            <LibraryRow key={l.id} library={l} onChanged={applyChange} />
+            <LibraryRow key={l.id} library={l} busy={busy} onBusy={setBusy} onChanged={applyChange} />
           ))}
         </div>
       )}

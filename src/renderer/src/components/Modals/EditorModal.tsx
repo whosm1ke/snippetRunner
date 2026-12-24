@@ -144,6 +144,9 @@ export function EditorModal() {
     <>
       <Dialog labelledBy="modalTitle" className="modal modal-wide" initialFocus="#newName" returnToSearch onRequestClose={closeModal}>
         <h2 id="modalTitle">{editingId ? 'Edit snippet' : 'New snippet'}</h2>
+        {editingSnippet?.externalSource && (
+          <p className="field-hint">From a subscribed library: the next Sync replaces what you change here. To keep your own version, duplicate the snippet and edit the copy.</p>
+        )}
 
         <div className="field-row">
           <div className="field-col field-col-narrow">
