@@ -3,11 +3,12 @@
 // covers what happened before it opened and what runs without it (schedules,
 // triggers), read from the run history already on disk.
 import type { HistoryEntry, Snippet } from '@shared/types';
+import { wasSkipped } from '../components/Modals/healthIssues';
 import { bumpSnippetsVersion } from '../store/useSnippetsVersion';
 import { formatDuration } from '@shared/duration';
 
 export interface LastRun {
-  ok: boolean;
+  state: 'ok' | 'error' | 'skipped';
   short: string;
 }
 
@@ -28,8 +29,9 @@ export async function loadLastRuns(): Promise<void> {
 
 /** Judged by the exit code the snippet expects — whether its output was as expected can't be told from the shortened copy in history. */
 export function lastRunFrom(entry: HistoryEntry, expect: Snippet['expect']): LastRun {
+  if (wasSkipped(entry)) return { state: 'skipped', short: 'not run' };
   const ok = entry.exitCode === (expect?.exitCode ?? 0);
-  return { ok, short: ok ? formatDuration(entry.durationMs) : `exit ${entry.exitCode}` };
+  return { state: ok ? 'ok' : 'error', short: ok ? formatDuration(entry.durationMs) : `exit ${entry.exitCode}` };
 }
 
 export function lastRunOf(snippet: Snippet): LastRun | null {

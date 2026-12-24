@@ -10,10 +10,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, X } from 'lucide-react';
 import type { Snippet } from '@shared/types';
-import { lastRunOf } from '../../lib/lastRuns';
-import { STATUS_VIEW, showsProcess } from '../../lib/processEngine';
+import { latestResult } from '../../lib/latestResult';
 import { wheelSideways } from '../../lib/wheelSideways';
-import { state } from '../../../modules/state';
 import { keepTabInside } from './dialogFocus';
 import { IconButton } from './IconButton';
 import { StateIcon, type RunState } from './StateIcon';
@@ -42,23 +40,13 @@ export interface SnippetPickerState {
 
 const FIND_SNIPPET = 'Find a snippet';
 
-/** The icon this snippet has in the list. */
-function runStateOf(snippet: Snippet): RunState {
-  const process = showsProcess(snippet) ? state.runningProcesses[snippet.id] : undefined;
-  if (process && process.status !== 'idle') return STATUS_VIEW[process.status].state;
-  const run = state.runs[snippet.id];
-  if (run) return run.status;
-  const last = lastRunOf(snippet);
-  return last ? (last.ok ? 'ok' : 'error') : 'idle';
-}
-
 export function snippetPickerItems(snippets: Snippet[]): PickerItem[] {
   return snippets.map((s) => ({
     id: s.id,
     label: s.icon ? `${s.icon} ${s.name}` : s.name,
     tag: s.tag,
     filterText: `${s.name} ${s.tag} ${s.command}`.toLowerCase(),
-    state: runStateOf(s),
+    state: latestResult(s).state,
   }));
 }
 

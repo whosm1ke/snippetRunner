@@ -1,8 +1,6 @@
 // CopyableId.tsx — an id somebody needs outside the app (a trigger URL),
 // with a button that copies it.
-import { Copy } from 'lucide-react';
-import { showToast } from '../../lib/toast';
-import { IconButton } from '../shared/IconButton';
+import { CopyButton } from '../shared/CopyButton';
 
 interface CopyableIdProps {
   id: string;
@@ -16,16 +14,7 @@ export function CopyableId({ id, what, short = false }: CopyableIdProps) {
   return (
     <span className="copyable-id">
       <span className="mono cut" {...(short ? { 'data-tip': id } : { 'data-tip-cut': '' })}>{short && id.length > 14 ? `${id.slice(0, 5)}…${id.slice(-4)}` : id}</span>
-      <IconButton
-        label={label}
-        hint={what === 'Group' ? `${label}, for a trigger URL: …/run-group/<id>` : undefined}
-        onClick={async () => {
-          await window.electronAPI.copyText(id);
-          showToast(`${what} ID copied`);
-        }}
-      >
-        <Copy />
-      </IconButton>
+      <CopyButton label={label} text={id} hint={what === 'Group' ? `${label}, for a trigger URL: …/run-group/<id>` : undefined} />
     </span>
   );
 }

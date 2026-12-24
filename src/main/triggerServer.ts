@@ -230,7 +230,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
     // nowhere to interactively prompt for a placeholder value from an HTTP
     // request, but a `{{name}}` resolves automatically against `overrides`
     // above (this call's own query params / JSON body) or a matching saved
-    // global variable (Settings → Manage variables), in that order.
+    // global variable (Settings → Data → Manage variables), in that order.
     const outcome = await runUnattended(snippet, 'triggered', true, overrides);
     if (outcome.skipped) {
       sendJson(res, 422, {

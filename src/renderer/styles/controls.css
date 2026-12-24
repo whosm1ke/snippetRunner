@@ -480,8 +480,7 @@ input[type="range"]::-webkit-slider-thumb {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-bottom: 0;
+  border: 1px solid var(--line); /* its lower edge covers the line over the nav bar */
   border-radius: var(--r-window) var(--r-window) 0 0;
   background: var(--surface);
   animation: appear var(--slow) ease;
@@ -490,7 +489,6 @@ input[type="range"]::-webkit-slider-thumb {
 /* One that has unsaved work in it: no nav to click past it */
 .screen.screen-full {
   bottom: 0;
-  border-bottom: 1px solid var(--line);
   border-radius: var(--r-window);
 }
 

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BookOpen, Clock, HeartPulse, History as HistoryIcon, Layers, Plus, Search, Settings as SettingsIcon, Terminal, Waypoints } from 'lucide-react';
 import type { Snippet } from '@shared/types';
-import { lastRunOf } from '../../lib/lastRuns';
+import { latestResult } from '../../lib/latestResult';
 import { StateIcon } from '../shared/StateIcon';
 import { quickRunSnippet } from '../../lib/quickRun';
 import { Dialog } from '../shared/Dialog';
@@ -48,8 +48,8 @@ function actionItems(): PaletteItem[] {
 
 /** How it ended last time, as in the list. */
 function SnippetState({ snippet }: { snippet: Snippet }) {
-  const last = state.runs[snippet.id] ? { ok: state.runs[snippet.id].status === 'ok' } : lastRunOf(snippet);
-  return <StateIcon state={!last ? 'idle' : last.ok ? 'ok' : 'error'} />;
+  const { state: latest, label } = latestResult(snippet);
+  return <StateIcon state={latest} label={label} />;
 }
 
 export function CommandPaletteModal() {

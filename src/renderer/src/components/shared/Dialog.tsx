@@ -1,4 +1,4 @@
-// Dialog.tsx — the overlay + box every `.modal` and the history drawer share:
+// Dialog.tsx — the overlay + box every `.modal` and `.sheet` share:
 // closing on an overlay click, the dialog role, and keyboard focus
 // (dialogFocus.ts). Escape is routed by lib/keyboard.ts, not here.
 import { useRef, type MouseEvent, type ReactNode } from 'react';

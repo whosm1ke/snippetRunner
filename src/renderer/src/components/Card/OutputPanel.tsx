@@ -1,9 +1,10 @@
 // OutputPanel.tsx — the frame around a snippet's output: how it stands, what
 // can be done with the text, and the text itself as `children`. Used for a
 // one-shot run (RunOutput.tsx) and a background process (ProcessOutput.tsx).
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, Copy, X } from 'lucide-react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { X } from 'lucide-react';
 import type { RunState } from '../shared/StateIcon';
+import { CopyButton } from '../shared/CopyButton';
 import { IconButton } from '../shared/IconButton';
 
 interface OutputPanelProps {
@@ -20,17 +21,10 @@ interface OutputPanelProps {
 }
 
 export function OutputPanel({ status, text, note, copyText, onClose, takeReveal, actions, children }: OutputPanelProps) {
-  const [copied, setCopied] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (takeReveal?.()) ref.current?.scrollIntoView({ block: 'nearest' });
   });
-
-  async function copy() {
-    await window.electronAPI.copyText(copyText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1000);
-  }
 
   return (
     <div className="card-output" ref={ref}>
@@ -38,11 +32,7 @@ export function OutputPanel({ status, text, note, copyText, onClose, takeReveal,
         <strong className={`status-text ${status}`}>{text}</strong>
         <span className="status-note cut" data-tip-cut="">{note}</span>
         {actions}
-        {copyText && (
-          <IconButton label={copied ? 'Copied' : 'Copy output'} className="copy-output-btn" onClick={() => void copy()}>
-            {copied ? <Check /> : <Copy />}
-          </IconButton>
-        )}
+        {copyText && <CopyButton label="Copy output" text={copyText} className="copy-output-btn" />}
         <IconButton label="Close output" className="close-output-btn" onClick={onClose}><X /></IconButton>
       </div>
       {children}

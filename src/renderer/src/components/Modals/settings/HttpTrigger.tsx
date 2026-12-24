@@ -8,7 +8,7 @@ import { FieldError } from '../../shared/FieldError';
 import { IconButton } from '../../shared/IconButton';
 import { errorText } from '../../../lib/errors';
 import { showToast } from '../../../lib/toast';
-import { CopyButton } from './CopyButton';
+import { CopyButton } from '../../shared/CopyButton';
 import { Toggle } from './Setting';
 
 type Config = TriggerConfig & { running: boolean };

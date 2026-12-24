@@ -55,7 +55,7 @@ function onKeyDown(e: KeyboardEvent): void {
 document.addEventListener('keydown', onKeyDown, true);
 
 function giveFocusBack(opener: Element | null, toSearch: boolean): void {
-  const covered = document.querySelector('.screen, .modal-overlay, .drawer-overlay');
+  const covered = document.querySelector('.screen, .modal-overlay');
   const usable = opener instanceof HTMLElement && opener.isConnected && opener !== document.body;
   // `toSearch` is the launcher habit: closing this dialog over the plain list
   // leaves you ready to type the next search. Over a screen that box is

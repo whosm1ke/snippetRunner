@@ -5,7 +5,6 @@ import type { HistoryEntry, Snippet } from '@shared/types';
 import type { RunState } from '../shared/StateIcon';
 import { clock, dayHeading } from '../../lib/dayTime';
 import { lastRunFrom } from '../../lib/lastRuns';
-import { wasSkipped } from './healthIssues';
 
 // Main adds what started a run to the name: "Nightly backup (scheduled)".
 const STARTED_BY: Record<string, string> = {
@@ -53,14 +52,13 @@ function readCommand(entry: HistoryEntry, label: string): string {
 function readEntry(entry: HistoryEntry, snippets: Snippet[]): Omit<HistoryRow, 'heading'> {
   const snippet = snippets.find((s) => s.id === entry.snippetId);
   const { name, label } = readName(entry, snippet);
-  const skipped = wasSkipped(entry);
   const run = lastRunFrom(entry, snippet?.expect ?? null);
   return {
     entry,
     name,
     command: readCommand(entry, label),
-    state: skipped ? 'skipped' : run.ok ? 'ok' : 'error',
-    meta: [clock(new Date(entry.startedAt)), STARTED_BY[label], skipped ? 'not run' : run.short].filter(Boolean).join(' · '),
+    state: run.state,
+    meta: [clock(new Date(entry.startedAt)), STARTED_BY[label], run.short].filter(Boolean).join(' · '),
   };
 }
 

@@ -25,7 +25,7 @@ import type { Snippet, Variable, ParamValues, RunResult } from '@shared/types';
  * to ask?" — yes, if each of its `{{placeholder}}`s has a value: first among
  * `overrides` (the calling context's own fixed values — a schedule's or
  * file-watch trigger's `paramValues`, never shared outside it), then a saved
- * global variable of that name (Settings → Manage variables). Returns a copy
+ * global variable of that name (Settings → Data → Manage variables). Returns a copy
  * of `snippet` with those filled in, plus the names that had neither — a
  * non-empty `missing` means the copy is NOT safe to run: it still contains
  * the literal `{{name}}` for them.
@@ -113,7 +113,7 @@ export interface UnattendedRunOutcome {
  * first (the calling context's own fixed overrides — a schedule's or
  * file-watch trigger's `paramValues`, set once when configuring THAT
  * context) and then the saved global variables (`resolveSnippetForUnattended`
- * — set a value once in Settings → Manage variables, and it's available to
+ * — set a value once in Settings → Data → Manage variables, and it's available to
  * every unattended path, not just an interactive run's own inline form). A
  * name with neither means this run is skipped outright rather than sent to
  * the shell with the literal `{{name}}` text still in it — that used to be
@@ -134,7 +134,7 @@ export async function runUnattended(snippet: Snippet, label: string, notify = tr
   if (hasPlaceholders(snippet)) {
     const { snippet: resolved, missing } = resolveSnippetForUnattended(snippet, readVariables(), paramValues);
     if (missing.length > 0) {
-      const message = `Skipped — missing value(s) for: ${missing.join(', ')}. Set a fixed value on this schedule/trigger, or a global variable with that name in Settings → Manage variables.`;
+      const message = `Skipped — missing value(s) for: ${missing.join(', ')}. Set a fixed value for it in this schedule or trigger, or save a variable with that name in Settings → Data → Manage variables.`;
       logRun({ snippetId: snippet.id, snippetName: `${snippet.name} (${label})`, command: runnableTextOf(snippet), exitCode: 1, startedAt, stdout: '', stderr: message, secretsBefore });
       if (notify) {
         try {

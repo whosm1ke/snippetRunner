@@ -1,11 +1,6 @@
 /* screens.css — schedule, health, run history, import and settings, on top
    of what controls.css says about screens and the rail. */
 
-/* A screen covers the line over the nav bar, so it has to draw it itself */
-.screen {
-  border-bottom: 1px solid var(--line);
-}
-
 /* Opened over a screen that hides the nav bar, the run history has to cover that strip as well. */
 body:has(.screen-full) .screen:not(.screen-full) {
   bottom: 0;

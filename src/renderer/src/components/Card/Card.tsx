@@ -16,12 +16,11 @@ import { CardActions, HoverActions } from './CardActions';
 import { ParamForm } from './ParamForm';
 import { ProcessOutput } from './ProcessOutput';
 import { RunOutput } from './RunOutput';
-import { StateIcon, type RunState } from '../shared/StateIcon';
+import { StateIcon } from '../shared/StateIcon';
 import { state } from '../../../modules/state';
 import { runWithValues } from '../../lib/cardActions';
 import { closeParamForm, paramFormOf } from '../../lib/paramForms';
-import { lastRunOf } from '../../lib/lastRuns';
-import { STATUS_VIEW, showsProcess } from '../../lib/processEngine';
+import { isFromProcess, latestResult } from '../../lib/latestResult';
 import { groupsForSnippet } from '../../store/useGroupsStore';
 import { useUiStore } from '../../store/useUiStore';
 
@@ -44,16 +43,6 @@ interface DragParts {
   rootRef?: Ref<HTMLDivElement>;
   style?: CSSProperties;
   className?: string;
-}
-
-/** What the icon on the rail and the end of the row say about this snippet's latest run. */
-function lastResult(snippet: Snippet, fromProcess: boolean): { state: RunState; short: string; label?: string } {
-  const process = state.runningProcesses[snippet.id];
-  if (fromProcess && process && process.status !== 'idle') return STATUS_VIEW[process.status];
-  const run = state.runs[snippet.id];
-  if (run && !fromProcess) return { state: run.status, short: run.short };
-  const last = lastRunOf(snippet);
-  return last ? { state: last.ok ? 'ok' : 'error', short: last.short, label: last.ok ? 'Last run succeeded' : 'Last run failed' } : { state: 'idle', short: '' };
 }
 
 function Badge({ tip, children }: { tip: string; children: ReactNode }) {
@@ -109,10 +98,8 @@ function CardRow({ snippet, index, selected, first, last, selectMode, batchPosit
 
   const process = state.runningProcesses[snippet.id];
   const run = state.runs[snippet.id];
-  // After "Run in the background" was switched off, the stopped process's
-  // output stays until the first ordinary run replaces it.
-  const fromProcess = showsProcess(snippet) || (!run && Boolean(process?.outputBuffer));
-  const result = lastResult(snippet, fromProcess);
+  const fromProcess = isFromProcess(snippet);
+  const result = latestResult(snippet);
   const showProcess = fromProcess && process && !process.outputClosed && (process.status !== 'idle' || Boolean(process.outputBuffer));
 
   const form = paramFormOf(snippet.id);
