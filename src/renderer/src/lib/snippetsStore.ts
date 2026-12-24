@@ -153,6 +153,10 @@ export function applyFilter(searchValue: string): void {
   const query = searchValue.trim();
   let list = (state.snippets as Snippet[]).slice();
 
+  // The last snippet with the active tag was deleted or retagged: its chip
+  // is gone, so leaving the filter on would show an empty list with nothing
+  // to switch off.
+  if (state.activeTag && !list.some((s) => s.tag.toLowerCase() === state.activeTag)) state.activeTag = null;
   if (state.activeTag) {
     list = list.filter((s) => s.tag.toLowerCase() === state.activeTag);
   }

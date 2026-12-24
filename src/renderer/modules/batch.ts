@@ -8,6 +8,7 @@
 import { dom } from './dom';
 import { state } from './state';
 import { refresh } from '../src/components/Card/SnippetList';
+import { onSnippetsChanged } from '../src/lib/events';
 import { openBatchConfig } from '../src/store/useBatchStore';
 
 function updateBatchBar(): void {
@@ -15,6 +16,14 @@ function updateBatchBar(): void {
   dom.batchCount.textContent = `${state.selectedIds.size} selected`;
 }
 document.addEventListener('batch-selection-changed', updateBatchBar);
+
+// A selected snippet that has been deleted can't be run, so it mustn't be counted either.
+onSnippetsChanged(() => {
+  if (state.selectedIds.size === 0) return;
+  const existing = new Set(state.snippets.map((s) => s.id));
+  state.selectedIds.forEach((id) => { if (!existing.has(id)) state.selectedIds.delete(id); });
+  updateBatchBar();
+});
 
 dom.selectModeBtn.addEventListener('click', () => {
   state.selectMode = !state.selectMode;
