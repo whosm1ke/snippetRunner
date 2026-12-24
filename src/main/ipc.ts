@@ -395,6 +395,11 @@ export function registerIpcHandlers(): void {
     return { ...trigger, running: isTriggerServerRunning() };
   });
 
+  ipcMain.on('quit-app', () => {
+    app.isQuitting = true;
+    app.quit();
+  });
+
   ipcMain.on('hide-window', () => {
     hideWindow();
   });

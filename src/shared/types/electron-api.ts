@@ -111,6 +111,7 @@ export interface ElectronAPI {
   regenerateTriggerToken(): Promise<TriggerConfig & { running: boolean }>;
 
   hideWindow(): void;
+  quitApp(): void;
   showWindow(): void;
 
   onOpenHistoryRequest(callback: () => void): Unsubscribe;

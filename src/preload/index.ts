@@ -152,6 +152,9 @@ const electronAPI = {
   /** Hides the launcher window (does not quit the app). */
   hideWindow: () => ipcRenderer.send('hide-window'),
 
+  /** Ends the app for good, like Quit in the tray menu. */
+  quitApp: () => ipcRenderer.send('quit-app'),
+
   /** Shows and focuses the launcher window (e.g. when a notification is clicked). */
   showWindow: () => ipcRenderer.send('show-window'),
 
