@@ -26,7 +26,6 @@ export async function openHistory(): Promise<void> {
 
 export function closeHistory(): void {
   useStore.setState({ open: false });
-  document.getElementById('searchInput')?.focus();
 }
 
 export function isHistoryOpen(): boolean {

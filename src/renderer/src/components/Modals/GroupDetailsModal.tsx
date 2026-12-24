@@ -13,6 +13,7 @@ import { scheduleDescription } from '../../lib/scheduleOverview';
 import { useGroupDetailsStore, closeGroupDetails } from '../../store/useGroupDetailsStore';
 import { state } from '../../../modules/state';
 import { DetailsRow as Row } from '../shared/DetailsRow';
+import { Dialog } from '../shared/Dialog';
 
 export function GroupDetailsModal() {
   const { group } = useGroupDetailsStore();
@@ -22,70 +23,68 @@ export function GroupDetailsModal() {
   const members = group.snippetIds.map((id) => snippets.find((s) => s.id === id)).filter((s): s is Snippet => Boolean(s));
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) closeGroupDetails(); }}>
-      <div className="modal modal-wide">
-        <h2>
-          <Layers size={16} /> {group.name || '(untitled group)'}
-        </h2>
-        <div className="details-body">
-          {group.description && <Row label="Description">{group.description}</Row>}
+    <Dialog labelledBy="groupDetailsTitle" className="modal modal-wide" onRequestClose={closeGroupDetails}>
+      <h2 id="groupDetailsTitle">
+        <Layers size={16} /> {group.name || '(untitled group)'}
+      </h2>
+      <div className="details-body">
+        {group.description && <Row label="Description">{group.description}</Row>}
 
-          {group.schedule?.enabled && (
-            <>
-              <div className="details-section-heading">Schedule</div>
-              <Row label="Runs">{scheduleDescription(group.schedule)}</Row>
-              {group.schedule.lastRunAt && <Row label="Last scheduled run">{timeAgo(group.schedule.lastRunAt)}</Row>}
-            </>
-          )}
+        {group.schedule?.enabled && (
+          <>
+            <div className="details-section-heading">Schedule</div>
+            <Row label="Runs">{scheduleDescription(group.schedule)}</Row>
+            {group.schedule.lastRunAt && <Row label="Last scheduled run">{timeAgo(group.schedule.lastRunAt)}</Row>}
+          </>
+        )}
 
-          <div className="details-section-heading">
-            Snippets in this group ({members.length}{members.length < group.snippetIds.length ? ' · some deleted' : ''})
-          </div>
-          {members.length === 0 ? (
-            <Row label="">No snippets left in this group.</Row>
-          ) : (
-            <div className="groups-list">
-              {members.map((s) => (
-                <div className="group-row" key={s.id}>
-                  <div className="group-row-info">
-                    <div className="group-row-name">
-                      {snippetIcon(s)} {s.name || '(untitled)'}
-                    </div>
-                    <div className="group-row-count">{s.tag}</div>
+        <div className="details-section-heading">
+          Snippets in this group ({members.length}{members.length < group.snippetIds.length ? ' · some deleted' : ''})
+        </div>
+        {members.length === 0 ? (
+          <Row label="">No snippets left in this group.</Row>
+        ) : (
+          <div className="groups-list">
+            {members.map((s) => (
+              <div className="group-row" key={s.id}>
+                <div className="group-row-info">
+                  <div className="group-row-name">
+                    {snippetIcon(s)} {s.name || '(untitled)'}
                   </div>
-                  <button
-                    type="button"
-                    className="details-link-btn"
-                    title="Copy snippet ID"
-                    onClick={() => window.electronAPI.copyText(s.id)}
-                  >
-                    {s.id}
-                  </button>
+                  <div className="group-row-count">{s.tag}</div>
                 </div>
-              ))}
-            </div>
-          )}
+                <button
+                  type="button"
+                  className="details-link-btn"
+                  title="Copy snippet ID"
+                  onClick={() => window.electronAPI.copyText(s.id)}
+                >
+                  {s.id}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
 
-          <div className="details-section-heading">Stats</div>
-          <Row label="Run count">{String(group.runCount || 0)}</Row>
-          {group.lastRunAt && <Row label="Last run">{timeAgo(group.lastRunAt)}</Row>}
-          <Row label="Group ID">
-            <button
-              type="button"
-              className="details-link-btn"
-              title="Copy — needed for an external trigger URL (Settings → Triggers → POST .../run-group/<groupId>)"
-              onClick={() => window.electronAPI.copyText(group.id)}
-            >
-              {group.id}
-            </button>
-          </Row>
-        </div>
-        <div className="modal-actions">
-          <button type="button" className="btn btn-primary" onClick={closeGroupDetails}>
-            Close
+        <div className="details-section-heading">Stats</div>
+        <Row label="Run count">{String(group.runCount || 0)}</Row>
+        {group.lastRunAt && <Row label="Last run">{timeAgo(group.lastRunAt)}</Row>}
+        <Row label="Group ID">
+          <button
+            type="button"
+            className="details-link-btn"
+            title="Copy — needed for an external trigger URL (Settings → Triggers → POST .../run-group/<groupId>)"
+            onClick={() => window.electronAPI.copyText(group.id)}
+          >
+            {group.id}
           </button>
-        </div>
+        </Row>
       </div>
-    </div>
+      <div className="modal-actions">
+        <button type="button" className="btn btn-primary" onClick={closeGroupDetails}>
+          Close
+        </button>
+      </div>
+    </Dialog>
   );
 }

@@ -30,6 +30,7 @@ export function openSettings(category: SettingsCategory = 'appearance'): void {
 }
 
 export function closeSettings(): void {
+  if (!useStore.getState().open) return; // closeAllScreens() calls this for every screen — don't pull focus away for nothing
   useStore.setState({ open: false });
   document.getElementById('searchInput')?.focus();
 }

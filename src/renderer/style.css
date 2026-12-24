@@ -1243,6 +1243,17 @@ kbd {
   max-width: 520px;
 }
 
+.modal-confirm {
+  max-width: 360px;
+}
+
+/* Dialogs take focus themselves when they open (components/shared/dialogFocus.ts);
+   the ring belongs on the control you tab to, not on the whole box. */
+.modal:focus,
+.drawer:focus {
+  outline: none;
+}
+
 /* ---------- Pipelines screen (PipelinesModal.tsx) ----------
    Renders as .screen (see the Groups section above) — the list view reuses
    .screen-header/.screen-body/.screen-footer directly; the editor view

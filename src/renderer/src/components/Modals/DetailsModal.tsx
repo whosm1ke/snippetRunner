@@ -17,6 +17,7 @@ import { groupsForSnippet, openGroupEditor } from '../../store/useGroupsStore';
 import { openPipelineEditorByIdFrom } from '../../store/usePipelinesStore';
 import { closeAllScreens } from '../../lib/screens';
 import { DetailsRow as Row } from '../shared/DetailsRow';
+import { Dialog } from '../shared/Dialog';
 
 function SnippetLink({ target, originId }: { target: Snippet; originId: string }) {
   return (
@@ -98,110 +99,108 @@ export function DetailsModal() {
   const noLinks = !before && !after && runsAfterThis.length === 0 && runsBeforeThis.length === 0;
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) closeDetails(); }}>
-      <div className="modal">
-        <h2>
-          {snippetIcon(snippet)} {snippet.name}
-        </h2>
-        <div className="details-body">
-          <Row label="Tag">{snippet.tag}</Row>
-          <Row label="Shell">{SHELL_LABELS[snippet.shell] || snippet.shell}</Row>
-          {snippet.cwd && <Row label="Working directory">{snippet.cwd}</Row>}
-          {snippet.elevated && <Row label="Elevation">Runs as Administrator (UAC prompt)</Row>}
-          {snippet.stdin && <Row label="Stdin">Provides input as the command runs</Row>}
-          {snippet.env && snippet.env.length > 0 && <Row label="Environment variables">{snippet.env.map((e) => e.key).join(', ')}</Row>}
-          {snippet.steps && snippet.steps.length > 0 && (
-            <Row label="Steps">
-              {snippet.steps.length} steps · {snippet.stopOnStepError ? 'stops on the first failed step' : 'runs every step regardless of failures'}
-            </Row>
-          )}
-          {snippet.expect && (
-            <Row label="Expects">
-              {[
-                snippet.expect.exitCode !== null ? `exit code ${snippet.expect.exitCode}` : null,
-                snippet.expect.outputContains ? `output contains "${snippet.expect.outputContains}"` : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </Row>
-          )}
-
-          <div className="details-section-heading">Dependencies</div>
-          <Row label="Runs before it">{before ? <SnippetLink target={before} originId={snippet.id} /> : '— (none)'}</Row>
-          <Row label="Runs after it">{after ? <SnippetLink target={after} originId={snippet.id} /> : '— (none)'}</Row>
-          {runsAfterThis.length > 0 && (
-            <Row label="Runs once this finishes">
-              {runsAfterThis.map((s) => (
-                <SnippetLink key={s.id} target={s} originId={snippet.id} />
-              ))}
-            </Row>
-          )}
-          {runsBeforeThis.length > 0 && (
-            <Row label="Runs this one first">
-              {runsBeforeThis.map((s) => (
-                <SnippetLink key={s.id} target={s} originId={snippet.id} />
-              ))}
-            </Row>
-          )}
-          {noLinks && <Row label="">No run-before/run-after links to or from this snippet.</Row>}
-
-          {snippet.schedule?.enabled && (
-            <>
-              <div className="details-section-heading">Schedule</div>
-              <Row label="Runs">
-                {snippet.schedule.type === 'interval'
-                  ? `every ${snippet.schedule.intervalMinutes} minute(s)`
-                  : snippet.schedule.type === 'daily'
-                    ? `daily at ${snippet.schedule.dailyTime}`
-                    : `cron "${snippet.schedule.cronExpr}"`}
-              </Row>
-              {snippet.schedule.lastRunAt && <Row label="Last scheduled run">{timeAgo(snippet.schedule.lastRunAt)}</Row>}
-            </>
-          )}
-
-          {memberGroups.length > 0 && (
-            <>
-              <div className="details-section-heading">Groups</div>
-              <Row label="In groups">
-                {memberGroups.map((g) => (
-                  <GroupLink key={g.id} group={g} originId={snippet.id} />
-                ))}
-              </Row>
-            </>
-          )}
-
-          {memberPipelines.length > 0 && (
-            <>
-              <div className="details-section-heading">Pipelines</div>
-              <Row label="Used in">
-                {memberPipelines.map((p) => (
-                  <PipelineLink key={p.id} pipeline={p} originId={snippet.id} />
-                ))}
-              </Row>
-            </>
-          )}
-
-          <div className="details-section-heading">Stats</div>
-          <Row label="Pinned">{snippet.pinned ? 'Yes' : 'No'}</Row>
-          <Row label="Run count">{String(snippet.runCount || 0)}</Row>
-          {snippet.lastRunAt && <Row label="Last run">{timeAgo(snippet.lastRunAt)}</Row>}
-          <Row label="Snippet ID">
-            <button
-              type="button"
-              className="details-link-btn"
-              title="Copy — needed for an external trigger URL (Settings → Triggers)"
-              onClick={() => window.electronAPI.copyText(snippet.id)}
-            >
-              {snippet.id}
-            </button>
+    <Dialog labelledBy="detailsTitle" onRequestClose={closeDetails}>
+      <h2 id="detailsTitle">
+        {snippetIcon(snippet)} {snippet.name}
+      </h2>
+      <div className="details-body">
+        <Row label="Tag">{snippet.tag}</Row>
+        <Row label="Shell">{SHELL_LABELS[snippet.shell] || snippet.shell}</Row>
+        {snippet.cwd && <Row label="Working directory">{snippet.cwd}</Row>}
+        {snippet.elevated && <Row label="Elevation">Runs as Administrator (UAC prompt)</Row>}
+        {snippet.stdin && <Row label="Stdin">Provides input as the command runs</Row>}
+        {snippet.env && snippet.env.length > 0 && <Row label="Environment variables">{snippet.env.map((e) => e.key).join(', ')}</Row>}
+        {snippet.steps && snippet.steps.length > 0 && (
+          <Row label="Steps">
+            {snippet.steps.length} steps · {snippet.stopOnStepError ? 'stops on the first failed step' : 'runs every step regardless of failures'}
           </Row>
-        </div>
-        <div className="modal-actions">
-          <button type="button" className="btn btn-primary" onClick={closeDetails}>
-            Close
+        )}
+        {snippet.expect && (
+          <Row label="Expects">
+            {[
+              snippet.expect.exitCode !== null ? `exit code ${snippet.expect.exitCode}` : null,
+              snippet.expect.outputContains ? `output contains "${snippet.expect.outputContains}"` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Row>
+        )}
+
+        <div className="details-section-heading">Dependencies</div>
+        <Row label="Runs before it">{before ? <SnippetLink target={before} originId={snippet.id} /> : '— (none)'}</Row>
+        <Row label="Runs after it">{after ? <SnippetLink target={after} originId={snippet.id} /> : '— (none)'}</Row>
+        {runsAfterThis.length > 0 && (
+          <Row label="Runs once this finishes">
+            {runsAfterThis.map((s) => (
+              <SnippetLink key={s.id} target={s} originId={snippet.id} />
+            ))}
+          </Row>
+        )}
+        {runsBeforeThis.length > 0 && (
+          <Row label="Runs this one first">
+            {runsBeforeThis.map((s) => (
+              <SnippetLink key={s.id} target={s} originId={snippet.id} />
+            ))}
+          </Row>
+        )}
+        {noLinks && <Row label="">No run-before/run-after links to or from this snippet.</Row>}
+
+        {snippet.schedule?.enabled && (
+          <>
+            <div className="details-section-heading">Schedule</div>
+            <Row label="Runs">
+              {snippet.schedule.type === 'interval'
+                ? `every ${snippet.schedule.intervalMinutes} minute(s)`
+                : snippet.schedule.type === 'daily'
+                  ? `daily at ${snippet.schedule.dailyTime}`
+                  : `cron "${snippet.schedule.cronExpr}"`}
+            </Row>
+            {snippet.schedule.lastRunAt && <Row label="Last scheduled run">{timeAgo(snippet.schedule.lastRunAt)}</Row>}
+          </>
+        )}
+
+        {memberGroups.length > 0 && (
+          <>
+            <div className="details-section-heading">Groups</div>
+            <Row label="In groups">
+              {memberGroups.map((g) => (
+                <GroupLink key={g.id} group={g} originId={snippet.id} />
+              ))}
+            </Row>
+          </>
+        )}
+
+        {memberPipelines.length > 0 && (
+          <>
+            <div className="details-section-heading">Pipelines</div>
+            <Row label="Used in">
+              {memberPipelines.map((p) => (
+                <PipelineLink key={p.id} pipeline={p} originId={snippet.id} />
+              ))}
+            </Row>
+          </>
+        )}
+
+        <div className="details-section-heading">Stats</div>
+        <Row label="Pinned">{snippet.pinned ? 'Yes' : 'No'}</Row>
+        <Row label="Run count">{String(snippet.runCount || 0)}</Row>
+        {snippet.lastRunAt && <Row label="Last run">{timeAgo(snippet.lastRunAt)}</Row>}
+        <Row label="Snippet ID">
+          <button
+            type="button"
+            className="details-link-btn"
+            title="Copy — needed for an external trigger URL (Settings → Triggers)"
+            onClick={() => window.electronAPI.copyText(snippet.id)}
+          >
+            {snippet.id}
           </button>
-        </div>
+        </Row>
       </div>
-    </div>
+      <div className="modal-actions">
+        <button type="button" className="btn btn-primary" onClick={closeDetails}>
+          Close
+        </button>
+      </div>
+    </Dialog>
   );
 }

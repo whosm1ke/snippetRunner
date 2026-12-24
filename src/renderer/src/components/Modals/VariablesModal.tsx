@@ -10,6 +10,7 @@ import { newId } from '../../lib/utils';
 import { useVariablesOpen, closeVariables } from '../../store/useVariablesStore';
 import { useSnippetsVersion, bumpSnippetsVersion } from '../../store/useSnippetsVersion';
 import { state } from '../../../modules/state';
+import { Dialog } from '../shared/Dialog';
 import { ThemedSelect } from '../shared/ThemedSelect';
 import { SnippetPickerField } from '../shared/SnippetPicker';
 import { InfoHint } from '../shared/InfoHint';
@@ -173,40 +174,38 @@ export function VariablesModal() {
   const variables = state.variables as Variable[];
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) closeVariables(); }}>
-      <div className="modal modal-wide">
-        <h2>
-          Global variables{' '}
-          <InfoHint text="Give a value a name once, and it pre-fills any {{name}} placeholder that matches — across every snippet." />
-        </h2>
-        <div className="variables-list no-scrollbar">
-          {variables.length === 0 ? (
-            <div className="variables-empty">
-              No variables yet. Add one below — its value will auto-fill any matching {'{{placeholder}}'} across every snippet.
-            </div>
-          ) : (
-            variables.map((v, i) => <VariableRow key={v.id} variable={v} index={i} />)
-          )}
-        </div>
-        <div className="modal-actions modal-actions-left">
-          <button
-            type="button"
-            className="btn btn-small"
-            onClick={async () => {
-              (state.variables as Variable[]).push({ id: newId('var'), name: '', value: '', secret: false, computed: null });
-              bumpSnippetsVersion();
-              await persistVariables();
-            }}
-          >
-            + Add variable
-          </button>
-        </div>
-        <div className="modal-actions">
-          <button type="button" className="btn btn-primary" onClick={closeVariables}>
-            Done
-          </button>
-        </div>
+    <Dialog labelledBy="variablesTitle" className="modal modal-wide" onRequestClose={closeVariables}>
+      <h2 id="variablesTitle">
+        Global variables{' '}
+        <InfoHint text="Give a value a name once, and it pre-fills any {{name}} placeholder that matches — across every snippet." />
+      </h2>
+      <div className="variables-list no-scrollbar">
+        {variables.length === 0 ? (
+          <div className="variables-empty">
+            No variables yet. Add one below — its value will auto-fill any matching {'{{placeholder}}'} across every snippet.
+          </div>
+        ) : (
+          variables.map((v, i) => <VariableRow key={v.id} variable={v} index={i} />)
+        )}
       </div>
-    </div>
+      <div className="modal-actions modal-actions-left">
+        <button
+          type="button"
+          className="btn btn-small"
+          onClick={async () => {
+            (state.variables as Variable[]).push({ id: newId('var'), name: '', value: '', secret: false, computed: null });
+            bumpSnippetsVersion();
+            await persistVariables();
+          }}
+        >
+          + Add variable
+        </button>
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="btn btn-primary" onClick={closeVariables}>
+          Done
+        </button>
+      </div>
+    </Dialog>
   );
 }

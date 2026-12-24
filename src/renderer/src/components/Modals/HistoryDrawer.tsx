@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { RotateCcw, Check, Copy, X, Terminal, ChevronDown } from 'lucide-react';
 import type { HistoryEntry } from '@shared/types';
 import { escapeHtml, timeAgo } from '../../lib/utils';
+import { Dialog } from '../shared/Dialog';
 import { useHistoryStore, closeHistory, clearHistory, rerunFromHistory, setHistoryQuery } from '../../store/useHistoryStore';
 
 function HistoryItem({ entry }: { entry: HistoryEntry }) {
@@ -89,33 +90,31 @@ export function HistoryDrawer() {
     : entries;
 
   return (
-    <div className="drawer-overlay" onClick={(e) => { if (e.target === e.currentTarget) closeHistory(); }}>
-      <aside className="drawer">
-        <div className="drawer-header">
-          <h2>Run history</h2>
-          <div className="drawer-header-actions">
-            <button type="button" className="btn btn-ghost btn-danger" onClick={() => clearHistory()}>
-              Clear
-            </button>
-            <button type="button" className="icon-btn" title="Close (Esc)" onClick={closeHistory}>
-              <X size={16} />
-            </button>
-          </div>
+    <Dialog labelledBy="historyTitle" overlayClassName="drawer-overlay" className="drawer" returnToSearch onRequestClose={closeHistory}>
+      <div className="drawer-header">
+        <h2 id="historyTitle">Run history</h2>
+        <div className="drawer-header-actions">
+          <button type="button" className="btn btn-ghost btn-danger" onClick={() => clearHistory()}>
+            Clear
+          </button>
+          <button type="button" className="icon-btn" title="Close (Esc)" onClick={closeHistory}>
+            <X size={16} />
+          </button>
         </div>
-        <div className="drawer-search-row">
-          <input
-            type="text"
-            className="drawer-search"
-            placeholder="Search history…"
-            autoComplete="off"
-            value={query}
-            onChange={(e) => setHistoryQuery(e.target.value)}
-          />
-        </div>
-        <div className="drawer-body no-scrollbar">
-          {visible.length === 0 ? <div className="history-empty">No matching commands.</div> : visible.map((entry) => <HistoryItem key={entry.id} entry={entry} />)}
-        </div>
-      </aside>
-    </div>
+      </div>
+      <div className="drawer-search-row">
+        <input
+          type="text"
+          className="drawer-search"
+          placeholder="Search history…"
+          autoComplete="off"
+          value={query}
+          onChange={(e) => setHistoryQuery(e.target.value)}
+        />
+      </div>
+      <div className="drawer-body no-scrollbar">
+        {visible.length === 0 ? <div className="history-empty">No matching commands.</div> : visible.map((entry) => <HistoryItem key={entry.id} entry={entry} />)}
+      </div>
+    </Dialog>
   );
 }

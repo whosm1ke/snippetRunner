@@ -10,6 +10,7 @@ import { useState } from 'react';
 import type { Snippet } from '@shared/types';
 import { extractPlaceholders, runnableTextOf, substituteAll, newId, snippetIcon } from '../../lib/utils';
 import { showToast } from '../../lib/toast';
+import { Dialog } from '../shared/Dialog';
 import { ThemedSelect } from '../shared/ThemedSelect';
 import { useTemplateStore, closeTemplateGenerator } from '../../store/useTemplateStore';
 import { state } from '../../../modules/state';
@@ -56,58 +57,56 @@ export function TemplateModal() {
   }
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) closeTemplateGenerator(); }}>
-      <div className="modal">
-        <h2>Generate variants</h2>
-        <p className="field-hint">
-          From {snippetIcon(snippet)} <strong>{snippet.name}</strong> — pick which placeholder varies, then list one value per line to create that many snippets at once.
-        </p>
+    <Dialog labelledBy="templateTitle" initialFocus="#templateValues" onRequestClose={closeTemplateGenerator}>
+      <h2 id="templateTitle">Generate variants</h2>
+      <p className="field-hint">
+        From {snippetIcon(snippet)} <strong>{snippet.name}</strong> — pick which placeholder varies, then list one value per line to create that many snippets at once.
+      </p>
 
-        {placeholders.length === 0 ? (
-          <p className="field-hint">This snippet has no <code>{'{{placeholder}}'}</code> — nothing to vary.</p>
-        ) : (
-          <>
-            {placeholders.length > 1 && (
-              <>
-                <label className="field-label">Placeholder to vary</label>
-                <ThemedSelect value={activePlaceholder} options={placeholders.map((p) => ({ value: p, label: p }))} onChange={setPlaceholderName} />
-              </>
-            )}
-            <label className="field-label" htmlFor="templateValues" title="One per line">
-              Values
-            </label>
-            <textarea
-              id="templateValues"
-              className="field-textarea"
-              rows={6}
-              placeholder={`server1.example.com\nserver2.example.com\nserver3.example.com`}
-              value={valuesText}
-              onChange={(e) => setValuesText(e.target.value)}
-            />
-            <label className="field-label" htmlFor="templateNamePattern" title="Optional — {{value}} is replaced per snippet">
-              Name pattern
-            </label>
-            <input
-              type="text"
-              id="templateNamePattern"
-              className="field-input"
-              placeholder={`${snippet.name} ({{value}})`}
-              value={namePattern}
-              onChange={(e) => setNamePattern(e.target.value)}
-            />
-            {values.length > 0 && <p className="field-hint">Will create {values.length} snippet{values.length === 1 ? '' : 's'}.</p>}
-          </>
-        )}
+      {placeholders.length === 0 ? (
+        <p className="field-hint">This snippet has no <code>{'{{placeholder}}'}</code> — nothing to vary.</p>
+      ) : (
+        <>
+          {placeholders.length > 1 && (
+            <>
+              <label className="field-label">Placeholder to vary</label>
+              <ThemedSelect value={activePlaceholder} options={placeholders.map((p) => ({ value: p, label: p }))} onChange={setPlaceholderName} />
+            </>
+          )}
+          <label className="field-label" htmlFor="templateValues" title="One per line">
+            Values
+          </label>
+          <textarea
+            id="templateValues"
+            className="field-textarea"
+            rows={6}
+            placeholder={`server1.example.com\nserver2.example.com\nserver3.example.com`}
+            value={valuesText}
+            onChange={(e) => setValuesText(e.target.value)}
+          />
+          <label className="field-label" htmlFor="templateNamePattern" title="Optional — {{value}} is replaced per snippet">
+            Name pattern
+          </label>
+          <input
+            type="text"
+            id="templateNamePattern"
+            className="field-input"
+            placeholder={`${snippet.name} ({{value}})`}
+            value={namePattern}
+            onChange={(e) => setNamePattern(e.target.value)}
+          />
+          {values.length > 0 && <p className="field-hint">Will create {values.length} snippet{values.length === 1 ? '' : 's'}.</p>}
+        </>
+      )}
 
-        <div className="modal-actions">
-          <button type="button" className="btn btn-ghost" onClick={closeTemplateGenerator}>
-            Cancel
-          </button>
-          <button type="button" className="btn btn-primary" onClick={generate} disabled={placeholders.length === 0}>
-            Generate
-          </button>
-        </div>
+      <div className="modal-actions">
+        <button type="button" className="btn btn-ghost" onClick={closeTemplateGenerator}>
+          Cancel
+        </button>
+        <button type="button" className="btn btn-primary" onClick={generate} disabled={placeholders.length === 0}>
+          Generate
+        </button>
       </div>
-    </div>
+    </Dialog>
   );
 }

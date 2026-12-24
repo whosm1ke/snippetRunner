@@ -10,6 +10,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import type { Snippet, Group, ScheduleType } from '@shared/types';
 import { VALID_SCHEDULE_TYPES } from '@shared/types';
 import { newId } from '../../lib/utils';
+import { Dialog } from '../shared/Dialog';
 import { SnippetMultiPickerList, snippetPickerItems } from '../shared/SnippetPicker';
 import { showToast } from '../../lib/toast';
 import { bumpSnippetsVersion } from '../../store/useSnippetsVersion';
@@ -105,99 +106,97 @@ export function GroupEditorModal() {
   }
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) closeGroupEditor(); }}>
-      <div className="modal modal-wide">
-        <div className="modal-title-row">
-          <h2>{editingGroup ? 'Edit group' : 'New group'}</h2>
-          <button type="button" className={'btn btn-small' + (scheduleEnabled ? ' active' : '')} title="Schedule" onClick={() => setSettingsOpen((v) => !v)}>
-            <SlidersHorizontal size={12} />
-            <span>Schedule</span>
-          </button>
-        </div>
-
-        {settingsOpen && (
-          <div className="schedule-settings-panel schedule-settings-panel-inset">
-            <label className="checkbox-row" htmlFor="groupScheduleToggle">
-              <input type="checkbox" id="groupScheduleToggle" checked={scheduleEnabled} onChange={(e) => setScheduleEnabled(e.target.checked)} />
-              <span>Run every snippet in this group on a schedule</span>
-            </label>
-            {scheduleEnabled && (
-              <div>
-                <div className="segmented">
-                  {(['interval', 'daily', 'cron'] as ScheduleType[]).filter((t) => (VALID_SCHEDULE_TYPES as readonly string[]).includes(t)).map((t) => (
-                    <button type="button" key={t} className={'segmented-btn' + (scheduleType === t ? ' active' : '')} onClick={() => setScheduleType(t)}>
-                      {t === 'interval' ? 'Every N minutes' : t === 'daily' ? 'Daily at' : 'Cron'}
-                    </button>
-                  ))}
-                </div>
-                {scheduleType === 'interval' && (
-                  <div className="schedule-field-row">
-                    <input type="number" className="field-input" min={1} value={intervalMinutes} onChange={(e) => setIntervalMinutes(e.target.value)} />
-                    <span className="field-hint">minutes</span>
-                  </div>
-                )}
-                {scheduleType === 'daily' && (
-                  <div className="schedule-field-row">
-                    <input type="time" className="field-input" value={dailyTime} onChange={(e) => setDailyTime(e.target.value)} />
-                  </div>
-                )}
-                {scheduleType === 'cron' && (
-                  <div className="schedule-field-row">
-                    <input type="text" className="field-input" placeholder="*/15 * * * *" value={cronExpr} onChange={(e) => setCronExpr(e.target.value)} />
-                  </div>
-                )}
-                <p className="field-hint">
-                  A {'{{placeholder}}'} in any member snippet resolves against a saved global variable — there's nowhere to prompt for a value on a schedule.
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
-        <label className="field-label" htmlFor="groupNameInput">Name</label>
-        <input type="text" id="groupNameInput" className="field-input" placeholder="e.g. Morning setup" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-
-        <label className="field-label" htmlFor="groupDescriptionInput" title="Optional">
-          Description
-        </label>
-        <textarea id="groupDescriptionInput" className="field-textarea" rows={2} placeholder="What this group is for, when to run it…" value={description} onChange={(e) => setDescription(e.target.value)} />
-
-        {editingGroup && (
-          <>
-            <label className="field-label">Group ID</label>
-            <button
-              type="button"
-              className="details-link-btn"
-              title="Copy — needed for an external trigger URL (Settings → Triggers → POST .../run-group/<groupId>)"
-              onClick={async () => {
-                await window.electronAPI.copyText(editingGroup.id);
-                showToast('Group ID copied');
-              }}
-            >
-              {editingGroup.id}
-            </button>
-          </>
-        )}
-
-        <label className="field-label">
-          Snippets in this group
-          <span className="field-label-count">{selectedIds.size} selected</span>
-        </label>
-        <SnippetMultiPickerList items={snippetPickerItems(snippets)} selectedIds={selectedIds} onToggle={toggleSnippet} />
-
-        <div className="modal-actions modal-actions-left">
-          {editingGroup ? (
-            <button type="button" className="btn btn-ghost btn-danger" onClick={remove}>
-              Delete group
-            </button>
-          ) : (
-            <span />
-          )}
-          <button type="button" className="btn btn-primary" onClick={save}>
-            Save group
-          </button>
-        </div>
+    <Dialog labelledBy="groupEditorTitle" className="modal modal-wide" initialFocus="#groupNameInput" onRequestClose={closeGroupEditor}>
+      <div className="modal-title-row">
+        <h2 id="groupEditorTitle">{editingGroup ? 'Edit group' : 'New group'}</h2>
+        <button type="button" className={'btn btn-small' + (scheduleEnabled ? ' active' : '')} title="Schedule" onClick={() => setSettingsOpen((v) => !v)}>
+          <SlidersHorizontal size={12} />
+          <span>Schedule</span>
+        </button>
       </div>
-    </div>
+
+      {settingsOpen && (
+        <div className="schedule-settings-panel schedule-settings-panel-inset">
+          <label className="checkbox-row" htmlFor="groupScheduleToggle">
+            <input type="checkbox" id="groupScheduleToggle" checked={scheduleEnabled} onChange={(e) => setScheduleEnabled(e.target.checked)} />
+            <span>Run every snippet in this group on a schedule</span>
+          </label>
+          {scheduleEnabled && (
+            <div>
+              <div className="segmented">
+                {(['interval', 'daily', 'cron'] as ScheduleType[]).filter((t) => (VALID_SCHEDULE_TYPES as readonly string[]).includes(t)).map((t) => (
+                  <button type="button" key={t} className={'segmented-btn' + (scheduleType === t ? ' active' : '')} onClick={() => setScheduleType(t)}>
+                    {t === 'interval' ? 'Every N minutes' : t === 'daily' ? 'Daily at' : 'Cron'}
+                  </button>
+                ))}
+              </div>
+              {scheduleType === 'interval' && (
+                <div className="schedule-field-row">
+                  <input type="number" className="field-input" min={1} value={intervalMinutes} onChange={(e) => setIntervalMinutes(e.target.value)} />
+                  <span className="field-hint">minutes</span>
+                </div>
+              )}
+              {scheduleType === 'daily' && (
+                <div className="schedule-field-row">
+                  <input type="time" className="field-input" value={dailyTime} onChange={(e) => setDailyTime(e.target.value)} />
+                </div>
+              )}
+              {scheduleType === 'cron' && (
+                <div className="schedule-field-row">
+                  <input type="text" className="field-input" placeholder="*/15 * * * *" value={cronExpr} onChange={(e) => setCronExpr(e.target.value)} />
+                </div>
+              )}
+              <p className="field-hint">
+                A {'{{placeholder}}'} in any member snippet resolves against a saved global variable — there's nowhere to prompt for a value on a schedule.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      <label className="field-label" htmlFor="groupNameInput">Name</label>
+      <input type="text" id="groupNameInput" className="field-input" placeholder="e.g. Morning setup" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+
+      <label className="field-label" htmlFor="groupDescriptionInput" title="Optional">
+        Description
+      </label>
+      <textarea id="groupDescriptionInput" className="field-textarea" rows={2} placeholder="What this group is for, when to run it…" value={description} onChange={(e) => setDescription(e.target.value)} />
+
+      {editingGroup && (
+        <>
+          <label className="field-label">Group ID</label>
+          <button
+            type="button"
+            className="details-link-btn"
+            title="Copy — needed for an external trigger URL (Settings → Triggers → POST .../run-group/<groupId>)"
+            onClick={async () => {
+              await window.electronAPI.copyText(editingGroup.id);
+              showToast('Group ID copied');
+            }}
+          >
+            {editingGroup.id}
+          </button>
+        </>
+      )}
+
+      <label className="field-label">
+        Snippets in this group
+        <span className="field-label-count">{selectedIds.size} selected</span>
+      </label>
+      <SnippetMultiPickerList items={snippetPickerItems(snippets)} selectedIds={selectedIds} onToggle={toggleSnippet} />
+
+      <div className="modal-actions modal-actions-left">
+        {editingGroup ? (
+          <button type="button" className="btn btn-ghost btn-danger" onClick={remove}>
+            Delete group
+          </button>
+        ) : (
+          <span />
+        )}
+        <button type="button" className="btn btn-primary" onClick={save}>
+          Save group
+        </button>
+      </div>
+    </Dialog>
   );
 }

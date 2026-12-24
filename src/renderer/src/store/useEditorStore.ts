@@ -24,7 +24,6 @@ export function openModal(snippetToEdit: { id: string } | null): void {
 
 export function closeModal(): void {
   useStore.setState({ open: false, editingId: null });
-  document.getElementById('searchInput')?.focus();
   emitEditorClosed();
 }
 
