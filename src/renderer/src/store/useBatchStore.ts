@@ -9,7 +9,7 @@ import { create } from 'zustand';
 import type { Snippet, RunResult } from '@shared/types';
 import { prettyMaybeJson } from '../lib/prettyJson';
 import { joinedOutput } from '../lib/runRecord';
-import { newId, trimOutput, snippetPlaceholders, resolveSnippet } from '../lib/utils';
+import { newId, trimOutput, hasAllValues, resolveSnippet } from '../lib/utils';
 import { executeSnippet, overallResult } from '../lib/executeSnippet';
 import { applyCaptures } from '../lib/variables';
 import { emitBatchModalClosed } from '../lib/events';
@@ -182,8 +182,9 @@ export function captureFrom(snippet: Snippet, result: RunResult): Promise<Record
  * `values` (from BatchModal.tsx's own param-gate, collected once up front —
  * see collectPlaceholders() in lib/utils.ts) resolves a parameterized
  * snippet's `{{name}}`s before it runs; a name this run has no value for
- * still skips that one snippet outright, same as before `values` existed. A
- * value captured from an earlier snippet's output replaces the one typed in.
+ * still skips that one snippet outright, same as before `values` existed. An
+ * empty value is a value: leaving a field blank is how the user says
+ * "nothing here". A value captured from an earlier snippet's output replaces the one typed in.
  */
 export async function runBatchList(
   list: Snippet[],
@@ -195,9 +196,8 @@ export async function runBatchList(
   const rows = list.map((snippet) => ({ snippet, id: addRow(snippet) }));
   const known = { ...values };
 
-  const canRun = (snippet: Snippet) => snippetPlaceholders(snippet).every((n) => known[n]);
-  const runnable = rows.filter((r) => canRun(r.snippet));
-  rows.filter((r) => !canRun(r.snippet)).forEach(({ id }) => setRowSkipped(id));
+  const runnable = rows.filter((r) => hasAllValues(r.snippet, known));
+  rows.filter((r) => !hasAllValues(r.snippet, known)).forEach(({ id }) => setRowSkipped(id));
 
   async function runAndMark({ snippet, id }: { snippet: Snippet; id: string }): Promise<boolean> {
     setRowRunning(id);
