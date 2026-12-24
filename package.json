@@ -78,7 +78,7 @@
     "publish": {
       "provider": "github",
       "owner": "whosm1ke",
-      "repo": "ElectronBasics",
+      "repo": "snippetRunner",
       "releaseType": "release"
     },
     "win": {
