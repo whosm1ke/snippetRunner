@@ -100,12 +100,12 @@ function DetailsView({ snippet }: { snippet: Snippet }) {
   };
 
   return (
-    <Dialog labelledBy="detailsTitle" className="modal modal-details" onRequestClose={closeDetails}>
+    <Dialog labelledBy="detailsTitle" className="modal modal-framed modal-details" onRequestClose={closeDetails}>
       <div className="modal-title-row">
         <h2 id="detailsTitle" className="cut" data-tip-cut="">{[snippet.icon, snippet.name].filter(Boolean).join(' ')}</h2>
         <span className="field-hint cut" data-tip-cut="">{snippet.tag} · {SHELL_LABELS[snippet.shell] || snippet.shell}</span>
       </div>
-      <div className="details-body">
+      <div className="modal-scroll details-body">
         {snippet.cwd && <Row label="Working directory"><span className="mono">{snippet.cwd}</span></Row>}
         {snippet.elevated && <Row label="Runs as">Administrator, Windows asks for permission on every run</Row>}
         {steps && steps.length > 0 && <Row label="Steps">{steps.length}, {snippet.stopOnStepError ? 'stops if one fails' : 'all of them run even if one fails'}</Row>}

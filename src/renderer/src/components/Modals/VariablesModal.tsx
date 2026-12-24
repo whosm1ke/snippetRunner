@@ -204,7 +204,7 @@ export function VariablesModal() {
 
   return (
     <>
-      <Dialog labelledBy="variablesTitle" className="modal modal-variables" onRequestClose={closeVariables}>
+      <Dialog labelledBy="variablesTitle" className="modal modal-framed modal-variables" onRequestClose={closeVariables}>
         <div className="modal-title-row">
           <h2 id="variablesTitle">Variables</h2>
           <InfoHint text="Give a value a name once, and it fills in every {{name}} like it, in every snippet." />
@@ -215,7 +215,7 @@ export function VariablesModal() {
         ) : variables.length === 0 ? (
           <EmptyState icon={<Braces size={26} />} title="No variables yet" text="Give a value a name once, and it fills in every {{name}} like it, in every snippet." />
         ) : (
-          <div className="variables-list">
+          <div className="modal-scroll">
             {variables.map((v) => <VariableRow key={v.id} variable={v} all={variables} />)}
           </div>
         )}
