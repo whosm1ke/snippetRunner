@@ -22,6 +22,7 @@ import { useSnippetsVersion, bumpSnippetsVersion } from '../../store/useSnippets
 import { dom } from '../../../modules/dom';
 import { state } from '../../../modules/state';
 import { clearSearch, refresh } from '../../lib/listView';
+import { closeUntouchedForms } from '../../lib/paramForms';
 import { closestRow, nextRow } from '../../lib/rowDrag';
 import { isReorderable, loadSnippets, moveSnippet } from '../../lib/snippetsStore';
 import { openBatchConfig } from '../../store/useBatchStore';
@@ -160,6 +161,8 @@ export function SnippetList() {
   const reorderable = isReorderable(query);
   const limit = useRowLimit(filtered.length, state.selectedIndex, `${query}\n${state.activeTag}\n${state.sortMode}\n${state.groupView}`);
   const keepUnderPointer = useStayUnderPointer();
+  const openId = filtered[state.selectedIndex]?.id;
+  useEffect(() => closeUntouchedForms(openId), [openId]);
 
   // The small distance keeps an ordinary click on the handle from counting
   // as a drag; the keyboard sensor makes the handle work with the arrows.

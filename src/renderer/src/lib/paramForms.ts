@@ -20,8 +20,16 @@ export function paramFormOf(snippetId: string): OpenForm | null {
 
 /** Opens the form, or brings the focus back to it if it is open already. */
 export function openParamForm(snippetId: string): void {
+  closeUntouchedForms(snippetId);
   forms.set(snippetId, { values: forms.get(snippetId)?.values ?? {}, focus: true });
   bumpSnippetsVersion();
+}
+
+/** The user went on to snippet `exceptId`. A question nobody began to answer goes away: left open, two forms with the same field stood on the screen, and a value could go into the wrong one. */
+export function closeUntouchedForms(exceptId: string | undefined): void {
+  const untouched = [...forms].filter(([id, form]) => id !== exceptId && Object.keys(form.values).length === 0);
+  untouched.forEach(([id]) => forms.delete(id));
+  if (untouched.length > 0) bumpSnippetsVersion();
 }
 
 export function closeParamForm(snippetId: string): void {
