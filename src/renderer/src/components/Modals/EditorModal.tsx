@@ -142,7 +142,7 @@ export function EditorModal() {
       <Dialog labelledBy="modalTitle" className="modal modal-wide" initialFocus="#newName" returnToSearch onRequestClose={closeModal}>
         <h2 id="modalTitle">{editingId ? 'Edit snippet' : 'New snippet'}</h2>
         {editingSnippet?.externalSource && (
-          <p className="field-hint">From a subscribed library: the next Sync replaces what you change here. To keep your own version, duplicate the snippet and edit the copy.</p>
+          <p className="field-hint form-note">From a subscribed library: the next Sync replaces what you change here. To keep your own version, duplicate the snippet and edit the copy.</p>
         )}
 
         <div className="field-row">
@@ -242,7 +242,7 @@ export function EditorModal() {
         )}
 
         {unusedNames.length > 0 && (
-          <p className="field-hint">
+          <p className="field-hint form-note">
             {unusedNames.map((n) => `{{${n}}}`).join(', ')} will not be filled in: a placeholder name can only have {NAME_RULE}.
           </p>
         )}

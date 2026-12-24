@@ -17,7 +17,7 @@ export function ConfirmDialog({ title, text, confirmLabel, cancelLabel, onConfir
   return (
     <Dialog role="alertdialog" labelledBy="confirmTitle" className="modal modal-confirm" initialFocus=".confirm-cancel" onRequestClose={onCancel} onEscape={onCancel}>
       <h2 id="confirmTitle">{title}</h2>
-      <p className="field-hint">{text}</p>
+      <p className="field-hint form-note">{text}</p>
       <div className="modal-actions">
         <button type="button" className="btn btn-ghost confirm-cancel" onClick={onCancel}>
           {cancelLabel}

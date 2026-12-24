@@ -1766,6 +1766,13 @@ kbd {
   letter-spacing: 0;
 }
 
+/* A sentence under a field or in a small dialog. */
+.form-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
 /* A field-label that also carries a trailing count (e.g. "3 selected") — see GroupsModal.tsx's editor. */
 .field-label:has(.field-label-count) {
   display: flex;

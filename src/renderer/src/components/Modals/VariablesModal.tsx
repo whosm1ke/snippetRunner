@@ -132,8 +132,14 @@ function VariableRow({ variable, all }: { variable: Variable; all: Variable[] })
   const problem = tooLongProblem(typedPatch(id) ?? {}) ?? nameProblem(variable, all);
   const describedBy = problem ? `variable-${id}-error` : undefined;
 
+  // The message goes under the row, which in the last one is below the edge of the scrolling list.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (problem && wrapRef.current?.contains(document.activeElement)) wrapRef.current.scrollIntoView({ block: 'nearest' });
+  }, [problem]);
+
   return (
-    <div className="variable-row-wrap">
+    <div className="variable-row-wrap" ref={wrapRef}>
       <div className="variable-row">
         <input
           ref={nameRef}
