@@ -14,6 +14,8 @@ import { changeSnippets } from '../shared/saveSnippets';
 import { useSaveOnce } from '../shared/useSaveOnce';
 import { openModal } from '../../store/useEditorStore';
 import { InfoHint } from '../shared/InfoHint';
+import { tooLongMessage } from '../shared/tooLong';
+import { LIMITS } from './editorForm';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
 
 interface Line {
@@ -21,6 +23,15 @@ interface Line {
   shell: HistorySource['shell'];
   label: string;
   text: string;
+}
+
+/** Why the checked lines can't become one snippet; null when they can. */
+function importProblem(lines: Line[]): string | null {
+  const labels = Array.from(new Set(lines.map((l) => l.label)));
+  if (labels.length > 1) return `These commands come from ${labels.join(' and ')}, and a snippet runs in one shell. Keep only the ones from one of them.`;
+  if (lines.length > LIMITS.steps) return `A snippet can have up to ${LIMITS.steps} steps, and ${lines.length} commands are checked. Uncheck ${lines.length - LIMITS.steps} of them.`;
+  const tooLong = lines.map((l) => tooLongMessage(l.text, LIMITS.command)).find(Boolean);
+  return tooLong ? `One of the checked commands can't be saved. ${tooLong}.` : null;
 }
 
 function blankSnippet(name: string, shell: HistorySource['shell'], lines: string[]): Snippet {
@@ -56,6 +67,7 @@ function blankSnippet(name: string, shell: HistorySource['shell'], lines: string
 export function TerminalHistoryModal() {
   const { open } = useTerminalHistoryStore();
   const [sources, setSources] = useState<HistorySource[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [name, setName] = useState('');
@@ -66,7 +78,11 @@ export function TerminalHistoryModal() {
     setSelected(new Set());
     setQuery('');
     setName('');
-    window.electronAPI.getShellHistory().then(setSources);
+    setFailed(false);
+    window.electronAPI.getShellHistory().then(setSources, (err) => {
+      console.error('Reading shell history failed:', err);
+      setFailed(true);
+    });
   }, [open]);
 
   const allLines: Line[] = useMemo(() => {
@@ -101,6 +117,11 @@ export function TerminalHistoryModal() {
     }
     // History is stored/rendered newest-first, but a snippet's steps should
     // read (and run) in the order they were originally typed.
+    const problem = importProblem(chosen);
+    if (problem) {
+      showToast(problem, 'error');
+      return;
+    }
     const orderedLines = [...chosen].reverse().map((l) => l.text);
     const shell = chosen[0].shell;
     const finalName = name.trim() || (orderedLines.length === 1 ? orderedLines[0].slice(0, 60) : `Imported (${orderedLines.length} steps)`);
@@ -124,7 +145,9 @@ export function TerminalHistoryModal() {
         </div>
       </div>
       <div className="screen-body no-scrollbar">
-        {sources === null ? (
+        {failed ? (
+          <div className="variables-empty">The shell history could not be read. Close this screen and open it again to retry.</div>
+        ) : sources === null ? (
           <div className="variables-empty">Reading shell history…</div>
         ) : allLines.length === 0 ? (
           <div className="variables-empty">No shell history found on this machine (PowerShell's PSReadLine log and Git Bash's .bash_history were both empty or missing).</div>
@@ -134,12 +157,14 @@ export function TerminalHistoryModal() {
               type="text"
               className="field-input"
               placeholder="Filter…"
+              aria-label="Filter commands"
               autoComplete="off"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               style={{ marginBottom: 10 }}
             />
             <div className="group-snippet-checklist no-scrollbar" style={{ maxHeight: 'none', flex: 1 }}>
+              {visible.length === 0 && <div className="variables-empty">No command contains "{query.trim()}".</div>}
               {visible.map((l) => (
                 <label className="group-checklist-row" key={l.key}>
                   <input type="checkbox" checked={selected.has(l.key)} onChange={() => toggle(l.key)} />
@@ -156,6 +181,7 @@ export function TerminalHistoryModal() {
           <input
             type="text"
             className="field-input"
+            aria-label="Snippet name"
             placeholder={`Snippet name (optional) — ${selected.size} step${selected.size === 1 ? '' : 's'} selected`}
             autoComplete="off"
             value={name}
