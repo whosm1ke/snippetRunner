@@ -112,7 +112,7 @@ For anything that branches, use a [pipeline](#pipelines).
 
 ## Checking the result
 
-A command can end with exit code 0 and still not have done its job. Under **Checks and saved values**, say which exit code you expect, or what the output must contain. A run that doesn't match counts as failed: in the list, in the history, in pipelines and in notifications.
+A command can end with exit code 0 and still not have done its job. Under **Checks and saved values**, say which exit code you expect, or what the output must contain. A run that doesn't match is shown as failed. This counts when you run the snippet itself; groups, pipelines, schedules and triggers go by the exit code alone.
 
 ## Batch runs and groups
 

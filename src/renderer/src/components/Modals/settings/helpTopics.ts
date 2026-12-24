@@ -111,7 +111,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   },
   {
     title: 'Checking the result',
-    text: ['A command can end with exit code 0 and still not have done its job. In the editor, under Checks and saved values, say which exit code you expect or what the output must contain. A run that doesn’t match counts as failed.'],
+    text: ['A command can end with exit code 0 and still not have done its job. In the editor, under Checks and saved values, say which exit code you expect or what the output must contain. A run that doesn’t match counts as failed. Groups, pipelines, schedules and triggers look only at the exit code.'],
   },
   {
     title: 'Environment variables',
