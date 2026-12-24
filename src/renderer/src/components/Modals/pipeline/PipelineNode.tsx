@@ -2,7 +2,7 @@
 // icon for the kind, its name, and how it went in the latest run. Dragging,
 // connecting, selecting and deleting are React Flow's (PipelineCanvas.tsx).
 import { memo } from 'react';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { Handle, Position, useStore, type NodeProps, type ReactFlowState } from '@xyflow/react';
 import { CirclePause, Clock, Code, Layers, TriangleAlert, Workflow } from 'lucide-react';
 import { StateIcon } from '../../shared/StateIcon';
 import type { FlowNode } from '../../../lib/pipelineFlow';
@@ -12,10 +12,18 @@ import { useSnippetsVersion } from '../../../store/useSnippetsVersion';
 
 export const KIND_ICON = { step: Code, delay: Clock, gate: CirclePause, pipeline: Workflow, group: Layers };
 
+/** Steps nothing leads to all start together. With one that is plain from the picture; a second one often only waits to be connected. */
+const startsWithOthers = (id: string) => (flow: ReactFlowState): boolean => {
+  const led = new Set(flow.edges.map((e) => e.target));
+  return !led.has(id) && flow.nodes.filter((n) => !led.has(n.id)).length > 1;
+};
+
 export const PipelineNode = memo(function PipelineNode({ id, data, selected }: NodeProps<FlowNode>) {
   useSnippetsVersion(); // the snippet or group it points at can be edited from the inspector
   const run = useNodeRunState(id);
-  const { title, note, broken, icon } = nodeText(data);
+  const atOnce = useStore(startsWithOthers(id));
+  const { title, note: what, broken, icon } = nodeText(data);
+  const note = atOnce && !broken ? 'starts at once' : what;
   const Icon = broken ? TriangleAlert : KIND_ICON[data.kind];
   return (
     <div className={['pipeline-node', selected && 'selected', broken && 'broken', run && `run-${run}`].filter(Boolean).join(' ')}>

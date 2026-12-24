@@ -24,7 +24,7 @@ const JOIN_MODES: { value: JoinMode; label: string }[] = [
 // The most PipelineSchema (@shared/types) keeps.
 const MAX = { retries: 10, delaySeconds: 3600, label: 200, outputText: 500 };
 
-// What a step can run, for the toolbar's "Add" and for "Change…" here.
+// What a step can run, for the toolbar's "Add" and for "Choose another…" here.
 type Choice = Pick<SnippetPickerState, 'items' | 'emptyLabel' | 'searchLabel'>;
 
 const named = (list: (Pipeline | Group)[], noName: string): PickerItem[] => list.map((x) => ({ id: x.id, label: x.name || noName, filterText: x.name.toLowerCase() }));
@@ -69,10 +69,10 @@ function Panel({ title, note, actions, children }: { title: string; note?: strin
 }
 
 function ChangeButton({ onClick }: { onClick: (anchor: HTMLElement) => void }) {
-  return <button type="button" className="btn btn-outline" onClick={(e) => onClick(e.currentTarget)}>Change…</button>;
+  return <button type="button" className="btn btn-outline" onClick={(e) => onClick(e.currentTarget)}>Choose another…</button>;
 }
 function EditButton({ what, onClick }: { what: string; onClick: () => void }) {
-  return <button type="button" className="btn btn-outline" aria-label={`Edit ${what}`} data-tip={`Edit the ${what} itself`} onClick={onClick}><Pencil /><span>Edit</span></button>;
+  return <button type="button" className="btn btn-outline" aria-label={`Edit ${what}`} data-tip={`Edit the ${what} itself`} onClick={onClick}><Pencil /><span>Edit {what}</span></button>;
 }
 
 function StepSettings({ node, nodes, edges, pipelines, editingId, setNodes, setEdges, setSelection, openPicker }: InspectorProps & { node: PipelineNode }) {
