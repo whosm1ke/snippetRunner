@@ -84,9 +84,11 @@ function useShellHistory(open: boolean): { lines: Line[] | null; error: string |
   return { lines, error, read };
 }
 
-function nameHint(count: number): string {
-  if (count === 0) return 'Check the commands to save';
-  return count === 1 ? 'Name for the selected line, optional' : `Name for the ${count} selected lines, optional`;
+/** What several checked lines become: `texts` in the order they will run. */
+function stepsNote(texts: string[]): string {
+  const short = (text: string) => { const line = commandLine(text); return line.length > 32 ? `${line.slice(0, 31)}…` : line; };
+  const named = texts.slice(0, 3).map(short).join(', then ') + (texts.length > 3 ? ' and so on' : '');
+  return `Runs ${texts.length === 2 ? 'both' : `all ${texts.length}`}, in the order you typed them: ${named}. For separate snippets, create them one at a time.`;
 }
 
 export function TerminalHistoryModal() {
@@ -111,6 +113,11 @@ export function TerminalHistoryModal() {
   const visible = (lines ?? []).filter((l) => !q || l.text.toLowerCase().includes(q));
   const hasLines = error === null && lines !== null && lines.length > 0;
 
+  const chosen = (lines ?? []).filter((l) => selected.has(l.key));
+  // The list has the newest first; the steps go in the order they were typed.
+  const texts = chosen.map((l) => l.text).reverse();
+  const problem = importProblem(chosen);
+
   function toggle(key: string) {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -120,14 +127,10 @@ export function TerminalHistoryModal() {
   }
 
   async function createSnippet(openInEditor: boolean) {
-    const chosen = (lines ?? []).filter((l) => selected.has(l.key));
-    const problem = importProblem(chosen);
     if (problem) {
       showToast(problem, 'error');
       return;
     }
-    // The list has the newest first; the steps go in the order they were typed.
-    const texts = chosen.map((l) => l.text).reverse();
     const finalName = name.trim() || (texts.length === 1 ? texts[0].slice(0, 60) : `Imported (${texts.length} steps)`);
     const snippet = blankSnippet(finalName, chosen[0].shell, texts);
     await changeSnippets((list) => [...list, snippet]);
@@ -162,11 +165,12 @@ export function TerminalHistoryModal() {
           </label>
         ))}
       </div>
+      {hasLines && texts.length > 1 && !problem && <p className="import-note cut" data-tip-cut="">{stepsNote(texts)}</p>}
       {hasLines && (
         <div className="screen-footer">
-          <input type="text" className="field-input" aria-label="Snippet name" placeholder={nameHint(selected.size)} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+          <input type="text" className="field-input" aria-label="Snippet name" placeholder="Name of the new snippet, optional" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
           <button type="button" className="btn" disabled={selected.size === 0} onClick={() => void saveOnce(() => createSnippet(true))}>Create and edit…</button>
-          <button type="button" className="btn btn-primary" disabled={selected.size === 0} onClick={() => void saveOnce(() => createSnippet(false))}>Create</button>
+          <button type="button" className="btn btn-primary" disabled={selected.size === 0} onClick={() => void saveOnce(() => createSnippet(false))}>{texts.length > 1 ? `Create 1 snippet with ${texts.length} steps` : 'Create snippet'}</button>
         </div>
       )}
     </Screen>
