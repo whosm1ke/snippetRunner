@@ -7,7 +7,7 @@
 // anything — every row just links out to the real editor/Details view for
 // the snippet in question, same "discoverable path, not the only path"
 // philosophy PipelinesModal's inspector panel uses.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw, FolderX, Unlink, XCircle, CheckCircle2 } from 'lucide-react';
 import type { Snippet, HistoryEntry } from '@shared/types';
 import { snippetIcon } from '../../lib/utils';
@@ -17,6 +17,7 @@ import { openModal } from '../../store/useEditorStore';
 import { openDetails } from '../../store/useDetailsStore';
 import { state } from '../../../modules/state';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
+import { lastRunProblem, localFolderToCheck } from './healthIssues';
 
 type IssueKind = 'missing-cwd' | 'dangling-run-before' | 'dangling-run-after' | 'last-run-failed';
 
@@ -47,15 +48,16 @@ async function scan(): Promise<SnippetIssues[]> {
     if (entry.snippetId && !lastResultBySnippet.has(entry.snippetId)) lastResultBySnippet.set(entry.snippetId, entry);
   }
 
-  const cwds = Array.from(new Set(snippets.map((s) => s.cwd).filter((c): c is string => Boolean(c))));
+  const cwds = Array.from(new Set(snippets.map(localFolderToCheck).filter((c): c is string => Boolean(c))));
   const existsByCwd = new Map<string, boolean>();
   await Promise.all(cwds.map(async (cwd) => existsByCwd.set(cwd, await window.electronAPI.pathExists(cwd))));
 
   const results: SnippetIssues[] = [];
   for (const s of snippets) {
     const issues: Issue[] = [];
-    if (s.cwd && existsByCwd.get(s.cwd) === false) {
-      issues.push({ kind: 'missing-cwd', label: `Working directory doesn't exist: ${s.cwd}` });
+    const cwd = localFolderToCheck(s);
+    if (cwd && existsByCwd.get(cwd) === false) {
+      issues.push({ kind: 'missing-cwd', label: `Working directory doesn't exist: ${cwd}` });
     }
     if (s.runBefore && !byId.has(s.runBefore)) {
       issues.push({ kind: 'dangling-run-before', label: 'Run-before points at a deleted snippet' });
@@ -63,10 +65,8 @@ async function scan(): Promise<SnippetIssues[]> {
     if (s.runAfterThis && !byId.has(s.runAfterThis)) {
       issues.push({ kind: 'dangling-run-after', label: 'Run-after points at a deleted snippet' });
     }
-    const last = lastResultBySnippet.get(s.id);
-    if (last && last.exitCode !== 0) {
-      issues.push({ kind: 'last-run-failed', label: `Last run failed (exit code ${last.exitCode})` });
-    }
+    const failure = lastRunProblem(s, lastResultBySnippet.get(s.id));
+    if (failure) issues.push({ kind: 'last-run-failed', label: failure });
     if (issues.length > 0) results.push({ snippet: s, issues });
   }
   return results;
@@ -107,15 +107,29 @@ function IssueRow({ item }: { item: SnippetIssues }) {
 
 export function HealthModal() {
   const { open } = useHealthStore();
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [results, setResults] = useState<SnippetIssues[]>([]);
+  const latestScan = useRef(0); // a scan that was overtaken, or finished after closing, is ignored
+  const loading = status === 'loading';
+
+  async function rescan() {
+    const mine = ++latestScan.current;
+    setStatus('loading');
+    try {
+      const found = await scan();
+      if (mine !== latestScan.current) return;
+      setResults(found);
+      setStatus('ready');
+    } catch (err) {
+      console.error('Health scan failed:', err);
+      if (mine === latestScan.current) setStatus('failed');
+    }
+  }
 
   useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    setLoading(true);
-    scan().then((r) => { if (!cancelled) { setResults(r); setLoading(false); } });
-    return () => { cancelled = true; };
+    if (open) void rescan();
+    return () => { latestScan.current++; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const skipAnim = useScreenOpenAnimation(open);
@@ -138,7 +152,7 @@ export function HealthModal() {
           type="button"
           className="btn btn-small"
           disabled={loading}
-          onClick={() => { setLoading(true); scan().then((r) => { setResults(r); setLoading(false); }); }}
+          onClick={rescan}
         >
           <RefreshCw size={13} className={loading ? 'spin' : undefined} />
           <span>Rescan</span>
@@ -147,6 +161,8 @@ export function HealthModal() {
       <div className="screen-body no-scrollbar">
         {loading ? (
           <div className="variables-empty">Scanning…</div>
+        ) : status === 'failed' ? (
+          <div className="variables-empty">The scan could not be finished: the run history could not be read. Click Rescan to try again.</div>
         ) : results.length === 0 ? (
           <div className="health-all-clear">
             <CheckCircle2 size={28} />
