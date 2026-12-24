@@ -32,7 +32,7 @@ const shorten = (name: string) => (name.length > 40 ? `${name.slice(0, 39)}…` 
 
 /** The form itself. Mounted only while the editor is open and keyed by snippet, so every field starts from the snippet it's for. */
 function EditorForm({ editingId }: { editingId: string | null }) {
-  const { confirmDiscard } = useEditorStore();
+  const { confirmDiscard, focus } = useEditorStore();
   const snippets = state.snippets as Snippet[];
   const editingSnippet = editingId ? snippets.find((s) => s.id === editingId) ?? null : null;
   const others = snippets.filter((s) => s.id !== editingId);
@@ -106,7 +106,7 @@ function EditorForm({ editingId }: { editingId: string | null }) {
 
   return (
     <>
-      <Dialog labelledBy="modalTitle" className="sheet" initialFocus="#newName" returnToSearch onRequestClose={closeModal}>
+      <Dialog labelledBy="modalTitle" className="sheet" initialFocus={focus === 'folder' ? '#newCwd' : '#newName'} returnToSearch onRequestClose={closeModal}>
         <header className="screen-header">
           <IconButton label="Back" onClick={closeModal}><ArrowLeft /></IconButton>
           <div className="screen-header-title">

@@ -1,6 +1,7 @@
-// HealthModal.tsx — the Health screen: looks through the library for problems
-// that don't show until something runs (healthIssues.ts says which). It
-// changes nothing itself; every row leads to the snippet's editor and Details.
+// HealthModal.tsx — the Problems screen ("Health" up to 1.1.0): looks through
+// the library for what doesn't show until something runs (healthIssues.ts says
+// what). It changes nothing itself; every row leads to the snippet's editor
+// and to what its last run printed.
 import { useEffect, useRef, useState } from 'react';
 import { CircleCheck, RotateCcw } from 'lucide-react';
 import type { Snippet } from '@shared/types';
@@ -9,8 +10,8 @@ import { StateIcon } from '../shared/StateIcon';
 import { errorText } from '../../lib/errors';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
 import { loadSnippets } from '../../lib/snippetsStore';
-import { openDetails } from '../../store/useDetailsStore';
 import { openModal } from '../../store/useEditorStore';
+import { openHistory } from '../../store/useHistoryStore';
 import { useHealthStore, closeHealth } from '../../store/useHealthStore';
 import { state } from '../../../modules/state';
 import { CantRead } from './CantRead';
@@ -47,7 +48,7 @@ function noteFor(result: Scan): string {
 }
 
 function Row({ item, first, last }: { item: SnippetIssues; first: boolean; last: boolean }) {
-  const { snippet, state: icon, texts } = item;
+  const { snippet, state: icon, texts, folderGone, run } = item;
   const name = snippet.name || '(untitled)';
   return (
     <div className={['health-row rail-row', first && 'rail-first', last && 'rail-last'].filter(Boolean).join(' ')} role="group" aria-label={name}>
@@ -57,8 +58,8 @@ function Row({ item, first, last }: { item: SnippetIssues; first: boolean; last:
           <div className="health-row-name cut" data-tip-cut="">{snippet.icon && `${snippet.icon} `}{name}</div>
           {texts.map((text) => <div className="health-row-issue cut" data-tip-cut="" key={text}>{text}</div>)}
         </div>
-        <button type="button" className="btn" onClick={() => openDetails(snippet)}>Details</button>
-        <button type="button" className="btn btn-outline" onClick={() => openModal(snippet)}>Fix…</button>
+        {run && <button type="button" className="btn" onClick={() => void openHistory(run.id)}>Show output</button>}
+        <button type="button" className="btn btn-outline" onClick={() => openModal(snippet, folderGone ? 'folder' : 'name')}>Edit</button>
       </div>
     </div>
   );
@@ -87,7 +88,7 @@ export function HealthModal() {
 
   return (
     <Screen
-      title="Health"
+      title="Problems"
       note={noteFor(result)}
       skipAnim={skipAnim}
       onBack={closeHealth}

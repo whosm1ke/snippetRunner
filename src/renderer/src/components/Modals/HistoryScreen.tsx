@@ -50,10 +50,15 @@ function Output({ entry }: { entry: HistoryEntry }) {
 
 function Run({ row, running, first, last }: { row: HistoryRow; running: boolean; first: boolean; last: boolean }) {
   const { entry, name, command, meta } = row;
-  const [open, setOpen] = useState(false);
+  const asked = useHistoryStore().shown === entry.id;
+  const [open, setOpen] = useState(asked);
   const [copied, setCopied] = useState(false);
   const [cantRerun, setCantRerun] = useState<string | null>(null);
   const headRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (asked) headRef.current?.closest('.history-item')?.scrollIntoView({ block: 'nearest' });
+  }, [asked]);
 
   const rerun = async () => setCantRerun(await rerunFromHistory(entry));
   async function copy() {

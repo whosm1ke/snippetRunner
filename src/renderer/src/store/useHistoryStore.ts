@@ -14,10 +14,11 @@ interface HistoryState {
   error: string;
   entries: HistoryEntry[];
   query: string;
+  shown: string | null; // the entry whose output was asked for: it starts open, and in view
   rerunning: string[]; // ids of entries whose command is running again right now
 }
 
-const useStore = create<HistoryState>(() => ({ open: false, status: 'loading', error: '', entries: [], query: '', rerunning: [] }));
+const useStore = create<HistoryState>(() => ({ open: false, status: 'loading', error: '', entries: [], query: '', shown: null, rerunning: [] }));
 
 export function useHistoryStore(): HistoryState {
   return useStore();
@@ -32,8 +33,8 @@ export async function loadHistory(): Promise<void> {
   }
 }
 
-export async function openHistory(): Promise<void> {
-  useStore.setState({ open: true, query: '' });
+export async function openHistory(shown: string | null = null): Promise<void> {
+  useStore.setState({ open: true, query: '', shown });
   await loadHistory();
 }
 

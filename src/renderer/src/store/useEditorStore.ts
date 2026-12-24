@@ -10,10 +10,11 @@ import { createCloseGuard } from './closeGuard';
 interface EditorState {
   open: boolean;
   editingId: string | null;
+  focus: 'name' | 'folder'; // the field to start in
   confirmDiscard: boolean; // asked to close with unsaved edits — EditorModal.tsx shows the question
 }
 
-const useStore = create<EditorState>(() => ({ open: false, editingId: null, confirmDiscard: false }));
+const useStore = create<EditorState>(() => ({ open: false, editingId: null, focus: 'name', confirmDiscard: false }));
 
 export const editorGuard = createCloseGuard();
 
@@ -22,8 +23,8 @@ export function useEditorStore(): EditorState {
 }
 
 /** Pass null to open in "new snippet" mode, or a snippet to edit it. */
-export function openModal(snippetToEdit: { id: string } | null): void {
-  useStore.setState({ open: true, editingId: snippetToEdit ? snippetToEdit.id : null, confirmDiscard: false });
+export function openModal(snippetToEdit: { id: string } | null, focus: EditorState['focus'] = 'name'): void {
+  useStore.setState({ open: true, focus, editingId: snippetToEdit ? snippetToEdit.id : null, confirmDiscard: false });
 }
 
 /** Back, Cancel, Escape: closes, unless that would lose something typed — then it asks first. */

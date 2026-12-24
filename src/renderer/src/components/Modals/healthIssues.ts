@@ -1,4 +1,4 @@
-// healthIssues.ts — what the Health screen worries about: a folder that is
+// healthIssues.ts — what the Problems screen lists: a folder that is
 // gone, a link to a deleted snippet, a last run that failed. Kept apart from
 // HealthModal.tsx because the exceptions are the point: a warning about
 // something that works teaches people to ignore them.
@@ -25,16 +25,20 @@ export function wasSkipped(run: HistoryEntry): boolean {
 export function lastRunProblem(snippet: Pick<Snippet, 'expect'>, last: HistoryEntry | undefined, now = new Date()): string | null {
   if (!last) return null;
   const when = pastMoment(new Date(last.startedAt), now);
-  if (wasSkipped(last)) return `The last run was skipped ${when}: a {{placeholder}} had no value`;
+  if (wasSkipped(last)) return `Skipped ${when}: a {{placeholder}} had no value`;
 
   const stdout = last.stdoutPreview || '';
   const stderr = last.stderrPreview || '';
   const expected = snippet.expect?.exitCode ?? null;
-  if (last.exitCode !== (expected ?? 0)) return `The last run failed ${when} with exit code ${last.exitCode}${expected === null ? '' : ` instead of ${expected}`}`;
+  if (last.exitCode !== (expected ?? 0)) {
+    if (expected !== null) return `Failed ${when}: exit code ${last.exitCode} instead of ${expected}`;
+    const why = stderr.split('\n').map((line) => line.trim()).find(Boolean); // what the command itself says is wrong comes first
+    return why ? `Failed ${when}: ${why}` : `Failed ${when} with exit code ${last.exitCode}`;
+  }
 
   const text = snippet.expect?.outputContains;
   const outputIsWhole = stdout.length < STDOUT_KEPT && stderr.length < STDERR_KEPT;
-  if (text && outputIsWhole && !`${stdout}\n${stderr}`.includes(text)) return `The last run finished ${when}, but its output did not contain “${text}”`;
+  if (text && outputIsWhole && !`${stdout}\n${stderr}`.includes(text)) return `Ran ${when}, but its output did not contain “${text}”`;
   return null;
 }
 
@@ -43,6 +47,9 @@ export interface SnippetIssues {
   /** 'error' only if all there is to say is that the last run failed; the rest can be put right before the next one. */
   state: 'warning' | 'error';
   texts: string[];
+  folderGone: boolean;
+  /** Its last run, if that is one of the problems. */
+  run: HistoryEntry | null;
 }
 
 /** Every snippet that needs a look. `missingFolders` are those of localFolderToCheck() that don't exist. */
@@ -56,14 +63,15 @@ export function findIssues(snippets: Snippet[], history: HistoryEntry[], missing
     .map((snippet) => {
       const folder = localFolderToCheck(snippet);
       const last = lastRuns.get(snippet.id);
+      const folderGone = folder !== null && missingFolders.has(folder);
       const broken = [
-        folder && missingFolders.has(folder) && `The folder it runs in no longer exists: ${folder}`,
+        folderGone && `The folder it runs in no longer exists: ${folder}`,
         snippet.runBefore && !ids.has(snippet.runBefore) && 'The snippet that should run first was deleted',
         snippet.runAfterThis && !ids.has(snippet.runAfterThis) && 'The snippet that should run next was deleted',
       ].filter((text): text is string => Boolean(text));
       const problem = lastRunProblem(snippet, last, now);
       const failed = problem !== null && !wasSkipped(last!);
-      return { snippet, state: broken.length === 0 && failed ? 'error' as const : 'warning' as const, texts: problem ? [...broken, problem] : broken };
+      return { snippet, state: broken.length === 0 && failed ? 'error' as const : 'warning' as const, texts: problem ? [...broken, problem] : broken, folderGone, run: problem ? last! : null };
     })
     .filter(({ texts }) => texts.length > 0);
 }

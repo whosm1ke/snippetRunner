@@ -46,7 +46,7 @@ function actionItems(): PaletteItem[] {
     screen('action-groups', <Layers />, 'Groups', 'open groups saved sets', openGroups),
     screen('action-pipelines', <Waypoints />, 'Pipelines', 'open pipelines branching graph', openPipelines),
     screen('action-schedule', <Clock />, 'Schedule', 'open schedule cron scheduled', openScheduleOverview),
-    screen('action-health', <HeartPulse />, 'Health', 'open health issues broken', openHealth),
+    screen('action-health', <HeartPulse />, 'Problems', 'open problems health issues broken failed', openHealth),
     screen('action-history', <HistoryIcon />, 'History', 'open run history log runs', openHistory, 'Ctrl H'),
     screen('action-terminal-history', <Terminal />, 'Import from terminal history', 'terminal history import powershell bash', openTerminalHistory),
     screen('action-settings', <SettingsIcon />, 'Settings', 'open settings preferences appearance triggers', openSettings),

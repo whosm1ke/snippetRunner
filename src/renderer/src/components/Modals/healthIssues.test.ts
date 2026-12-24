@@ -31,17 +31,19 @@ describe('lastRunProblem', () => {
     expect(lastRunProblem(expecting(null, 'OK'), run(0, '', 'OK'))).toBeNull();
     expect(lastRunProblem(expecting(null, 'OK'), run(0, 'no'))).toMatch(/did not contain “OK”/);
     expect(lastRunProblem(expecting(null, 'OK'), run(0, 'x'.repeat(4000)))).toBeNull();
-    expect(lastRunProblem(expecting(null, 'OK'), run(2, 'OK'))).toMatch(/exit code 2/);
+    expect(lastRunProblem(expecting(null, 'OK'), run(2, 'OK'))).toMatch(/^Failed .* with exit code 2$/);
   });
 
   it('does not take a skipped run for an expected failure', () => {
-    expect(lastRunProblem(expecting(1), run(1, '', 'Skipped — missing value(s) for: x.'))).toMatch(/was skipped/);
+    expect(lastRunProblem(expecting(1), run(1, '', 'Skipped — missing value(s) for: x.'))).toMatch(/^Skipped /);
   });
 });
 
 it('says when the last run failed', () => {
   const failed = { ...run(1), startedAt: new Date(2026, 11, 23, 23).toISOString() };
-  expect(lastRunProblem({ expect: null }, failed, new Date(2026, 11, 24, 9))).toBe('The last run failed yesterday at 23:00 with exit code 1');
+  expect(lastRunProblem({ expect: null }, failed, new Date(2026, 11, 24, 9))).toBe('Failed yesterday at 23:00 with exit code 1');
+  const said = { ...failed, exitCode: 128, stderrPreview: '\r\nfatal: not a git repository\r\nmore' };
+  expect(lastRunProblem({ expect: null }, said, new Date(2026, 11, 24, 9))).toBe('Failed yesterday at 23:00: fatal: not a git repository');
 });
 
 describe('findIssues', () => {
@@ -53,6 +55,8 @@ describe('findIssues', () => {
     const found = findIssues(snippets, history, new Set(['C:\\gone']));
     expect(found.map((f) => f.snippet.id)).toEqual(['moved', 'fails']);
     expect(found[0]).toMatchObject({ state: 'warning', texts: ['The folder it runs in no longer exists: C:\\gone', 'The snippet that should run next was deleted'] });
+    expect(found[0]).toMatchObject({ folderGone: true, run: null });
+    expect(found[1]).toMatchObject({ folderGone: false, run: history[0] });
     expect(found[1].state).toBe('error');
     expect(found[1].texts).toEqual([expect.stringMatching(/with exit code 2$/)]);
   });
