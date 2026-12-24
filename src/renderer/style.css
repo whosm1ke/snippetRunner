@@ -398,10 +398,18 @@ body {
 .empty-state {
   flex: 1;
   display: flex;
+  flex-direction: column; /* a message, and a button when there is something to try again */
   align-items: center;
   justify-content: center;
+  gap: 12px;
+  padding: 0 32px;
   color: var(--text-tertiary);
   font-size: 14px;
+  text-align: center;
+}
+
+.empty-state p {
+  margin: 0;
 }
 
 .group-header {
@@ -2196,13 +2204,16 @@ select.field-input {
    classNames only supply the pill look on top of that. */
 
 .toast {
-  background: var(--surface-active);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-solid);
   border: 1px solid var(--border-strong);
   color: var(--text-primary);
   font-size: 12.5px;
   font-weight: 600;
   padding: 9px 16px;
-  border-radius: 999px;
+  border-radius: 14px; /* not a pill: messages that say what to do take two or three lines */
   box-shadow: var(--shadow);
 }
 
@@ -2212,7 +2223,8 @@ select.field-input {
 }
 
 .toast-action-btn {
-  margin-left: 10px;
+  margin-left: 2px; /* on top of .toast's gap */
+  flex-shrink: 0;
   background: none;
   border: none;
   color: var(--accent-hover);
