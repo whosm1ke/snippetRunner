@@ -3,18 +3,24 @@
 // modal. No rendering lives here — persistSnippets() just emits
 // 'snippets-changed'; SnippetList.tsx (via useSnippetsVersion) redraws
 // itself. Ported from modules/snippets-store.js.
+//
+// `state.snippets` is one array for the life of the window: everything that
+// takes over a saved copy goes through adoptList(), never `=`.
 import type { Snippet } from '@shared/types';
 import { newId } from './utils';
 import { searchSnippets } from './search';
 import { emitSnippetsChanged } from './events';
+import { adoptList } from './adoptList';
 import { state } from '../../modules/state';
 
 export type SortMode = 'manual' | 'az' | 'most-used' | 'recent';
 
 export async function loadSnippets(): Promise<void> {
-  state.snippets = await window.electronAPI.loadSnippets();
+  adoptList(state.snippets, await window.electronAPI.loadSnippets());
   emitSnippetsChanged();
 }
+
+let saveSeq = 0;
 
 /**
  * Saves state.snippets to disk. By default also fires 'snippets-changed',
@@ -25,7 +31,10 @@ export async function loadSnippets(): Promise<void> {
  * it just doesn't trigger a redraw.
  */
 export async function persistSnippets({ silent = false }: { silent?: boolean } = {}): Promise<void> {
-  state.snippets = await window.electronAPI.saveSnippets(state.snippets);
+  const seq = ++saveSeq;
+  const saved = await window.electronAPI.saveSnippets(state.snippets);
+  // A newer save already carries this one's change; its own reply is the one to take over.
+  if (seq === saveSeq) adoptList(state.snippets, saved);
   if (!silent) emitSnippetsChanged();
 }
 
@@ -94,6 +103,16 @@ export function applyFilter(searchValue: string): void {
 export async function togglePin(id: string): Promise<void> {
   const target = (state.snippets as Snippet[]).find((s) => s.id === id);
   if (target) target.pinned = !target.pinned;
+  await persistSnippets();
+}
+
+/** Moves a snippet to where another one is in the manual order (drag & drop). Works on the raw list, not the visible one, which in manual mode still shows pinned snippets first. */
+export async function moveSnippet(id: string, targetId: string): Promise<void> {
+  const from = state.snippets.findIndex((s) => s.id === id);
+  const to = state.snippets.findIndex((s) => s.id === targetId);
+  if (from < 0 || to < 0 || from === to) return;
+  const [moved] = state.snippets.splice(from, 1);
+  state.snippets.splice(to, 0, moved);
   await persistSnippets();
 }
 

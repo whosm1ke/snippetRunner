@@ -18,7 +18,7 @@ import {
   type DragOverEvent,
   type DragEndEvent,
 } from '@dnd-kit/core';
-import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Play } from 'lucide-react';
 import type { Snippet } from '@shared/types';
 import { tagIcon } from '../../lib/utils';
@@ -27,7 +27,7 @@ import { useSnippetsVersion, bumpSnippetsVersion } from '../../store/useSnippets
 import { dom } from '../../../modules/dom';
 import { state } from '../../../modules/state';
 import { onSnippetsChanged, onGroupsChanged } from '../../lib/events';
-import { applyFilter, isReorderable, persistSnippets } from '../../lib/snippetsStore';
+import { applyFilter, isReorderable, moveSnippet } from '../../lib/snippetsStore';
 import { openBatchConfig } from '../../store/useBatchStore';
 
 /** Recomputes state.filtered from the current search box value + filters, then redraws — the same contract modules/cards.js's refresh() had (many not-yet-ported modules call this by that name via the re-export shim). */
@@ -94,20 +94,11 @@ export function SnippetList() {
     setOverId(null);
   }
 
-  // Mirrors the original handleDrop: reorders the raw state.snippets array
-  // by id (not `filtered`, which in manual mode still separates pinned from
-  // unpinned — see isReorderable()'s own comment) and persists.
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     setActiveId(null);
     setOverId(null);
-    if (!over || active.id === over.id) return;
-    const list = state.snippets as Snippet[];
-    const fromIdx = list.findIndex((s) => s.id === active.id);
-    const toIdx = list.findIndex((s) => s.id === over.id);
-    if (fromIdx < 0 || toIdx < 0) return;
-    state.snippets = arrayMove(list, fromIdx, toIdx);
-    void persistSnippets();
+    if (over) void moveSnippet(String(active.id), String(over.id));
   }
 
   useEffect(() => {

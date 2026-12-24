@@ -12,6 +12,8 @@ export interface RunningProcessEntry {
 }
 
 export const state = {
+  // One array for the life of the window, changed in place — see
+  // snippetsStore.ts's header comment.
   snippets: [] as Snippet[],
   filtered: [] as Snippet[],
   selectedIndex: -1,
