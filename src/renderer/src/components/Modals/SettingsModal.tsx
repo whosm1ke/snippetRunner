@@ -744,7 +744,7 @@ const HELP_TOPICS: HelpTopic[] = [
       'Snippet: open its editor, turn on "Run on a schedule". Pipeline: open it, click the toolbar\'s "Settings" button, turn on "Run this whole pipeline on a schedule". Group: open it, click the header\'s "Schedule" button, turn on "Run every snippet in this group on a schedule".',
       'Pick Interval / Daily / Cron and fill in its one field, same control everywhere.',
       'Save — the Schedule screen (header icon) now lists it under its own tab (Snippets / Pipelines / Groups), soonest-due first, with an Edit action (and, for snippets and groups, a "Run now" action too).',
-      'An unresolved {{placeholder}} anywhere in a scheduled run — a snippet\'s own, a pipeline step\'s, or a group member\'s — pulls its value from a matching saved global variable instead of failing; a group\'s schedule can additionally set its own fixed override values, applied to whichever member snippet actually has a matching placeholder name — see "Global variables" above.',
+      'An unresolved {{placeholder}} anywhere in a scheduled run — a snippet\'s own, a pipeline step\'s, or a group member\'s — pulls its value from a matching saved global variable instead of failing — see "Global variables" above. A snippet\'s own schedule can also have fixed values, set right under the schedule.',
       'A pipeline\'s "gate" node always auto-skips on a scheduled run — there\'s nowhere to ask for manual approval unattended.',
     ],
   },
@@ -770,9 +770,9 @@ const HELP_TOPICS: HelpTopic[] = [
     title: 'File-watch triggers',
     summary: 'Run a snippet automatically whenever a chosen file or folder changes — a rebuild-on-save, for example.',
     steps: [
-      'Settings → Automation → "+ Add file-watch trigger", pick a path.',
+      'Settings → Automation → "+ Add file-watch trigger", choose a file or a folder (a folder is watched with everything in it).',
       'Pick which snippet to run when that path changes, using the same snippet picker every other "pick a snippet" field uses.',
-      'Adjust the debounce if the watched path changes in quick bursts (a build tool writing several files at once, for example).',
+      'Several changes in quick succession (a build tool writing many files at once, for example) cause one run, not one each.',
       'Like every other unattended path, an unresolved {{placeholder}} is filled from a saved global variable rather than failing the run.',
     ],
   },
@@ -781,9 +781,9 @@ const HELP_TOPICS: HelpTopic[] = [
     title: 'Background / long-running processes',
     summary: 'Start/Stop/Restart controls instead of Run — for dev servers, `docker compose up`, `tail -f`, watchers.',
     steps: [
-      'In a snippet\'s editor (single-command only), turn on "Run in background".',
+      'In a snippet\'s editor (single-command only), turn on "Run as a background process".',
       'Its card now shows Start/Stop instead of Run, streaming live output as it happens.',
-      'Turn on "Restart automatically on crash" if the process should recover itself (capped at 5 restarts before giving up).',
+      'Turn on "Restart automatically if it crashes" if the process should recover itself (capped at 5 restarts before giving up).',
       'Stopping — or quitting the app — always kills the whole process tree, not just the top-level shell, so nothing keeps running invisibly.',
     ],
   },
@@ -793,8 +793,8 @@ const HELP_TOPICS: HelpTopic[] = [
     summary: 'Turn one parameterized snippet into several concrete copies at once, instead of running it once per value by hand.',
     steps: [
       'Right-click a snippet that has at least one {{placeholder}} → "Generate variants…".',
-      'Enter one value per line for each placeholder you want to vary.',
-      'Review the count, then create — each combination becomes its own real, ready-to-run snippet.',
+      'If it has more than one, pick the placeholder to vary, then enter one value per line.',
+      'Check the count, then click "Generate" — each value becomes its own real snippet. Other placeholders stay, to be filled in when you run it.',
     ],
   },
   {
@@ -934,7 +934,7 @@ const HELP_TOPICS: HelpTopic[] = [
     steps: [
       'The star icon (or Ctrl+P on the selected card) pins a snippet to the top and the Favorites bar.',
       'Ctrl+D duplicates the selected card.',
-      'Set sort order to "Manual" (the dropdown next to the tag filters) to drag cards into your own order via the small handle on the left of each card — only available with no active search, tag filter, or grouping.',
+      'Set sort order to "Pinned first" (the dropdown next to the tag filters) to drag cards into your own order via the small handle on the left of each card — only available with no active search, tag filter, or grouping.',
     ],
   },
   {
