@@ -14,7 +14,7 @@ box.className = 'tooltip';
 box.setAttribute('aria-hidden', 'true');
 
 function textFor(el: HTMLElement): string {
-  if (el.dataset.tip) return el.dataset.tip;
+  if (el.dataset.tip) return el.innerText?.trim() === el.dataset.tip ? '' : el.dataset.tip; // a button that already shows this word needs no tooltip
   return el.scrollWidth > el.clientWidth ? el.textContent ?? '' : '';
 }
 

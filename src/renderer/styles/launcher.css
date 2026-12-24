@@ -366,7 +366,7 @@ svg.lucide[width="26"] {
   color: var(--warn);
 }
 
-@container list (max-width: 660px) {
+@container list (max-width: 690px) {
   .card-actions .wide-only {
     display: none;
   }
@@ -375,6 +375,40 @@ svg.lucide[width="26"] {
   .card-actions .duplicate-btn {
     width: var(--h-button);
     padding: 0;
+  }
+}
+
+@container list (max-width: 540px) {
+  .card-actions .bg-restart-btn {
+    width: var(--h-button);
+    padding: 0;
+  }
+
+  .card-actions .bg-restart-btn span {
+    display: none;
+  }
+}
+
+/* The smallest window with the largest scale: the words go first, then the
+   space between the buttons, and only then the last ones take a second line. */
+@container list (max-width: 494px) {
+  .card-actions {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+
+  .card-actions .btn:not(.btn-primary, .btn-outline),
+  .card-actions .icon-btn:not(.copy-caret-btn) {
+    width: 27px;
+  }
+
+  .card-actions .copy-btn {
+    padding: 0;
+  }
+
+  .card-actions .key,
+  .card-actions .copy-btn span {
+    display: none;
   }
 }
 

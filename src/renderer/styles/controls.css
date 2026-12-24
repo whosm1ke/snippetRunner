@@ -402,6 +402,7 @@ input[type="range"]::-webkit-slider-thumb {
   max-height: 100%;
   padding: 14px 18px;
   overflow: hidden auto;
+  scroll-padding: 14px 0 68px; /* what gets the focus never stops behind the buttons at the bottom */
   border-radius: var(--r-window);
   background: var(--surface);
   box-shadow: var(--float);

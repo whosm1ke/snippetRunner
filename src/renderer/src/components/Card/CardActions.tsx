@@ -30,7 +30,7 @@ function RunButton({ snippet }: { snippet: Snippet }) {
     return running ? (
       <>
         <button type="button" className="btn btn-outline bg-startstop-btn" onClick={() => void stopBackground(snippet)}><Square fill="currentColor" stroke="none" /><span>Stop</span></button>
-        <button type="button" className="btn bg-restart-btn" onClick={() => void restartBackground(snippet)}><RotateCcw /><span>Restart</span></button>
+        <button type="button" className="btn bg-restart-btn" aria-label="Restart" data-tip="Restart" onClick={() => void restartBackground(snippet)}><RotateCcw /><span>Restart</span></button>
       </>
     ) : (
       <button type="button" className="btn btn-primary bg-startstop-btn" onClick={() => void runFromCard(snippet)}><Play fill="currentColor" stroke="none" /><span>Start</span><span className="key" aria-hidden="true">↵</span></button>
@@ -54,7 +54,7 @@ export function CardActions({ snippet }: { snippet: Snippet }) {
     <div className="card-actions" onClickCapture={(e) => { if (e.detail > 1) e.stopPropagation(); }}>
       <RunButton snippet={snippet} />
       <span className="copy-split">
-        <button type="button" className="btn" onClick={copy}>{copied ? <Check /> : <Copy />}<span>{copied ? 'Copied' : 'Copy'}</span><span className="key wide-only" aria-hidden="true">Ctrl C</span></button>
+        <button type="button" className="btn copy-btn" aria-label={copied ? 'Copied' : 'Copy'} data-tip="Copy (Ctrl C)" onClick={copy}>{copied ? <Check /> : <Copy />}<span>{copied ? 'Copied' : 'Copy'}</span><span className="key wide-only" aria-hidden="true">Ctrl C</span></button>
         <CopyAsDropdown snippet={snippet}><IconButton label="Copy as…" className="copy-caret-btn"><ChevronDown /></IconButton></CopyAsDropdown>
       </span>
       <button type="button" className="btn edit-btn" aria-label="Edit" data-tip="Edit" onClick={() => openModal(snippet)}><Pencil /><span className="wide-only">Edit</span></button>
