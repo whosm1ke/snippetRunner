@@ -363,7 +363,7 @@
   gap: 9px 18px;
 }
 
-.checkbox-row > span {
+.checkbox-row > span:not(.cut) {
   flex: none;
 }
 
