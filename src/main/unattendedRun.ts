@@ -6,7 +6,7 @@
 // is no "is this command dangerous" check here, same as everywhere else in
 // this app — see CLAUDE.md.
 import { Notification } from 'electron';
-import { appendHistory } from './storage/history';
+import { currentSecrets, logRun } from './run-log';
 import { runShellCommand } from './shell/exec';
 import { envListToObject } from './env-utils';
 import { newId } from '@shared/id';
@@ -105,7 +105,7 @@ export async function executeSnippetOnce(snippet: Snippet): Promise<UnattendedRe
       stderr: results.map((r) => r.stderr).filter(Boolean).join('\n'),
     };
   }
-  return runShellCommand(snippet.command, { cwd: snippet.cwd, shell: snippet.shell, env, ssh: snippet.ssh });
+  return runShellCommand(snippet.command, { cwd: snippet.cwd, shell: snippet.shell, env, stdin: snippet.stdin, ssh: snippet.ssh });
 }
 
 /** Applies `snippet.captures` (if any) against this run's combined output, creating/updating global variables directly on disk — the main-process equivalent of runEngine.ts's own post-run capture step for a manual run. A captured value never touches a variable's `secret` flag either way (preserved on update, false on create). Exported so main/pipelineRunner.ts can apply the same rule to a pipeline's 'step' nodes. */
@@ -154,22 +154,13 @@ export interface UnattendedRunOutcome {
  */
 export async function runUnattended(snippet: Snippet, label: string, notify = true, paramValues?: ParamValues): Promise<UnattendedRunOutcome> {
   const startedAt = Date.now();
+  const secretsBefore = currentSecrets(paramValues);
 
   if (hasUnresolvedPlaceholder(snippet)) {
     const { snippet: resolved, missing } = resolveSnippetForUnattended(snippet, readVariables(), paramValues);
     if (missing.length > 0) {
       const message = `Skipped — missing value(s) for: ${missing.join(', ')}. Set a fixed value on this schedule/trigger, or a global variable with that name in Settings → Manage variables.`;
-      appendHistory({
-        id: newId('run'),
-        snippetId: snippet.id,
-        snippetName: `${snippet.name} (${label})`,
-        command: runnableTextOfSnippet(snippet),
-        exitCode: 1,
-        startedAt: new Date(startedAt).toISOString(),
-        durationMs: 0,
-        stdoutPreview: '',
-        stderrPreview: message.slice(0, 2000),
-      });
+      logRun({ snippetId: snippet.id, snippetName: `${snippet.name} (${label})`, command: runnableTextOfSnippet(snippet), exitCode: 1, startedAt, stdout: '', stderr: message, secretsBefore });
       if (notify) {
         try {
           if (Notification.isSupported()) new Notification({ title: `Skipped: ${snippet.name}`, body: message }).show();
@@ -185,17 +176,7 @@ export async function runUnattended(snippet: Snippet, label: string, notify = tr
   const result = await executeSnippetOnce(snippet);
   recordSnippetRun(snippet.id);
 
-  appendHistory({
-    id: newId('run'),
-    snippetId: snippet.id,
-    snippetName: `${snippet.name} (${label})`,
-    command: runnableTextOfSnippet(snippet),
-    exitCode: result.code,
-    startedAt: new Date(startedAt).toISOString(),
-    durationMs: Date.now() - startedAt,
-    stdoutPreview: result.stdout.slice(0, 4000),
-    stderrPreview: result.stderr.slice(0, 2000),
-  });
+  logRun({ snippetId: snippet.id, snippetName: `${snippet.name} (${label})`, command: runnableTextOfSnippet(snippet), exitCode: result.code, startedAt, stdout: result.stdout, stderr: result.stderr, secretsBefore });
 
   if (snippet.captures) applyCaptures(snippet, `${result.stdout}\n${result.stderr}`);
 

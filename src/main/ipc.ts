@@ -15,7 +15,7 @@ import * as watchTriggersStore from './storage/watchTriggers';
 import { syncFileWatchers } from './fileWatcher';
 import { envListToObject } from './env-utils';
 import { stripBom } from './json-file';
-import { newId } from '@shared/id';
+import { currentSecrets, logRun } from './run-log';
 import { extractCapturesSafely } from './safe-captures';
 
 import * as snippetsStore from './storage/snippets';
@@ -61,22 +61,11 @@ export function registerIpcHandlers(): void {
     if (elevated) suppressNextBlurHide();
 
     const startedAt = Date.now();
+    const secretsBefore = currentSecrets();
     const result = await runShellCommand(command, {
       cwd, shell: shellType, elevated, env: envListToObject(env), stdin, debug, ssh,
     });
-    const durationMs = Date.now() - startedAt;
-
-    historyStore.appendHistory({
-      id: newId('run'),
-      snippetId,
-      snippetName,
-      command,
-      exitCode: result.code,
-      startedAt: new Date(startedAt).toISOString(),
-      durationMs,
-      stdoutPreview: result.stdout.slice(0, 4000),
-      stderrPreview: result.stderr.slice(0, 2000),
-    });
+    logRun({ snippetId, snippetName, command: String(command ?? ''), exitCode: result.code, startedAt, stdout: result.stdout, stderr: result.stderr, secretsBefore });
 
     return result;
   });
@@ -100,27 +89,26 @@ export function registerIpcHandlers(): void {
     }
 
     const startedAt = Date.now();
+    const secretsBefore = currentSecrets();
     const results: SequenceStepResult[] = [];
     const envObj = envListToObject(env);
     for (const step of stepList) {
+      if (elevated) suppressNextBlurHide(); // every step brings its own UAC prompt
       // eslint-disable-next-line no-await-in-loop
       const result = await runShellCommand(step, { cwd, shell: shellType, elevated, env: envObj, ssh });
       results.push({ command: step, ...result });
       if (stopOnError && result.code !== 0) break; // remaining steps are simply absent from `results`
     }
-    const durationMs = Date.now() - startedAt;
     const overallCode = results.every((r) => r.code === 0) ? 0 : 1;
-
-    historyStore.appendHistory({
-      id: newId('run'),
+    logRun({
       snippetId,
       snippetName,
       command: stepList.join('\n'),
       exitCode: overallCode,
-      startedAt: new Date(startedAt).toISOString(),
-      durationMs,
-      stdoutPreview: results.map((r, i) => `--- step ${i + 1} ---\n${r.stdout}`).join('\n').slice(0, 4000),
-      stderrPreview: results.map((r) => r.stderr).filter(Boolean).join('\n').slice(0, 2000),
+      startedAt,
+      stdout: results.map((r, i) => `--- step ${i + 1} ---\n${r.stdout}`).join('\n'),
+      stderr: results.map((r) => r.stderr).filter(Boolean).join('\n'),
+      secretsBefore,
     });
 
     return { steps: results, overallCode };

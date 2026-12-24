@@ -15,9 +15,8 @@ import { readPipelines } from './storage/pipelines';
 import { findSnippet, recordSnippetRun } from './storage/snippets';
 import { readVariables } from './storage/variables';
 import { readGroups } from './storage/groups';
-import { appendHistory } from './storage/history';
+import { currentSecrets, logRun } from './run-log';
 import { walkPipeline, withRetries, sleep, type NodeOutcome } from '@shared/pipelineWalk';
-import { newId } from '@shared/id';
 import { executeSnippetOnce, applyCaptures, hasUnresolvedPlaceholder, resolveSnippetForUnattended, runnableTextOfSnippet } from './unattendedRun';
 import type { Pipeline, PipelineNode, Snippet, ParamValues, RunResult } from '@shared/types';
 
@@ -110,15 +109,14 @@ export async function runScheduledPipeline(pipeline: Pipeline): Promise<void> {
     .join('\n---\n');
   const { ran, success } = await runPipelineUnattended(pipeline, new Set([pipeline.id]), pipeline.schedule?.paramValues);
 
-  appendHistory({
-    id: newId('run'),
+  logRun({
     snippetId: null,
     snippetName: `${pipeline.name || '(untitled pipeline)'} (scheduled pipeline)`,
     command,
     exitCode: success ? 0 : 1,
-    startedAt: new Date(startedAt).toISOString(),
-    durationMs: Date.now() - startedAt,
-    stdoutPreview: `${ran} step(s) ran.`,
-    stderrPreview: success ? '' : 'One or more steps failed.',
+    startedAt,
+    stdout: `${ran} step(s) ran.`,
+    stderr: success ? '' : 'One or more steps failed.',
+    secretsBefore: currentSecrets(),
   });
 }

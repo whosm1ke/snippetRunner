@@ -9,9 +9,8 @@
 import { Notification } from 'electron';
 import { findSnippet } from './storage/snippets';
 import { recordGroupRun } from './storage/groups';
-import { appendHistory } from './storage/history';
+import { currentSecrets, logRun } from './run-log';
 import { runUnattended, runnableTextOfSnippet } from './unattendedRun';
-import { newId } from '@shared/id';
 import type { Group, Snippet } from '@shared/types';
 
 /** Runs every member of `group` unattended, logs ONE aggregate history entry on top of the members' own (same "a multi-part run reads as a single unit" spirit as a multi-step snippet's own sequence-level entry, or a scheduled pipeline's own — see pipelineRunner.ts), and fires one aggregate notification summarizing ok/failed/skipped counts. */
@@ -33,16 +32,15 @@ export async function runScheduledGroup(group: Group): Promise<void> {
   const skippedCount = results.filter((r) => r.skipped).length;
   const failCount = results.length - okCount - skippedCount;
 
-  appendHistory({
-    id: newId('run'),
+  logRun({
     snippetId: null,
     snippetName: `${group.name || '(untitled group)'} (scheduled group)`,
     command: results.map((r) => runnableTextOfSnippet(r.snippet)).join('\n---\n'),
     exitCode: failCount === 0 && skippedCount === 0 ? 0 : 1,
-    startedAt: new Date(startedAt).toISOString(),
-    durationMs: Date.now() - startedAt,
-    stdoutPreview: `${okCount} of ${results.length} snippet(s) ran successfully.`,
-    stderrPreview: [failCount ? `${failCount} failed` : null, skippedCount ? `${skippedCount} skipped (missing values)` : null].filter(Boolean).join(', '),
+    startedAt,
+    stdout: `${okCount} of ${results.length} snippet(s) ran successfully.`,
+    secretsBefore: currentSecrets(),
+    stderr: [failCount ? `${failCount} failed` : null, skippedCount ? `${skippedCount} skipped (missing values)` : null].filter(Boolean).join(', '),
   });
 
   try {
