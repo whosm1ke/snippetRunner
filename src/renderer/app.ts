@@ -27,6 +27,14 @@ import { bootstrapRunningProcesses } from './src/lib/processEngine';
 // could trip these benignly, so a hit here is always worth seeing) and log
 // the real error/stack for whoever goes digging.
 window.addEventListener('error', (e) => {
+  // The one benign hit: Chromium reports this when a resize observer (every
+  // dropdown has one, for its position) needs another frame to settle.
+  // Nothing went wrong, but each dropdown greeted the user with a stack of
+  // "Something went wrong" toasts.
+  if (/^ResizeObserver loop/.test(e.message)) {
+    e.preventDefault();
+    return;
+  }
   console.error('Unhandled renderer error:', e.error || e.message);
   showToast('Something went wrong — see the console for details.', 'error');
 });
