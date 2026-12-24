@@ -442,7 +442,10 @@ body {
   padding: var(--density-card-pad);
   transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
   cursor: default;
-  animation: card-in 0.18s ease both;
+  /* `backwards`, not `both`: an animation that stays in force after its end
+     also keeps its last transform, and that beats the inline one a drag sets
+     — a dragged card stayed where it was. */
+  animation: card-in 0.18s ease backwards;
   position: relative;
 }
 
