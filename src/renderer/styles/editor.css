@@ -279,7 +279,7 @@
 .editor-form textarea {
   field-sizing: content;
   min-height: 52px;
-  max-height: 190px;
+  max-height: 50vh;
 }
 
 .editor-form #newCommand {

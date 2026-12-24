@@ -2,7 +2,7 @@
 // from: a section on the rail, a labelled field with its error, a checkbox
 // with its hint, and the × that removes a row.
 import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
-import { get, useFormContext, type FieldPath, type RegisterOptions } from 'react-hook-form';
+import { get, useFormContext, type FieldPath } from 'react-hook-form';
 import { ChevronDown, X } from 'lucide-react';
 import { FieldError } from '../shared/FieldError';
 import { IconButton } from '../shared/IconButton';
@@ -94,19 +94,18 @@ interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'name' 
   mono?: boolean;
   /** Makes it a text area of so many lines. */
   rows?: number;
-  options?: RegisterOptions<FormValues, Path>;
   /** id of an error that isn't this field's own but has to be fixed here. */
   blamedFor?: string;
   /** The caller draws the message, where there is more room for it. */
   errorElsewhere?: boolean;
 }
 
-export function Field({ name, id, label, width = 'field', mono, rows, options, blamedFor, errorElsewhere, ...input }: FieldProps) {
+export function Field({ name, id, label, width = 'field', mono, rows, blamedFor, errorElsewhere, ...input }: FieldProps) {
   const { register } = useFormContext<FormValues>();
   const message = useErrorOf()(name);
   const common = {
     ...input,
-    ...register(name, options),
+    ...register(name),
     id,
     className: mono ? 'field-input mono' : 'field-input',
     'aria-invalid': message || blamedFor ? true : undefined,

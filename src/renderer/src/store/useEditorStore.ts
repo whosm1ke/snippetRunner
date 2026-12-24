@@ -26,7 +26,7 @@ export function openModal(snippetToEdit: { id: string } | null): void {
   useStore.setState({ open: true, editingId: snippetToEdit ? snippetToEdit.id : null, confirmDiscard: false });
 }
 
-/** Cancel, Escape, a click outside: closes, unless that would lose something typed — then it asks first. */
+/** Back, Cancel, Escape: closes, unless that would lose something typed — then it asks first. */
 export function closeModal(): void {
   if (editorGuard.hasUnsavedEdits()) useStore.setState({ confirmDiscard: true });
   else closeEditorNow();
