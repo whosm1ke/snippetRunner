@@ -1,6 +1,6 @@
 {
   "name": "snippet-runner",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Local Snippet & Command Runner — Raycast/Spotlight-style PowerShell launcher for Windows",
   "license": "MIT",
   "author": "Developer",
