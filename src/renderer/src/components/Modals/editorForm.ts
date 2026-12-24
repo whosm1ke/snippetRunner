@@ -9,7 +9,8 @@
 import { z } from 'zod';
 import type { Snippet } from '@shared/types';
 import { SnippetSchema, VALID_SHELLS, VALID_SCHEDULE_TYPES } from '@shared/types';
-import { placeholdersOf } from '../shared/placeholderNames';
+import { snippetPlaceholders } from '@shared/placeholders';
+import { SNIPPET_LIMITS } from '@shared/snippetLimits';
 import { tooLongMessage } from '../shared/tooLong';
 import { DEFAULT_SCHEDULE_FIELDS, buildSchedule, scheduleFieldsFrom, scheduleProblem } from '../shared/scheduleForm';
 
@@ -20,25 +21,15 @@ import { DEFAULT_SCHEDULE_FIELDS, buildSchedule, scheduleFieldsFrom, schedulePro
  * then run cut in half. editorForm.test.ts fails if the two ever disagree.
  */
 export const LIMITS = {
+  ...SNIPPET_LIMITS,
   name: 200,
   tag: 50,
-  cwd: 1000,
-  command: 5000,
-  step: 5000,
-  steps: 20,
-  stdin: 5000,
-  notes: 2000,
-  envKey: 100,
-  envValue: 2000,
-  env: 20,
+  step: SNIPPET_LIMITS.command,
   captureVariable: 100,
-  capturePattern: 500,
-  captures: 10,
   sshHost: 255,
   sshUsername: 100,
   sshIdentityFile: 1000,
   expectOutput: 500,
-  paramValue: 2000,
   paramValues: 20,
 } as const;
 
@@ -216,7 +207,7 @@ function commandText(data: Pick<FormValues, 'multiStep' | 'command' | 'steps'>):
 
 /** Every placeholder the snippet would have if it were saved now. */
 export function formPlaceholders(data: Pick<FormValues, 'multiStep' | 'command' | 'steps' | 'env' | 'cwd' | 'stdinEnabled' | 'stdin'>): string[] {
-  return placeholdersOf({ ...commandText(data), env: data.env, cwd: data.cwd, stdin: data.stdinEnabled && !data.multiStep ? data.stdin : null });
+  return snippetPlaceholders({ ...commandText(data), env: data.env, cwd: data.cwd, stdin: data.stdinEnabled && !data.multiStep ? data.stdin : null });
 }
 
 /** Fixed values for placeholders the snippet really has. A blank one means "use the global variable", not "the empty string". */

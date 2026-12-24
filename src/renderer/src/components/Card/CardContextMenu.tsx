@@ -26,8 +26,7 @@ export function CardContextMenu({ snippet, onDelete, children }: CardContextMenu
     <ContextMenu.Root>
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
-        {/* `static`: Radix positions a wrapper around this element and measures that wrapper to keep the menu inside the window. .context-menu's own `position: fixed` takes the menu out of the wrapper, which then measures 0×0. */}
-        <ContextMenu.Content className="context-menu" style={{ position: 'static' }}>
+        <ContextMenu.Content className="context-menu">
           <ContextMenu.Item className="context-menu-item" onSelect={() => void runFromCard(snippet)}>
             <Play size={13} fill="currentColor" stroke="none" />
             <span>Run</span>

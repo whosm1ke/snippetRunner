@@ -8,7 +8,7 @@
 // going the results view can't be closed, by the button or by Escape
 // (lib/surfaces.ts): it is the only place to watch the run and to answer a
 // pipeline's approval gate.
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -29,6 +29,7 @@ import { refreshComputedVariablesFor } from '../../lib/variables';
 import { showToast } from '../../lib/toast';
 import { useEscapeLayer } from '../../hooks/useEscapeLayer';
 import { ParamForm } from '../Card/ParamForm';
+import { Dialog } from '../shared/Dialog';
 import {
   useBatchStore,
   closeBatchModal,
@@ -137,7 +138,7 @@ function ConfigView() {
 
   return (
     <div>
-      <h2>Configure batch run</h2>
+      <h2 id="batchModalTitle">Configure batch run</h2>
       <p className="field-hint">Drag to set the run order. A parameterized snippet prompts for its values once, up front.</p>
 
       <label className="field-label">Mode</label>
@@ -189,9 +190,8 @@ function ConfigView() {
       </div>
 
       {gateNames && (
-        <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setGateNames(null); }}>
-          <div className="modal">
-            <h2>Values for this run</h2>
+        <Dialog labelledBy="batchValuesTitle" onRequestClose={() => setGateNames(null)}>
+            <h2 id="batchValuesTitle">Values for this run</h2>
             <p className="field-hint">Collected once for every parameterized snippet in this batch — see which snippet each value is for under its name.</p>
             <ParamForm
               names={gateNames}
@@ -202,8 +202,7 @@ function ConfigView() {
                 void runNow(values);
               }}
             />
-          </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );
@@ -249,7 +248,7 @@ function ResultsView() {
   const { rows, running } = useBatchStore();
   return (
     <div>
-      <h2>Batch results</h2>
+      <h2 id="batchModalTitle">Batch results</h2>
       <div className="batch-results-list no-scrollbar">
         {rows.map((r) => (
           <ResultRow key={r.id} row={r} />
@@ -266,17 +265,13 @@ function ResultsView() {
 
 export function BatchModal() {
   const { open, view } = useBatchStore();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  // Takes the focus off the button that opened this: Enter would press that
-  // one again, behind the dialog, and throw the chosen order away.
-  useEffect(() => {
-    if (open) dialogRef.current?.focus();
-  }, [open, view]);
   if (!open) return null;
 
+  // `key`: the results are a new dialog, which takes the focus off the "Run"
+  // that opened it — Enter would otherwise press that one again.
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget && view === 'config') closeBatchModal(); }}>
-      <div className="modal modal-wide" ref={dialogRef} tabIndex={-1} style={{ outline: 'none' }}>{view === 'config' ? <ConfigView /> : <ResultsView />}</div>
-    </div>
+    <Dialog key={view} className="modal modal-wide" labelledBy="batchModalTitle" onRequestClose={() => { if (view === 'config') closeBatchModal(); }}>
+      {view === 'config' ? <ConfigView /> : <ResultsView />}
+    </Dialog>
   );
 }

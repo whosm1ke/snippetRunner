@@ -4,6 +4,7 @@
 // see CLAUDE.md's migration notes on the strangler-fig approach.
 import { differenceInSeconds, differenceInMinutes, differenceInHours, differenceInDays, differenceInWeeks, differenceInMonths, differenceInYears } from 'date-fns';
 import { newId } from '@shared/id';
+import { PLACEHOLDER_RE, extractPlaceholders, substituteAll, runnableTextOf, snippetPlaceholders, resolveSnippet } from '@shared/placeholders';
 import type { Snippet, ShellType, PipelineEdge, PipelineNode, Pipeline, Group } from '@shared/types';
 
 // Re-exported (not reimplemented) — used to be its own near-identical copy
@@ -25,45 +26,9 @@ export const SHELL_LABELS: Record<ShellType, string> = {
   powershell: 'PowerShell', cmd: 'CMD', gitbash: 'Git Bash', wsl: 'WSL', node: 'Node.js', python: 'Python', ssh: 'SSH',
 };
 
-// Any alphabet, not just Latin ("{{хост}}"), plus a hyphen inside the name.
-// Still no dots or leading punctuation, so a docker/Go format string such as
-// {{.Names}} keeps passing through untouched.
-export const PLACEHOLDER_RE = /\{\{\s*([\p{L}\p{N}_][\p{L}\p{M}\p{N}_-]*)\s*\}\}/gu;
-
-export function extractPlaceholders(text: string | null | undefined): string[] {
-  if (!text) return [];
-  const names = new Set<string>();
-  for (const m of text.matchAll(PLACEHOLDER_RE)) names.add(m[1]);
-  return Array.from(names);
-}
-
-/** Fills in the names `values` knows. The others stay as they are — blanking them would quietly turn `robocopy {{src}} {{dst}}` into a different command. */
-export function substituteAll(text: string, values: Record<string, string> | null | undefined): string {
-  if (!values) return text;
-  return text.replace(PLACEHOLDER_RE, (whole, name) => (Object.hasOwn(values, name) ? values[name] : whole));
-}
-
-export function runnableTextOf(snippet: Pick<Snippet, 'steps' | 'command'>): string {
-  return snippet.steps && snippet.steps.length ? snippet.steps.join('\n') : snippet.command;
-}
-
-/** Every distinct `{{placeholder}}` a run of `snippet` needs a value for — in the command or steps first, then in the other fields that are handed to the run: environment variable values, working directory and stdin. */
-export function snippetPlaceholders(snippet: Pick<Snippet, 'steps' | 'command' | 'env' | 'cwd' | 'stdin'>): string[] {
-  return extractPlaceholders([runnableTextOf(snippet), ...(snippet.env || []).map((e) => e.value), snippet.cwd, snippet.stdin].filter(Boolean).join('\n'));
-}
-
-/** `snippet` with `values` filled in everywhere snippetPlaceholders() looks. */
-export function resolveSnippet(snippet: Snippet, values: Record<string, string> | null | undefined): Snippet {
-  if (!values) return snippet;
-  return {
-    ...snippet,
-    command: substituteAll(snippet.command, values),
-    steps: snippet.steps && snippet.steps.map((s) => substituteAll(s, values)),
-    env: snippet.env && snippet.env.map((e) => ({ ...e, value: substituteAll(e.value, values) })),
-    cwd: snippet.cwd && substituteAll(snippet.cwd, values),
-    stdin: snippet.stdin && substituteAll(snippet.stdin, values),
-  };
-}
+// The rule itself is shared with the main process, which fills in the same
+// placeholders for scheduled and triggered runs.
+export { PLACEHOLDER_RE, extractPlaceholders, substituteAll, runnableTextOf, snippetPlaceholders, resolveSnippet };
 
 /** True when `values` holds a value — possibly an empty one the user chose — for every name `snippet` needs. */
 export function hasAllValues(snippet: Snippet, values: Record<string, string> | null | undefined): boolean {

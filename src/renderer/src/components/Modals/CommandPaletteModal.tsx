@@ -8,6 +8,7 @@ import { Search, Plus, Layers, Waypoints, Activity, Calendar, History as History
 import type { Snippet } from '@shared/types';
 import { snippetIcon } from '../../lib/utils';
 import { quickRunSnippet } from '../../lib/quickRun';
+import { Dialog } from '../shared/Dialog';
 import { searchLabelled } from '../../lib/search';
 import { useCommandPaletteStore, closeCommandPalette } from '../../store/useCommandPaletteStore';
 import { openModal } from '../../store/useEditorStore';
@@ -89,8 +90,7 @@ export function CommandPaletteModal() {
   }
 
   return (
-    <div className="modal-overlay command-palette-overlay" onClick={(e) => { if (e.target === e.currentTarget) closeCommandPalette(); }}>
-      <div className="command-palette">
+    <Dialog className="command-palette" overlayClassName="modal-overlay command-palette-overlay" label="Command palette" initialFocus=".command-palette-input" onRequestClose={closeCommandPalette}>
         <div className="command-palette-search-row">
           <Search size={15} />
           <input
@@ -136,7 +136,6 @@ export function CommandPaletteModal() {
             ))
           )}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

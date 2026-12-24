@@ -10,7 +10,7 @@ import type { TriggerConfig, Library, WatchTrigger, Snippet } from '@shared/type
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { FieldError } from '../shared/FieldError';
 import { FileOrFolderMenu } from '../shared/FileOrFolderMenu';
-import { placeholdersOf } from '../shared/placeholderNames';
+import { snippetPlaceholders } from '@shared/placeholders';
 import { SnippetPickerField } from '../shared/SnippetPicker';
 import { InfoHint } from '../shared/InfoHint';
 import { newId } from '../../lib/utils';
@@ -489,7 +489,7 @@ function LibrariesSection() {
 
 function WatchTriggerRow({ trigger, missing, snippets, onChange, onRemove }: { trigger: WatchTrigger; missing: boolean; snippets: Snippet[]; onChange: (patch: Partial<WatchTrigger>) => void; onRemove: () => void }) {
   const targetSnippet = snippets.find((s) => s.id === trigger.snippetId);
-  const placeholderNames = targetSnippet ? placeholdersOf(targetSnippet) : [];
+  const placeholderNames = targetSnippet ? snippetPlaceholders(targetSnippet) : [];
 
   function setParamValue(name: string, value: string) {
     const next = { ...(trigger.paramValues || {}) };

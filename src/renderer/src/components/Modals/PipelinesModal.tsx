@@ -24,6 +24,7 @@ import type { Pipeline, PipelineNode, PipelineEdge, EdgeCondition, JoinMode, Nod
 import { VALID_SCHEDULE_TYPES } from '@shared/types';
 import { snippetIcon, newId, SHELL_LABELS, pipelineConditionLabel, pipelineNodeDisplayName, pipelineReferenceCreatesCycle, collectPipelinePlaceholders, collectPipelinePlaceholdersUsedBy, tryCreatePipelineEdge } from '../../lib/utils';
 import { ParamForm } from '../Card/ParamForm';
+import { Dialog } from '../shared/Dialog';
 import { showToast } from '../../lib/toast';
 import { ThemedSelect } from '../shared/ThemedSelect';
 import { SnippetPickerMenu, snippetPickerItems, type PickerItem, type SnippetPickerState } from '../shared/SnippetPicker';
@@ -117,9 +118,8 @@ function usePipelineParamGate() {
   }
 
   const gateModal = gate && (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setGate(null); }}>
-      <div className="modal">
-        <h2>Values for this run</h2>
+    <Dialog labelledBy="pipelineValuesTitle" onRequestClose={() => setGate(null)}>
+        <h2 id="pipelineValuesTitle">Values for this run</h2>
         <p className="field-hint">Collected once for every parameterized step in this pipeline — see which step each value is for under its name.</p>
         <ParamForm
           names={gate.names}
@@ -133,8 +133,7 @@ function usePipelineParamGate() {
             await persistSnippets({ silent: true });
           }}
         />
-      </div>
-    </div>
+    </Dialog>
   );
 
   return { runWithGate, gateModal };

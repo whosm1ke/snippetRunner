@@ -13,7 +13,7 @@ import { showToast } from '../../lib/toast';
 import { DiscardChangesDialog } from '../shared/ConfirmDialog';
 import { Dialog } from '../shared/Dialog';
 import { FieldError } from '../shared/FieldError';
-import { placeholdersOf } from '../shared/placeholderNames';
+import { snippetPlaceholders } from '@shared/placeholders';
 import { ThemedSelect } from '../shared/ThemedSelect';
 import { useTemplateStore, closeTemplateGenerator, closeTemplateNow, keepEditingTemplate, templateGuard } from '../../store/useTemplateStore';
 import { changeSnippets } from '../shared/saveSnippets';
@@ -23,7 +23,7 @@ import { createVariants, parseValues, variantsProblem } from './templateVariants
 /** The form itself. Mounted only while the dialog is open, so nothing typed for one snippet can leak into the next one's variants. */
 function TemplateForm({ snippet }: { snippet: Snippet }) {
   const { confirmDiscard } = useTemplateStore();
-  const placeholders = placeholdersOf(snippet);
+  const placeholders = snippetPlaceholders(snippet);
   const [placeholderName, setPlaceholderName] = useState('');
   const [valuesText, setValuesText] = useState('');
   const [namePattern, setNamePattern] = useState('');
