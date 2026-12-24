@@ -9,6 +9,20 @@ import dagre from 'dagre';
 import type { PipelineNode, PipelineEdge } from '@shared/types';
 import { NODE_WIDTH, NODE_HEIGHT } from './pipelineFlow';
 
+const CASCADE = { x: 110, y: 70, columns: 5 };
+
+/** Where a newly added node goes: the first place on a diagonal cascade that isn't taken. Counting the nodes isn't enough — the sixth would land exactly on the first, and one added after a deletion on whichever node still has that place. */
+export function freeNodePosition(nodes: Pick<PipelineNode, 'x' | 'y'>[]): { x: number; y: number } {
+  const taken = (x: number, y: number) => nodes.some((n) => Math.abs(n.x - x) < CASCADE.x / 2 && Math.abs(n.y - y) < CASCADE.y / 2);
+  for (let i = 0; ; i++) {
+    const row = Math.floor(i / CASCADE.columns);
+    const step = i % CASCADE.columns;
+    const x = 60 + step * CASCADE.x;
+    const y = 60 + step * CASCADE.y + row * CASCADE.y;
+    if (!taken(x, y)) return { x, y };
+  }
+}
+
 export function layoutPipelineNodes(nodes: PipelineNode[], edges: PipelineEdge[]): PipelineNode[] {
   if (nodes.length === 0) return nodes;
   const g = new dagre.graphlib.Graph();

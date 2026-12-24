@@ -28,7 +28,7 @@ import { showToast } from '../../lib/toast';
 import { ThemedSelect } from '../shared/ThemedSelect';
 import { SnippetPickerMenu, snippetPickerItems, type PickerItem, type SnippetPickerState } from '../shared/SnippetPicker';
 import { PipelineCanvas, type Selection } from './pipeline/PipelineCanvas';
-import { layoutPipelineNodes } from '../../lib/pipelineLayout';
+import { freeNodePosition, layoutPipelineNodes } from '../../lib/pipelineLayout';
 import { usePipelinesStore, openPipelineEditor, closePipelines, closePipelinesForRun, consumePendingReopen, backFromPipelineEditor, savePipelinesList } from '../../store/usePipelinesStore';
 import { onBatchModalClosed } from '../../lib/events';
 import { openModal } from '../../store/useEditorStore';
@@ -512,12 +512,6 @@ function EditorView({ editingId }: { editingId: string | null }) {
     return () => clearTimeout(t);
   }, []);
 
-  /** Diagonal cascade so successive clicks of "+ Snippet"/"+ Delay"/etc. don't all land in the same spot. */
-  function nextNodePosition(): { x: number; y: number } {
-    const n = nodes.length;
-    return { x: 60 + (n % 5) * 110, y: 60 + (n % 5) * 70 };
-  }
-
   function placeAndSelect(node: PipelineNode) {
     setNodes([...nodes, node]);
     setSelection({ type: 'node', id: node.id });
@@ -530,23 +524,23 @@ function EditorView({ editingId }: { editingId: string | null }) {
   }
 
   function addSnippetStep(snippetId: string) {
-    const pos = nextNodePosition();
+    const pos = freeNodePosition(nodes);
     placeAndSelect({ ...blankNode('step', pos.x, pos.y), snippetId });
   }
   function addDelay() {
-    const pos = nextNodePosition();
+    const pos = freeNodePosition(nodes);
     placeAndSelect(blankNode('delay', pos.x, pos.y));
   }
   function addGate() {
-    const pos = nextNodePosition();
+    const pos = freeNodePosition(nodes);
     placeAndSelect(blankNode('gate', pos.x, pos.y));
   }
   function addSubPipeline(subPipelineId: string) {
-    const pos = nextNodePosition();
+    const pos = freeNodePosition(nodes);
     placeAndSelect({ ...blankNode('pipeline', pos.x, pos.y), subPipelineId });
   }
   function addGroupNode(groupId: string) {
-    const pos = nextNodePosition();
+    const pos = freeNodePosition(nodes);
     placeAndSelect({ ...blankNode('group', pos.x, pos.y), groupId });
   }
 
