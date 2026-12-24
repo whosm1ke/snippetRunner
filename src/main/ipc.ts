@@ -133,8 +133,8 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('start-process', async (_event: IpcMainInvokeEvent, payload: StartProcessPayload) => {
-    const { snippetId, command, cwd = null, shell: shellType = 'powershell', env = null, autoRestart = false } = payload || {};
-    return processManager.startProcess({ snippetId, command, cwd, shellType, env: envListToObject(env), autoRestart });
+    const { snippetId, command, cwd = null, shell: shellType = 'powershell', env = null, autoRestart = false, stdin = null, ssh = null } = payload || {};
+    return processManager.startProcess({ snippetId, command, cwd, shellType, env: envListToObject(env), autoRestart, stdin, ssh });
   });
 
   ipcMain.handle('stop-process', async (_event: IpcMainInvokeEvent, snippetId: string) => {

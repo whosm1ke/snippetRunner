@@ -19,11 +19,11 @@
 // boundary, not an oversight.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { layerEnv } from '../env-utils';
-import { buildInvocation, shellNotFoundMessage } from './exec';
+import { buildInvocation, NO_SSH_HOST, shellNotFoundMessage, workingDirectoryProblem } from './exec';
 import { resolveCandidates } from './find-shell';
 import { killTree } from './kill-tree';
-import { getMainWindow } from '../window';
-import type { ShellType, ProcessStatusValue, ProcessSnapshot, OkResult } from '@shared/types';
+import { pushToWindow as send } from '../window-push';
+import type { ShellType, SshConfig, ProcessStatusValue, ProcessSnapshot, OkResult } from '@shared/types';
 
 const MAX_AUTO_RESTARTS = 5;
 const AUTO_RESTART_DELAY_MS = 2000;
@@ -38,6 +38,10 @@ interface ProcessRecord {
   pid: number | null;
   status: ProcessStatusValue;
   manualStop: boolean;
+  /** A Restart is between killing the old process and starting the new one. */
+  restartInProgress: boolean;
+  /** Stop was pressed: whatever else is in progress must not start it again. */
+  stopRequested: boolean;
   restartCount: number;
   restartTimer: ReturnType<typeof setTimeout> | null;
   healthyTimer: ReturnType<typeof setTimeout> | null;
@@ -48,15 +52,12 @@ interface ProcessRecord {
     shellType: ShellType;
     env: Record<string, string> | null;
     autoRestart: boolean;
+    stdin: string | null;
+    ssh: SshConfig | null;
   };
 }
 
 const processes = new Map<string, ProcessRecord>();
-
-function send(channel: string, payload: unknown): void {
-  const win = getMainWindow();
-  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
-}
 
 function clearTimers(record: ProcessRecord): void {
   if (record.restartTimer) {
@@ -69,35 +70,43 @@ function clearTimers(record: ProcessRecord): void {
   }
 }
 
+/** The process could not be started. Clears `child`, or the record would count as running and block every later Start. */
+function reportStartFailure(record: ProcessRecord, message: string): void {
+  record.child = null;
+  record.pid = null;
+  record.status = 'error';
+  send('process-status', { snippetId: record.snippetId, status: 'error', message });
+}
+
 function spawnChild(record: ProcessRecord): void {
-  const { command, cwd, shellType, env } = record.options;
-  const { args, verbatim, env: shellEnv, candidates: names } = buildInvocation(command, shellType);
+  const { command, cwd, shellType, env, stdin, ssh } = record.options;
+  const remote = shellType === 'ssh';
+  const problem = remote ? (ssh?.host ? null : NO_SSH_HOST) : workingDirectoryProblem(cwd);
+  if (problem) {
+    reportStartFailure(record, problem);
+    return;
+  }
+  const { args, verbatim, env: shellEnv, candidates: names } = buildInvocation(command, shellType, ssh, cwd || null);
   const candidates = resolveCandidates(shellType, names);
   const snippetId = record.snippetId;
 
   let i = 0;
   const tryNext = (): void => {
     if (i >= candidates.length) {
-      record.status = 'error';
-      send('process-status', {
-        snippetId,
-        status: 'error',
-        message: shellNotFoundMessage(shellType, names),
-      });
+      reportStartFailure(record, shellNotFoundMessage(shellType, names));
       return;
     }
     const file = candidates[i++];
     let child: ChildProcess;
     try {
       child = spawn(file, args, {
-        cwd: cwd || undefined,
+        cwd: remote ? undefined : cwd || undefined,
         env: layerEnv({ ...process.env, ...shellEnv }, env),
         windowsHide: true,
         windowsVerbatimArguments: verbatim,
       });
     } catch (err) {
-      record.status = 'error';
-      send('process-status', { snippetId, status: 'error', message: String((err as Error).message || err) });
+      reportStartFailure(record, String((err as Error).message || err));
       return;
     }
     record.child = child;
@@ -113,16 +122,23 @@ function spawnChild(record: ProcessRecord): void {
         record.restartCount = 0;
       }, HEALTHY_RESET_MS);
     });
-    child.stdout?.on('data', (chunk: Buffer) => send('process-output', { snippetId, stream: 'stdout', chunk: chunk.toString('utf8') }));
-    child.stderr?.on('data', (chunk: Buffer) => send('process-output', { snippetId, stream: 'stderr', chunk: chunk.toString('utf8') }));
+    for (const stream of ['stdout', 'stderr'] as const) {
+      // Decoded by the stream, not chunk by chunk: a chunk can end in the
+      // middle of a character (every Cyrillic letter is two bytes).
+      child[stream]?.setEncoding('utf8');
+      child[stream]?.on('data', (chunk: string) => send('process-output', { snippetId, stream, chunk }));
+    }
+    child.stdin?.on('error', () => {}); // it may exit without reading its input
+    // Left open when the snippet has no input of its own: some dev servers
+    // and watchers take a closed stdin as the sign to exit.
+    if (stdin) child.stdin?.end(stdin);
     child.on('error', (err) => {
       if (record.child !== child) return; // stale — see the 'exit' handler's own comment just below
-      if (!startedOk && (err as NodeJS.ErrnoException).code === 'ENOENT' && i < candidates.length) {
-        tryNext();
+      if (!startedOk && (err as NodeJS.ErrnoException).code === 'ENOENT') {
+        tryNext(); // or says what was tried, if this was the last one
         return;
       }
-      record.status = 'error';
-      send('process-status', { snippetId, status: 'error', message: String((err as Error).message || err) });
+      reportStartFailure(record, String((err as Error).message || err));
     });
     child.on('exit', (code, signal) => {
       // restartProcess() kills the old child via taskkill and immediately
@@ -147,11 +163,14 @@ function spawnChild(record: ProcessRecord): void {
       if (!manualStop && record.status === 'crashed' && record.options.autoRestart) {
         if (record.restartCount < MAX_AUTO_RESTARTS) {
           record.restartCount += 1;
+          record.status = 'restarting';
           send('process-status', { snippetId, status: 'restarting', attempt: record.restartCount, max: MAX_AUTO_RESTARTS });
           record.restartTimer = setTimeout(() => {
+            record.restartTimer = null;
             if (processes.get(snippetId) === record && !record.manualStop) spawnChild(record);
           }, AUTO_RESTART_DELAY_MS);
         } else {
+          record.status = 'restart-limit';
           send('process-status', {
             snippetId,
             status: 'restart-limit',
@@ -171,6 +190,8 @@ export interface StartProcessOptions {
   shellType: ShellType;
   env: Record<string, string> | null;
   autoRestart?: boolean;
+  stdin?: string | null;
+  ssh?: SshConfig | null;
 }
 
 /**
@@ -178,7 +199,7 @@ export interface StartProcessOptions {
  * live for this snippet — the renderer shouldn't offer Start while Stop is
  * showing, but this is the backstop against a stray double-click race.
  */
-export function startProcess({ snippetId, command, cwd, shellType, env, autoRestart }: StartProcessOptions): OkResult {
+export function startProcess({ snippetId, command, cwd, shellType, env, autoRestart, stdin, ssh }: StartProcessOptions): OkResult {
   const existing = processes.get(snippetId);
   if (existing && existing.child) return { ok: false, error: 'Already running.' };
 
@@ -188,11 +209,13 @@ export function startProcess({ snippetId, command, cwd, shellType, env, autoRest
     pid: null,
     status: 'starting',
     manualStop: false,
+    restartInProgress: false,
+    stopRequested: false,
     restartCount: 0,
     restartTimer: null,
     healthyTimer: null,
     startedAt: null,
-    options: { command, cwd, shellType, env: env ?? null, autoRestart: Boolean(autoRestart) },
+    options: { command, cwd, shellType, env: env ?? null, autoRestart: Boolean(autoRestart), stdin: stdin || null, ssh: ssh ?? null },
   };
   processes.set(snippetId, record);
   send('process-status', { snippetId, status: 'starting' });
@@ -203,20 +226,33 @@ export function startProcess({ snippetId, command, cwd, shellType, env, autoRest
 export async function stopProcess(snippetId: string): Promise<OkResult> {
   const record = processes.get(snippetId);
   if (!record) return { ok: false, error: 'Not running.' };
+  const waitingToRestart = record.restartTimer !== null;
+  record.stopRequested = true;
   record.manualStop = true;
   clearTimers(record);
-  if (record.child && record.pid) await killTree(record.pid);
-  processes.delete(snippetId);
+  if (record.child?.pid) await killTree(record.child.pid);
+  // Only this record: the user may have pressed Start again meanwhile.
+  if (processes.get(snippetId) === record) processes.delete(snippetId);
+  // A live process reports its own end. Between a crash and the automatic
+  // restart there is none, and without this the card would say "restarting"
+  // for good.
+  if (waitingToRestart) send('process-status', { snippetId, status: 'stopped' });
   return { ok: true };
 }
 
 /** Kills the current instance (if any) and starts a fresh one with the same options, resetting the auto-restart budget. */
 export async function restartProcess(snippetId: string): Promise<OkResult> {
   const record = processes.get(snippetId);
-  if (!record) return { ok: false, error: 'Not running — use Start.' };
+  if (!record || record.stopRequested) return { ok: false, error: 'Not running — use Start.' };
+  // A double-click: two restarts at once would each start a process, and the
+  // record can only hold one — the other would run on with no way to stop it.
+  if (record.restartInProgress) return { ok: true };
+  record.restartInProgress = true;
   clearTimers(record);
   record.manualStop = true; // suppresses the exiting child's own auto-restart race
-  if (record.child && record.pid) await killTree(record.pid);
+  if (record.child?.pid) await killTree(record.child.pid);
+  record.restartInProgress = false;
+  if (record.stopRequested) return { ok: true };
   record.manualStop = false;
   record.restartCount = 0;
   record.status = 'starting';
