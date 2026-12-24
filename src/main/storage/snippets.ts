@@ -181,6 +181,11 @@ export function readSnippets(): Snippet[] {
   return snippets;
 }
 
+/** One snippet as it is right now, or undefined if it was deleted. */
+export function findSnippet(id: string): Snippet | undefined {
+  return readSnippets().find((s) => s.id === id);
+}
+
 export function writeSnippets(snippets: unknown): Snippet[] {
   if (!Array.isArray(snippets)) {
     throw new Error('Snippets payload must be an array.');

@@ -12,7 +12,7 @@ import { envListToObject } from './env-utils';
 import { newId } from '@shared/id';
 import { extractCapturesSafely } from './safe-captures';
 import { showWindow, getMainWindow } from './window';
-import { readVariables, writeVariables } from './storage/variables';
+import { readVariables, updateVariables } from './storage/variables';
 import type { Snippet, Variable, ParamValues } from '@shared/types';
 
 // A minimal main-process mirror of the renderer's PLACEHOLDER_RE
@@ -111,13 +111,14 @@ export async function executeSnippetOnce(snippet: Snippet): Promise<UnattendedRe
 export function applyCaptures(snippet: Snippet, combinedText: string): void {
   const captured = extractCapturesSafely(snippet.captures, combinedText);
   if (captured.length === 0) return;
-  const variables = readVariables();
-  for (const { name, value } of captured) {
-    const existing = variables.find((v) => v.name === name);
-    if (existing) existing.value = value;
-    else variables.push({ id: newId('var'), name, value, secret: false, computed: null });
-  }
-  writeVariables(variables);
+  updateVariables((variables) => {
+    for (const { name, value } of captured) {
+      const existing = variables.find((v) => v.name === name);
+      if (existing) existing.value = value;
+      else variables.push({ id: newId('var'), name, value, secret: false, computed: null });
+    }
+    return variables;
+  });
 }
 
 export interface UnattendedRunOutcome {
