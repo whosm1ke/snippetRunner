@@ -7,7 +7,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Copy, Check, RefreshCw, Trash2, BookMarked, FolderOpen, Palette, SlidersHorizontal, Webhook, Database, HelpCircle } from 'lucide-react';
 import type { TriggerConfig, Library, WatchTrigger, Snippet } from '@shared/types';
-import { ThemedSelect } from '../shared/ThemedSelect';
+import { FieldError } from '../shared/FieldError';
+import { FileOrFolderMenu } from '../shared/FileOrFolderMenu';
 import { SnippetPickerField } from '../shared/SnippetPicker';
 import { InfoHint } from '../shared/InfoHint';
 import { newId, extractPlaceholders, runnableTextOf } from '../../lib/utils';
@@ -211,6 +212,8 @@ function UpdatesSection() {
 function TriggersSection() {
   const [config, setConfig] = useState<(TriggerConfig & { running: boolean }) | null>(null);
   const [portInput, setPortInput] = useState('');
+  const [portProblem, setPortProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [tokenCopied, setTokenCopied] = useState(false);
   const [urlCopied, setUrlCopied] = useState(false);
 
@@ -220,24 +223,45 @@ function TriggersSection() {
 
   if (!config) return null;
 
+  async function apply(patch: { enabled?: boolean; port?: number }) {
+    setBusy(true);
+    try {
+      let next = await window.electronAPI.setTriggerConfig(patch);
+      if (next.enabled) {
+        // Whether the port was free is known only once the server has tried to
+        // open it — the first answer said "running" for a port in use.
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        next = await window.electronAPI.getTriggerConfig();
+      }
+      setConfig(next);
+      return next;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function toggle(enabled: boolean) {
-    const next = await window.electronAPI.setTriggerConfig({ enabled });
-    setConfig(next);
-    showToast(enabled ? `Trigger server listening on 127.0.0.1:${next.port}` : 'Trigger server stopped');
+    const next = await apply({ enabled });
+    if (!next.enabled) showToast('Trigger server stopped');
+    else if (next.running) showToast(`Trigger server listening on 127.0.0.1:${next.port}`);
   }
 
   async function savePort() {
     const port = Number(portInput);
-    if (!Number.isFinite(port) || port < 1024 || port > 65535) {
-      showToast('Port must be between 1024 and 65535', 'error');
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+      setPortProblem('Enter a whole number from 1024 to 65535');
       return;
     }
-    const next = await window.electronAPI.setTriggerConfig({ port });
-    setConfig(next);
+    setPortProblem(null);
+    const next = await apply({ port });
     setPortInput(String(next.port));
-    if (next.enabled) showToast(`Trigger server now on 127.0.0.1:${next.port}`);
+    if (!next.enabled) showToast(`Port ${next.port} saved — it is used once you enable the trigger server`);
+    else if (next.running) showToast(`Trigger server now on 127.0.0.1:${next.port}`);
   }
 
+  const notRunning = config.enabled && !config.running;
+  const portMessage =
+    portProblem ?? (notRunning ? `The trigger server is not running: port ${config.port} could not be opened, most likely because another program uses it. Enter another port and click Save.` : null);
   const exampleUrl = `http://127.0.0.1:${config.port}/run/<snippetId>?token=${config.token}`;
 
   return (
@@ -247,10 +271,10 @@ function TriggersSection() {
       </div>
 
       <label className="checkbox-row" htmlFor="triggerEnabledToggle">
-        <input id="triggerEnabledToggle" type="checkbox" checked={config.enabled} onChange={(e) => toggle(e.target.checked)} />
+        <input id="triggerEnabledToggle" type="checkbox" checked={config.enabled} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
         <span>
           Enable the trigger server{' '}
-          {config.enabled && <span className="field-hint">({config.running ? 'running' : 'failed to start — check the port'})</span>}
+          {config.enabled && !busy && <span className="field-hint">({config.running ? 'running' : 'not running — see the port below'})</span>}
         </span>
       </label>
 
@@ -259,20 +283,23 @@ function TriggersSection() {
         <input
           id="triggerPortInput"
           type="number"
-          className="field-input hotkey-input"
+          className={'field-input hotkey-input' + (portMessage ? ' field-invalid' : '')}
           min={1024}
           max={65535}
+          aria-invalid={portMessage ? true : undefined}
+          aria-describedby={portMessage ? 'triggerPortInput-error' : undefined}
           value={portInput}
-          onChange={(e) => setPortInput(e.target.value)}
+          onChange={(e) => { setPortInput(e.target.value); setPortProblem(null); }}
         />
-        <button type="button" className="btn btn-small" onClick={savePort}>
+        <button type="button" className="btn btn-small" disabled={busy} onClick={savePort}>
           Save
         </button>
       </div>
+      <FieldError id="triggerPortInput" message={portMessage} />
 
       <label className="field-label">Token</label>
       <div className="hotkey-row">
-        <input type="text" className="field-input hotkey-input" readOnly value={config.token} />
+        <input type="text" className="field-input hotkey-input" readOnly aria-label="Trigger token" value={config.token} />
         <button
           type="button"
           className="btn btn-small"
@@ -301,7 +328,7 @@ function TriggersSection() {
 
       <label className="field-label">Example</label>
       <div className="hotkey-row">
-        <input type="text" className="field-input hotkey-input" readOnly value={exampleUrl} />
+        <input type="text" className="field-input hotkey-input" readOnly aria-label="Example trigger URL" value={exampleUrl} />
         <button
           type="button"
           className="btn btn-small"
@@ -429,7 +456,7 @@ function LibrariesSection() {
   );
 }
 
-function WatchTriggerRow({ trigger, snippets, onChange, onRemove }: { trigger: WatchTrigger; snippets: Snippet[]; onChange: (patch: Partial<WatchTrigger>) => void; onRemove: () => void }) {
+function WatchTriggerRow({ trigger, missing, snippets, onChange, onRemove }: { trigger: WatchTrigger; missing: boolean; snippets: Snippet[]; onChange: (patch: Partial<WatchTrigger>) => void; onRemove: () => void }) {
   const targetSnippet = snippets.find((s) => s.id === trigger.snippetId);
   const placeholderNames = targetSnippet ? extractPlaceholders(runnableTextOf(targetSnippet)) : [];
 
@@ -447,6 +474,7 @@ function WatchTriggerRow({ trigger, snippets, onChange, onRemove }: { trigger: W
           <input type="checkbox" checked={trigger.enabled} onChange={(e) => onChange({ enabled: e.target.checked })} />
           <span className="watch-trigger-path" title={trigger.path}>{trigger.path || '(no path chosen)'}</span>
         </label>
+        <FieldError id={`watch-${trigger.id}`} message={missing ? 'This path does not exist any more, so nothing is being watched. Choose it again with the folder button.' : null} />
         <div className="watch-trigger-fields">
           <SnippetPickerField value={trigger.snippetId} onChange={(snippetId) => onChange({ snippetId })} snippets={snippets} label="Snippet to run" />
           {placeholderNames.length > 0 && (
@@ -461,6 +489,7 @@ function WatchTriggerRow({ trigger, snippets, onChange, onRemove }: { trigger: W
                   <input
                     type="text"
                     className="field-input"
+                    aria-label={`Fixed value for ${name}`}
                     placeholder="uses a global variable if left blank"
                     value={trigger.paramValues?.[name] || ''}
                     onChange={(e) => setParamValue(name, e.target.value)}
@@ -471,18 +500,17 @@ function WatchTriggerRow({ trigger, snippets, onChange, onRemove }: { trigger: W
           )}
         </div>
       </div>
-      <button
-        type="button"
-        className="btn btn-small"
-        title="Choose a file or folder"
-        onClick={async () => {
-          const res = await window.electronAPI.pickWatchPath(trigger.path || undefined);
+      <FileOrFolderMenu
+        onPick={async (kind) => {
+          const res = await window.electronAPI.pickWatchPath(trigger.path || undefined, kind);
           if (res.ok && res.path) onChange({ path: res.path });
         }}
       >
-        <FolderOpen size={12} />
-      </button>
-      <button type="button" className="btn btn-small btn-danger" onClick={onRemove}>
+        <button type="button" className="btn btn-small" title="Choose a file or folder">
+          <FolderOpen size={12} />
+        </button>
+      </FileOrFolderMenu>
+      <button type="button" className="btn btn-small btn-danger" title="Remove this trigger" onClick={onRemove}>
         <Trash2 size={12} />
       </button>
     </div>
@@ -496,9 +524,31 @@ function WatchTriggersSection() {
     window.electronAPI.getWatchTriggers().then(setTriggers);
   }, []);
 
+  // A watch on a path that isn't there fails without the user seeing it.
+  // Checked again when the window gets focus: you go and restore the folder
+  // in Explorer, and come back.
+  const paths = triggers.map((t) => t.path).join('\n');
+  const [missingPaths, setMissingPaths] = useState<string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    async function check() {
+      const all = Array.from(new Set(paths.split('\n').filter(Boolean)));
+      const exists = await Promise.all(all.map((p) => window.electronAPI.pathExists(p)));
+      if (!cancelled) setMissingPaths(all.filter((_, i) => !exists[i]));
+    }
+    void check();
+    window.addEventListener('focus', check);
+    return () => { cancelled = true; window.removeEventListener('focus', check); };
+  }, [paths]);
+
   async function persist(next: WatchTrigger[]) {
     setTriggers(next);
-    await window.electronAPI.saveWatchTriggers(next);
+    try {
+      await window.electronAPI.saveWatchTriggers(next);
+    } catch (err) {
+      console.error('Saving file-watch triggers failed:', err);
+      showToast('Not saved: the triggers file is read-only or in use. Change anything here to try again.', 'error');
+    }
   }
 
   return (
@@ -512,6 +562,7 @@ function WatchTriggersSection() {
             <WatchTriggerRow
               key={t.id}
               trigger={t}
+              missing={missingPaths.includes(t.path)}
               snippets={state.snippets as Snippet[]}
               onChange={(patch) => persist(triggers.map((x) => (x.id === t.id ? { ...x, ...patch } : x)))}
               onRemove={() => persist(triggers.filter((x) => x.id !== t.id))}
@@ -519,17 +570,17 @@ function WatchTriggersSection() {
           ))}
         </div>
       )}
-      <button
-        type="button"
-        className="btn btn-small"
-        onClick={async () => {
-          const res = await window.electronAPI.pickWatchPath();
+      <FileOrFolderMenu
+        onPick={async (kind) => {
+          const res = await window.electronAPI.pickWatchPath(undefined, kind);
           if (!res.ok || !res.path) return;
           await persist([...triggers, { id: newId('watch'), path: res.path, snippetId: '', debounceMs: 800, enabled: true, paramValues: null }]);
         }}
       >
-        + Add file-watch trigger
-      </button>
+        <button type="button" className="btn btn-small">
+          + Add file-watch trigger
+        </button>
+      </FileOrFolderMenu>
     </div>
   );
 }
