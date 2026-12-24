@@ -25,6 +25,27 @@ export function sanitizePipeline(p: unknown): Pipeline {
   return PipelineSchema.parse(p);
 }
 
+/** What a new library starts with: the smallest pipeline that shows what they are for. Its steps are ready-made snippets of snippets.ts. */
+const FIRST_PIPELINE = {
+  id: 'check-connection',
+  name: 'Check my connection',
+  description: 'Asks for your address on the internet. If that works, it tests the connection further; if not, it shows your network settings.',
+  nodes: [
+    { id: 'address', kind: 'step', snippetId: 'public-ip', x: 24, y: 64 },
+    { id: 'online', kind: 'step', snippetId: 'network-status', x: 264, y: 24 },
+    { id: 'offline', kind: 'step', snippetId: 'ip-config', x: 264, y: 104 },
+  ],
+  edges: [
+    { id: 'works', from: 'address', to: 'online', condition: 'success' },
+    { id: 'fails', from: 'address', to: 'offline', condition: 'failure' },
+  ],
+};
+
+/** For a library that is being created: called by snippets.ts, never for one that exists. */
+export function addFirstPipeline(): void {
+  if (!fs.existsSync(PIPELINES_FILE)) writePipelines([FIRST_PIPELINE]);
+}
+
 export function readPipelines(): Pipeline[] {
   if (!fs.existsSync(PIPELINES_FILE)) return [];
   const parsed = readJsonFileSafe<Pipeline[]>(PIPELINES_FILE, [], Array.isArray);

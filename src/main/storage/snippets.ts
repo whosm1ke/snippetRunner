@@ -10,6 +10,7 @@ import { SNIPPETS_FILE } from '../paths';
 import { readJsonFileSafe, writeJsonFileAtomic } from '../json-file';
 import { pushToWindow } from '../window-push';
 import { keepInventedIds } from './ids';
+import { addFirstPipeline } from './pipelines';
 import { mergeRunStats } from './run-stats';
 import type { Snippet } from '@shared/types';
 import { SnippetSchema, VALID_SHELLS } from '@shared/types';
@@ -160,6 +161,7 @@ export function ensureSnippetsFile(): void {
   try {
     if (!fs.existsSync(SNIPPETS_FILE)) {
       writeJsonFileAtomic(SNIPPETS_FILE, DEFAULT_SNIPPETS);
+      addFirstPipeline();
     }
   } catch (err) {
     console.error('Failed to initialize snippets file:', err);

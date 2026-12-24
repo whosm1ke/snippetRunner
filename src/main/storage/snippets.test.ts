@@ -3,9 +3,11 @@
 // cases so a future refactor can't silently change what a hand-edited or
 // older-schema snippets.json gets normalized into.
 import fs from 'node:fs';
+import path from 'node:path';
 import { app } from 'electron';
 import { afterAll, describe, it, expect } from 'vitest';
 import { DEFAULT_SNIPPETS, sanitizeSnippet, readSnippets, saveSnippetsFromWindow, writeSnippets, VALID_SHELLS } from './snippets';
+import { readPipelines } from './pipelines';
 
 describe('sanitizeSnippet', () => {
   it('backfills every field with documented defaults for a minimal input', () => {
@@ -120,6 +122,28 @@ describe('saveSnippetsFromWindow', () => {
   it('does not mind that the steps of a sequence are longer than one command together', () => {
     const steps = ['a'.repeat(4000), 'b'.repeat(4000)];
     expect(saveSnippetsFromWindow([{ id: 'a', name: 'n', command: steps.join('\n'), steps }])[0].steps).toEqual(steps);
+  });
+});
+
+describe('the ready-made pipeline of a new library', () => {
+  const file = (name: string) => path.join(app.getPath('userData'), name);
+  const clear = () => ['snippets.json', 'pipelines.json'].forEach((f) => fs.rmSync(file(f), { force: true }));
+  afterAll(clear);
+
+  it('comes with a library that is being created, and its steps are in it', () => {
+    clear();
+    const ids = readSnippets().map((s) => s.id);
+    const [first, ...more] = readPipelines();
+    expect(more).toEqual([]);
+    expect(first.nodes.map((n) => ids.includes(n.snippetId))).toEqual([true, true, true]);
+    expect(first.edges.map((e) => [e.from, e.condition, e.to])).toEqual([['address', 'success', 'online'], ['address', 'failure', 'offline']]);
+  });
+
+  it('is never added to a library that exists', () => {
+    clear();
+    writeSnippets([{ id: 'mine', name: 'mine' }]);
+    readSnippets();
+    expect(readPipelines()).toEqual([]);
   });
 });
 
