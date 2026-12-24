@@ -3,9 +3,10 @@
 // here — a scheduled command runs exactly like a manually-run one; the user
 // who enabled the schedule is trusted to know what they turned on.
 import { Cron } from 'croner';
-import { readSnippets, writeSnippets } from './storage/snippets';
-import { readPipelines, writePipelines } from './storage/pipelines';
-import { readGroups, writeGroups } from './storage/groups';
+import { readSnippets, updateSnippets } from './storage/snippets';
+import { readPipelines, updatePipelines } from './storage/pipelines';
+import { readGroups, updateGroups } from './storage/groups';
+import { laterOf } from './storage/run-stats';
 import { runUnattended } from './unattendedRun';
 import { runScheduledPipeline } from './pipelineRunner';
 import { runScheduledGroup } from './groupRunner';
@@ -38,7 +39,10 @@ export function cronMatches(expr: string, date: Date): boolean {
 
 export function isScheduleDue(schedule: ScheduleConfig | null, now: Date): boolean {
   if (!schedule || !schedule.enabled) return false;
-  const last = schedule.lastRunAt ? new Date(schedule.lastRunAt) : null;
+  // laterOf() also drops an unreadable or future timestamp, which would
+  // otherwise keep the schedule from ever being due.
+  const lastRunAt = laterOf(schedule.lastRunAt, null, now);
+  const last = lastRunAt ? new Date(lastRunAt) : null;
   if (schedule.type === 'interval') {
     const intervalMs = schedule.intervalMinutes * 60000;
     return !last || now.getTime() - last.getTime() >= intervalMs;
@@ -57,63 +61,82 @@ export function isScheduleDue(schedule: ScheduleConfig | null, now: Date): boole
   return false;
 }
 
-export async function tickScheduler(): Promise<void> {
+type Kind = 'snippet' | 'pipeline' | 'group';
+interface Schedulable {
+  id: string;
+  schedule: ScheduleConfig | null;
+}
+
+// What is running on a schedule right now: a run longer than its own
+// interval (or than one tick) must not be started on top of itself.
+const running = new Set<string>();
+// Starts that could not be saved to disk (read-only file). Without this the
+// saved `lastRunAt` would stay old and the job would start again every tick.
+const unsavedStarts = new Map<string, string>();
+
+/**
+ * Starts every due item of one list and returns their runs, without waiting:
+ * one slow job must neither hold up the others nor make them miss their
+ * minute. The start is saved BEFORE running, so neither the next tick nor a
+ * restart of the app sees the job as still due.
+ */
+function startDue<T extends Schedulable>(
+  kind: Kind,
+  items: T[],
+  now: Date,
+  update: (mutate: (items: T[]) => T[]) => void,
+  run: (item: T) => Promise<unknown>
+): Promise<void>[] {
+  const keyOf = (id: string): string => `${kind}:${id}`;
+  const due = items.filter((item) => {
+    const key = keyOf(item.id);
+    if (!item.schedule || running.has(key)) return false;
+    return isScheduleDue({ ...item.schedule, lastRunAt: laterOf(item.schedule.lastRunAt, unsavedStarts.get(key), now) }, now);
+  });
+  if (due.length === 0) return [];
+
+  const startedAt = now.toISOString();
+  const dueIds = new Set(due.map((item) => item.id));
+  dueIds.forEach((id) => unsavedStarts.set(keyOf(id), startedAt));
   try {
-    const snippets = readSnippets();
-    const now = new Date();
-    let changed = false;
-    for (const snippet of snippets) {
-      if (!snippet.schedule || !snippet.schedule.enabled) continue;
-      if (!isScheduleDue(snippet.schedule, now)) continue;
-      // eslint-disable-next-line no-await-in-loop
-      await runUnattended(snippet, 'scheduled', true, snippet.schedule.paramValues);
-      snippet.schedule.lastRunAt = new Date().toISOString();
-      snippet.lastRunAt = snippet.schedule.lastRunAt;
-      snippet.runCount = (snippet.runCount || 0) + 1;
-      changed = true;
-    }
-    if (changed) writeSnippets(snippets);
+    update((list) => list.map((item) => (item.schedule && dueIds.has(item.id) ? { ...item, schedule: { ...item.schedule, lastRunAt: startedAt } } : item)));
+    dueIds.forEach((id) => unsavedStarts.delete(keyOf(id)));
   } catch (err) {
-    console.error('Scheduler tick failed:', err);
+    console.error(`Could not save the start of a scheduled ${kind}:`, err);
   }
 
-  try {
-    const pipelines = readPipelines();
-    const now = new Date();
-    let pipelinesChanged = false;
-    for (const pipeline of pipelines) {
-      if (!pipeline.schedule || !pipeline.schedule.enabled) continue;
-      if (!isScheduleDue(pipeline.schedule, now)) continue;
-      // eslint-disable-next-line no-await-in-loop
-      await runScheduledPipeline(pipeline);
-      pipeline.schedule.lastRunAt = new Date().toISOString();
-      pipelinesChanged = true;
+  return due.map(async (item) => {
+    const key = keyOf(item.id);
+    running.add(key);
+    try {
+      await run(item);
+    } catch (err) {
+      console.error(`Scheduled ${kind} "${item.id}" failed:`, err);
+    } finally {
+      running.delete(key);
     }
-    if (pipelinesChanged) writePipelines(pipelines);
-  } catch (err) {
-    console.error('Scheduler pipeline tick failed:', err);
-  }
+  });
+}
 
-  try {
-    const groups = readGroups();
-    const now = new Date();
-    let groupsChanged = false;
-    for (const group of groups) {
-      if (!group.schedule || !group.schedule.enabled) continue;
-      if (!isScheduleDue(group.schedule, now)) continue;
-      // eslint-disable-next-line no-await-in-loop
-      await runScheduledGroup(group);
-      group.schedule.lastRunAt = new Date().toISOString();
-      group.lastRunAt = group.schedule.lastRunAt;
-      group.runCount = (group.runCount || 0) + 1;
-      groupsChanged = true;
+/** Starts everything that is due now. The returned promise settles when those runs have finished — the timer below doesn't wait for it. */
+export async function tickScheduler(now = new Date()): Promise<void> {
+  const lists: (() => Promise<void>[])[] = [
+    () => startDue('snippet', readSnippets(), now, updateSnippets, (s) => runUnattended(s, 'scheduled', true, s.schedule?.paramValues)),
+    () => startDue('pipeline', readPipelines(), now, updatePipelines, runScheduledPipeline),
+    () => startDue('group', readGroups(), now, updateGroups, runScheduledGroup),
+  ];
+  const runs = lists.flatMap((start) => {
+    try {
+      return start();
+    } catch (err) {
+      // An unreadable file: nothing in it can be due until it opens again.
+      console.error('Scheduler tick skipped a list:', err);
+      return [];
     }
-    if (groupsChanged) writeGroups(groups);
-  } catch (err) {
-    console.error('Scheduler group tick failed:', err);
-  }
+  });
+  await Promise.all(runs);
 }
 
 export function startScheduler(): void {
-  setInterval(tickScheduler, SCHEDULE_CHECK_INTERVAL_MS);
+  setInterval(() => void tickScheduler(), SCHEDULE_CHECK_INTERVAL_MS);
 }

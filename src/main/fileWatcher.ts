@@ -6,7 +6,7 @@
 // without walking it ourselves.
 import fs from 'node:fs';
 import { readWatchTriggers } from './storage/watchTriggers';
-import { readSnippets } from './storage/snippets';
+import { findSnippet } from './storage/snippets';
 import { runUnattended } from './unattendedRun';
 import type { WatchTrigger } from '@shared/types';
 
@@ -37,7 +37,7 @@ function startOne(trigger: WatchTrigger): void {
         trigger.id,
         setTimeout(() => {
           debounceTimers.delete(trigger.id);
-          const snippet = readSnippets().find((s) => s.id === trigger.snippetId);
+          const snippet = findSnippet(trigger.snippetId);
           if (snippet) runUnattended(snippet, 'file-watch', true, trigger.paramValues).catch((err) => console.error('File-watch trigger run failed:', err));
         }, trigger.debounceMs)
       );

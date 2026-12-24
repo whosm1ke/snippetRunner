@@ -6,54 +6,49 @@
 // bolted onto that file — a computed-variable refresh isn't a scheduled
 // snippet run: it's silent (no history entry, no notification), since it's
 // meant to feel like reading a live value, not "running a command").
-import { readVariables, writeVariables } from './storage/variables';
-import { readSnippets } from './storage/snippets';
+import { readVariables, updateVariables } from './storage/variables';
+import { findSnippet } from './storage/snippets';
 import { executeSnippetOnce } from './unattendedRun';
-import { getMainWindow } from './window';
 import type { Variable } from '@shared/types';
 
 const CHECK_INTERVAL_MS = 30 * 1000;
 
-async function refreshOne(variable: Variable): Promise<Variable> {
-  if (!variable.computed) return variable;
-  const snippet = readSnippets().find((s) => s.id === variable.computed!.snippetId);
-  if (!snippet) return variable; // its source snippet was deleted — leave the last-known value alone
+/** The variable's fresh value, or null when there is none to take. */
+async function computeValue(variable: Variable): Promise<string | null> {
+  const snippet = variable.computed && findSnippet(variable.computed.snippetId);
+  if (!snippet) return null; // its source snippet was deleted — leave the last-known value alone
   const result = await executeSnippetOnce(snippet);
-  return { ...variable, value: result.stdout.trim().slice(0, 2000), computed: { ...variable.computed, lastRefreshedAt: new Date().toISOString() } };
+  return result.stdout.trim().slice(0, 2000);
+}
+
+/** Runs a computed variable's source and saves the result into that variable only: a source can take a while, and the user may edit the others meanwhile. */
+async function refreshOne(variable: Variable): Promise<void> {
+  const value = await computeValue(variable);
+  if (value === null) return;
+  updateVariables((variables) => {
+    const target = variables.find((v) => v.id === variable.id);
+    if (!target?.computed) return null; // deleted, or made a plain variable meanwhile
+    target.value = value;
+    target.computed.lastRefreshedAt = new Date().toISOString();
+    return variables;
+  });
 }
 
 /** Manually refreshes one variable right now — returns the full updated list (same shape every other variables IPC handler returns). */
 export async function refreshComputedVariable(variableId: string): Promise<Variable[]> {
-  const variables = readVariables();
-  const idx = variables.findIndex((v) => v.id === variableId);
-  if (idx < 0) return variables;
-  variables[idx] = await refreshOne(variables[idx]);
-  return writeVariables(variables);
+  const variable = readVariables().find((v) => v.id === variableId);
+  if (variable) await refreshOne(variable);
+  return readVariables();
 }
 
 async function tickComputedVariables(): Promise<void> {
-  const variables = readVariables();
   const now = Date.now();
-  let changed = false;
-  for (let i = 0; i < variables.length; i++) {
-    const v = variables[i];
+  for (const v of readVariables()) {
     if (!v.computed || v.computed.refreshMode !== 'interval') continue;
     const last = v.computed.lastRefreshedAt ? new Date(v.computed.lastRefreshedAt).getTime() : 0;
     if (now - last < v.computed.intervalMinutes * 60000) continue;
     // eslint-disable-next-line no-await-in-loop
-    variables[i] = await refreshOne(v);
-    changed = true;
-  }
-  if (changed) {
-    const saved = writeVariables(variables);
-    // Unlike refreshComputedVariable() (an IPC call the renderer already
-    // gets the fresh list back from directly), nothing is waiting on this
-    // tick — without pushing it, the renderer's own state.variables would
-    // sit stale (still whatever it last fetched via getVariables()) until
-    // something else happened to reopen the Variables modal and re-fetch.
-    // A window can be legitimately absent (hidden at startup, or briefly
-    // during a hide/show cycle) — silently skip the push, not an error.
-    getMainWindow()?.webContents.send('variables-refreshed', saved);
+    await refreshOne(v);
   }
 }
 

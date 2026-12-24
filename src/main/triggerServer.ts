@@ -16,11 +16,11 @@
 import http from 'node:http';
 import { Notification } from 'electron';
 import { readAppSettings } from './storage/app-settings';
-import { readSnippets, writeSnippets } from './storage/snippets';
-import { readGroups, writeGroups } from './storage/groups';
+import { findSnippet } from './storage/snippets';
+import { readGroups, recordGroupRun } from './storage/groups';
 import { runUnattended } from './unattendedRun';
 import { sanitizeParamValues } from '@shared/types';
-import type { ParamValues, Snippet } from '@shared/types';
+import type { ParamValues } from '@shared/types';
 
 let server: http.Server | null = null;
 
@@ -99,19 +99,15 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
  * actually has a matching name, so one `?environment=prod` can cover
  * several snippets at once), then a saved global variable. Individual
  * per-snippet notifications are suppressed (`runUnattended(..., false, ...)`)
- * in favor of one aggregate notification for the whole group run, same
- * spirit as the group's own runCount/lastRunAt being bumped once here
- * rather than the caller doing it — see GroupsModal.tsx's own runGroup().
+ * in favor of one aggregate notification for the whole group run.
  */
 async function handleGroupRun(rawGroupId: string, req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
   const groupId = decodeURIComponent(rawGroupId);
-  const groups = readGroups();
-  const groupIdx = groups.findIndex((g) => g.id === groupId);
-  if (groupIdx < 0) {
+  const group = readGroups().find((g) => g.id === groupId);
+  if (!group) {
     sendJson(res, 404, { ok: false, error: `No group with id "${groupId}"` });
     return;
   }
-  const group = groups[groupIdx];
 
   const sharedOverrides = paramValuesFromQuery(url);
   let perSnippetOverrides: Record<string, ParamValues> = {};
@@ -130,15 +126,16 @@ async function handleGroupRun(rawGroupId: string, req: http.IncomingMessage, res
     }
   }
 
-  const snippets = readSnippets();
-  const members = group.snippetIds.map((id) => snippets.find((s) => s.id === id)).filter((s): s is Snippet => Boolean(s));
-  if (members.length === 0) {
+  if (!group.snippetIds.some((id) => findSnippet(id))) {
     sendJson(res, 422, { ok: false, error: 'This group has no snippets left to run.' });
     return;
   }
 
   const results: { snippetId: string; ok: boolean; exitCode?: number; skipped?: boolean; missing?: string[] }[] = [];
-  for (const snippet of members) {
+  for (const id of group.snippetIds) {
+    // Looked up when its turn comes — see groupRunner.ts.
+    const snippet = findSnippet(id);
+    if (!snippet) continue;
     const merged = { ...(sharedOverrides || {}), ...(perSnippetOverrides[snippet.id] || {}) };
     const overrides = Object.keys(merged).length > 0 ? merged : undefined;
     // eslint-disable-next-line no-await-in-loop
@@ -147,14 +144,9 @@ async function handleGroupRun(rawGroupId: string, req: http.IncomingMessage, res
       results.push({ snippetId: snippet.id, ok: false, skipped: true, missing: outcome.missingVariables });
       continue;
     }
-    snippet.lastRunAt = new Date().toISOString();
-    snippet.runCount = (snippet.runCount || 0) + 1;
     results.push({ snippetId: snippet.id, ok: outcome.exitCode === 0, exitCode: outcome.exitCode });
   }
-  writeSnippets(snippets);
-
-  groups[groupIdx] = { ...group, runCount: group.runCount + 1, lastRunAt: new Date().toISOString() };
-  writeGroups(groups);
+  recordGroupRun(group.id);
 
   try {
     if (Notification.isSupported()) {
@@ -195,8 +187,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
   }
 
   const snippetId = decodeURIComponent(match![1]);
-  const snippets = readSnippets();
-  const snippet = snippets.find((s) => s.id === snippetId);
+  const snippet = findSnippet(snippetId);
   if (!snippet) {
     sendJson(res, 404, { ok: false, error: `No snippet with id "${snippetId}"` });
     return;
@@ -236,9 +227,6 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
       });
       return;
     }
-    snippet.lastRunAt = new Date().toISOString();
-    snippet.runCount = (snippet.runCount || 0) + 1;
-    writeSnippets(snippets);
     sendJson(res, 200, { ok: true, snippetId, exitCode: outcome.exitCode });
   } catch (err) {
     sendJson(res, 500, { ok: false, error: String((err as Error).message || err) });

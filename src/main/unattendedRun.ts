@@ -13,6 +13,7 @@ import { newId } from '@shared/id';
 import { extractCapturesSafely } from './safe-captures';
 import { showWindow, getMainWindow } from './window';
 import { readVariables, updateVariables } from './storage/variables';
+import { recordSnippetRun } from './storage/snippets';
 import type { Snippet, Variable, ParamValues } from '@shared/types';
 
 // A minimal main-process mirror of the renderer's PLACEHOLDER_RE
@@ -146,16 +147,10 @@ export interface UnattendedRunOutcome {
  * file-watch-triggered run of a parameterized snippet always failed with a
  * shell-level syntax error instead of a clear "missing variable" message.
  *
- * Deliberately does NOT bump the snippet's own `lastRunAt`/`runCount` —
- * callers already hold (or are about to load) their own copy of the
- * snippets array to decide what's due/targeted, and updating those fields
- * here too, via a second independent readSnippets()/writeSnippets() pair,
- * would race the caller's own eventual write and silently lose whichever
- * one lands second (this bit a first version of this refactor: the
- * scheduler's own end-of-tick write clobbered the stats this function had
- * just persisted). Bump `lastRunAt`/`runCount` on the caller's own
- * already-loaded snippet object instead, and let the caller do the one
- * write for both that and anything else it's tracking (e.g. schedule.lastRunAt).
+ * Counts the run on the snippet itself (`lastRunAt`/`runCount`) unless it
+ * was skipped — callers must not do that again. It goes through
+ * updateSnippets(), a fresh read-modify-write, so it can't race a caller:
+ * nobody may write back a snippet list read before this call.
  */
 export async function runUnattended(snippet: Snippet, label: string, notify = true, paramValues?: ParamValues): Promise<UnattendedRunOutcome> {
   const startedAt = Date.now();
@@ -188,6 +183,7 @@ export async function runUnattended(snippet: Snippet, label: string, notify = tr
   }
 
   const result = await executeSnippetOnce(snippet);
+  recordSnippetRun(snippet.id);
 
   appendHistory({
     id: newId('run'),

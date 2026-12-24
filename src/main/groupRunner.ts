@@ -7,29 +7,27 @@
 // request, and with `schedule.paramValues` (a single flat override dict) in
 // place of a per-snippet-id JSON body.
 import { Notification } from 'electron';
-import { readSnippets, writeSnippets } from './storage/snippets';
+import { findSnippet } from './storage/snippets';
+import { recordGroupRun } from './storage/groups';
 import { appendHistory } from './storage/history';
 import { runUnattended, runnableTextOfSnippet } from './unattendedRun';
 import { newId } from '@shared/id';
 import type { Group, Snippet } from '@shared/types';
 
-/** Runs every member of `group` unattended, bumps each ran (not skipped) snippet's own runCount/lastRunAt plus the group's, logs ONE aggregate history entry (same "a multi-part run reads as a single unit" spirit as a multi-step snippet's own sequence-level entry, or a scheduled pipeline's own — see pipelineRunner.ts), and fires one aggregate notification summarizing ok/failed/skipped counts. */
+/** Runs every member of `group` unattended, logs ONE aggregate history entry on top of the members' own (same "a multi-part run reads as a single unit" spirit as a multi-step snippet's own sequence-level entry, or a scheduled pipeline's own — see pipelineRunner.ts), and fires one aggregate notification summarizing ok/failed/skipped counts. */
 export async function runScheduledGroup(group: Group): Promise<void> {
   const startedAt = Date.now();
-  const snippets = readSnippets();
-  const members = group.snippetIds.map((id) => snippets.find((s) => s.id === id)).filter((s): s is Snippet => Boolean(s));
-
   const results: { snippet: Snippet; ok: boolean; skipped: boolean }[] = [];
-  for (const snippet of members) {
+  for (const id of group.snippetIds) {
+    // Looked up when its turn comes: the members before it may have taken a
+    // while, and the user may have edited or deleted this one since.
+    const snippet = findSnippet(id);
+    if (!snippet) continue;
     // eslint-disable-next-line no-await-in-loop
     const outcome = await runUnattended(snippet, 'scheduled', false, group.schedule?.paramValues);
-    if (!outcome.skipped) {
-      snippet.runCount = (snippet.runCount || 0) + 1;
-      snippet.lastRunAt = new Date().toISOString();
-    }
     results.push({ snippet, ok: !outcome.skipped && outcome.exitCode === 0, skipped: outcome.skipped });
   }
-  writeSnippets(snippets);
+  recordGroupRun(group.id);
 
   const okCount = results.filter((r) => r.ok).length;
   const skippedCount = results.filter((r) => r.skipped).length;
@@ -39,7 +37,7 @@ export async function runScheduledGroup(group: Group): Promise<void> {
     id: newId('run'),
     snippetId: null,
     snippetName: `${group.name || '(untitled group)'} (scheduled group)`,
-    command: members.map((s) => runnableTextOfSnippet(s)).join('\n---\n'),
+    command: results.map((r) => runnableTextOfSnippet(r.snippet)).join('\n---\n'),
     exitCode: failCount === 0 && skippedCount === 0 ? 0 : 1,
     startedAt: new Date(startedAt).toISOString(),
     durationMs: Date.now() - startedAt,
