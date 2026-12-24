@@ -276,10 +276,11 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('get-watch-triggers', async () => {
-    return watchTriggersStore.readWatchTriggers();
+    return loadForWindow('file-watch triggers');
   });
 
   ipcMain.handle('save-watch-triggers', async (_event: IpcMainInvokeEvent, triggers: unknown) => {
+    assertWindowHasList('file-watch triggers');
     const saved = watchTriggersStore.writeWatchTriggers(triggers);
     syncFileWatchers();
     return saved;

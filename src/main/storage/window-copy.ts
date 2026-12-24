@@ -5,18 +5,22 @@
 // window is missing, refuses saves of those, and delivers them as soon as
 // the file can be read again.
 import fs from 'node:fs';
-import { SNIPPETS_FILE, GROUPS_FILE, PIPELINES_FILE, VARIABLES_FILE } from '../paths';
+import { SNIPPETS_FILE, GROUPS_FILE, PIPELINES_FILE, VARIABLES_FILE, WATCH_TRIGGERS_FILE } from '../paths';
 import { pushToWindow } from '../window-push';
 import { readSnippets } from './snippets';
 import { readGroups } from './groups';
 import { readPipelines } from './pipelines';
 import { readVariables } from './variables';
+import { readWatchTriggers } from './watchTriggers';
 
 const LISTS = {
   snippets: { file: SNIPPETS_FILE, read: readSnippets, channel: 'snippets-changed' },
   groups: { file: GROUPS_FILE, read: readGroups, channel: 'groups-changed' },
   pipelines: { file: PIPELINES_FILE, read: readPipelines, channel: 'pipelines-changed' },
   variables: { file: VARIABLES_FILE, read: readVariables, channel: 'variables-refreshed' },
+  // No channel: Settings loads these each time it is opened, so its next
+  // successful load is what clears them.
+  'file-watch triggers': { file: WATCH_TRIGGERS_FILE, read: readWatchTriggers, channel: null },
 } as const;
 export type WindowList = keyof typeof LISTS;
 
@@ -34,12 +38,12 @@ function canOpen(file: string): boolean {
 }
 
 function scheduleRetry(): void {
-  if (retryTimer || missing.size === 0) return;
+  if (retryTimer || ![...missing].some((name) => LISTS[name].channel)) return;
   retryTimer = setTimeout(() => {
     retryTimer = null;
     for (const name of missing) {
       const { file, read, channel } = LISTS[name];
-      if (!canOpen(file)) continue;
+      if (!channel || !canOpen(file)) continue;
       try {
         const list = read();
         missing.delete(name);
@@ -70,6 +74,8 @@ export function loadForWindow<K extends WindowList>(name: K): ReturnType<(typeof
 export function assertWindowHasList(name: WindowList): void {
   if (!missing.has(name)) return;
   throw new Error(
-    `Not saved: ${name} could not be loaded yet because another program is using the file, and saving now would erase what is in it. They will appear as soon as that program lets go of it.`
+    `Not saved: the ${name} could not be loaded because another program is using their file, and saving now would erase what is in it. ${
+      LISTS[name].channel ? 'They will appear as soon as that program lets go of it.' : 'Close that program, then open this screen again.'
+    }`
   );
 }

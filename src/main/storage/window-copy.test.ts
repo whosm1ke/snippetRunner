@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from 'electron';
-import { SNIPPETS_FILE, APP_SETTINGS_FILE } from '../paths';
+import { SNIPPETS_FILE, APP_SETTINGS_FILE, WATCH_TRIGGERS_FILE } from '../paths';
 import { setWindowSender } from '../window-push';
 import { readSnippets, writeSnippets, updateSnippets, saveSnippetsFromWindow, recordSnippetRun } from './snippets';
 import { loadForWindow, assertWindowHasList } from './window-copy';
@@ -34,6 +34,17 @@ describe('a list the window could not load', () => {
     await vi.waitFor(() => expect(sent.some(([channel]) => channel === 'snippets-changed')).toBe(true), 5000);
     expect((sent.at(-1)![1] as { id: string }[]).map((s) => s.id)).toEqual(['mine']);
     expect(() => assertWindowHasList('snippets')).not.toThrow();
+  });
+});
+
+describe('file-watch triggers the window could not load', () => {
+  it('are not saved over until a load has worked', () => {
+    fs.mkdirSync(WATCH_TRIGGERS_FILE);
+    expect(() => loadForWindow('file-watch triggers')).toThrow();
+    fs.rmdirSync(WATCH_TRIGGERS_FILE);
+    expect(() => assertWindowHasList('file-watch triggers')).toThrow(/open this screen again/);
+    loadForWindow('file-watch triggers');
+    expect(() => assertWindowHasList('file-watch triggers')).not.toThrow();
   });
 });
 
