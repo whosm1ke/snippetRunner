@@ -3290,15 +3290,13 @@ select.field-input {
 }
 
 .copy-dropdown {
-  /* Rendered via a Portal (CopyAsDropdown.tsx, @radix-ui/react-dropdown-menu)
-     and positioned by Radix's own Popper logic — `position: fixed` here is
-     still required (Radix moves the element via inline transform/top/left,
-     it doesn't set the CSS `position` property itself), and keeps this
-     painting above every card regardless of DOM order. No `animation:`
-     here either — see .context-menu's comment below on why a static one
-     would stop Escape/outside-click from ever actually removing this from
-     the DOM. */
-  position: fixed;
+  /* Rendered via a Portal (CopyAsDropdown.tsx, FileOrFolderMenu.tsx) inside
+     a wrapper that Radix positions. Deliberately NOT `position: fixed`: that
+     takes the menu out of the wrapper, Radix then measures an empty box and
+     never moves the menu up, and near the bottom of the window it opened
+     outside it. The wrapper copies this z-index. No `animation:` here either
+     — see .context-menu's comment below on why a static one would stop
+     Escape/outside-click from ever actually removing this from the DOM. */
   z-index: 300;
   background: var(--bg-solid);
   border: 1px solid var(--border-strong);
@@ -3335,9 +3333,8 @@ select.field-input {
 /* ---------- Right-click context menu ---------- */
 
 .context-menu {
-  /* Rendered via a Portal (CardContextMenu.tsx, @radix-ui/react-context-menu)
-     — see .copy-dropdown's comment above on why `position: fixed` stays
-     even though Radix now owns the actual positioning math.
+  /* Two users: the right-click menu (CardContextMenu.tsx,
+     @radix-ui/react-context-menu) and the snippet picker (SnippetPicker.tsx).
      Deliberately NO `animation:` here (unlike most other overlays in this
      file, e.g. .modal/.copy-dropdown's mount fade): Radix's Presence
      detects a static `animation-name` on this element and waits for a
@@ -3356,6 +3353,13 @@ select.field-input {
   box-shadow: var(--shadow);
   padding: 6px;
   min-width: 175px;
+}
+
+/* The right-click menu is positioned by Radix, for which the same goes as for
+   .copy-dropdown above; the snippet picker sets its own left/top and does
+   need `fixed`. */
+[data-radix-popper-content-wrapper] > .context-menu {
+  position: static;
 }
 
 .context-menu-item {
