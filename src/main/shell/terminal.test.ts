@@ -64,7 +64,7 @@ describe('openTerminal', () => {
 
 describe.runIf(process.platform === 'win32')('what the window runs', () => {
   it('CMD: the whole command, in the window and in the right folder', async () => {
-    expect(await runHidden({ shell: 'cmd', command: 'cd C:\\Windows && cd & echo "a & b"' })).toBe('C:\\Windows\n"a & b"');
+    expect(await runHidden({ shell: 'cmd', command: 'cd /d C:\\Windows && cd & echo "a & b"' })).toBe('C:\\Windows\n"a & b"');
   });
 
   it('PowerShell: also a command longer than cmd.exe accepts', async () => {
