@@ -20,10 +20,12 @@ import { state } from '../../modules/state';
 
 export type SortMode = 'manual' | 'az' | 'most-used' | 'recent';
 
-const SAVE_ERROR_TOAST = 'storage-write-snippets.json';
+const SAVE_ERROR_TOAST = 'storage-write-snippets.json'; // same id mainSync.ts gives main's own report of the same failure, so they replace each other
 
 let saveSeq = 0;
+let savesInFlight = 0;
 let lastSaved: Snippet[] = []; // what the file holds as far as this window knows — a failed save goes back to it
+let missedFromMain: Snippet[] | null = null;
 let knownList: Snippet[] = state.snippets;
 
 // Settings (import, library sync) puts a list main has just saved straight
@@ -40,10 +42,7 @@ export async function loadSnippets(): Promise<void> {
   state.snippetsStatus = 'loading';
   emitSnippetsChanged();
   try {
-    adoptList(state.snippets, await window.electronAPI.loadSnippets());
-    lastSaved = structuredClone(state.snippets);
-    state.snippetsStatus = 'ready';
-    emitSnippetsChanged();
+    adoptFromMain(await window.electronAPI.loadSnippets());
   } catch (err) {
     console.error('Could not load snippets:', err);
     state.snippetsStatus = 'failed';
@@ -52,8 +51,21 @@ export async function loadSnippets(): Promise<void> {
   }
 }
 
+/** Takes over a list the main process read or changed. While a save of ours is on its way it is only kept aside: main merges into that save, so the reply is newer — unless the save fails. */
+export function adoptFromMain(fresh: Snippet[]): void {
+  if (savesInFlight > 0) {
+    missedFromMain = fresh;
+    return;
+  }
+  adoptList(state.snippets, fresh);
+  lastSaved = structuredClone(state.snippets);
+  state.snippetsStatus = 'ready';
+  emitSnippetsChanged();
+}
+
 /** Puts the last list known to be on disk back on screen. */
 function undoUnsavedChange(): void {
+  if (missedFromMain) lastSaved = missedFromMain;
   adoptList(state.snippets, structuredClone(lastSaved));
   emitSnippetsChanged();
 }
@@ -77,6 +89,7 @@ export async function persistSnippets({ silent = false }: { silent?: boolean } =
     throw new ReportedError(message);
   }
   const seq = ++saveSeq;
+  savesInFlight++;
   let saved: Snippet[];
   try {
     saved = await window.electronAPI.saveSnippets(state.snippets);
@@ -86,6 +99,9 @@ export async function persistSnippets({ silent = false }: { silent?: boolean } =
     const message = `Your change was not saved: ${errorText(err)}`;
     showToast(message, 'error', undefined, undefined, { id: SAVE_ERROR_TOAST });
     throw new ReportedError(message);
+  } finally {
+    savesInFlight--;
+    if (savesInFlight === 0) missedFromMain = null;
   }
   // A newer save already carries this one's change; its own reply is the one to take over.
   if (seq === saveSeq) {

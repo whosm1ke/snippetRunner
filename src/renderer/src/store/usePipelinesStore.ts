@@ -9,6 +9,8 @@
 import { create } from 'zustand';
 import type { Pipeline } from '@shared/types';
 import { reopenScreen, type ScreenReturnTarget } from '../lib/screenReturn';
+import { errorText, ReportedError } from '../lib/errors';
+import { showToast } from '../lib/toast';
 
 interface PipelinesState {
   open: boolean;
@@ -42,8 +44,19 @@ export function usePipelinesStore(): PipelinesState {
   return useStore();
 }
 
+// The toast ids are the ones lib/mainSync.ts gives main's own report of the same failure.
+function reportAndThrow(message: string, id: string): never {
+  showToast(message, 'error', undefined, undefined, { id });
+  throw new ReportedError(message);
+}
+
+/** Rejects instead of answering with an empty list when the file can't be read — an empty list on screen could be saved over the real one. */
+async function readPipelines(): Promise<Pipeline[]> {
+  return window.electronAPI.getPipelines().catch((err) => reportAndThrow(`Could not read your pipelines: ${errorText(err)}`, 'storage-read-pipelines.json'));
+}
+
 export async function openPipelines(): Promise<void> {
-  const pipelines = await window.electronAPI.getPipelines();
+  const pipelines = await readPipelines();
   useStore.setState({ open: true, view: 'list', editingId: null, pipelines });
 }
 
@@ -61,13 +74,13 @@ export function openPipelineEditor(pipeline: Pipeline | null): void {
  * store's `pipelines` could still be the empty initial array.
  */
 export async function openPipelineEditorById(pipelineId: string): Promise<void> {
-  const pipelines = await window.electronAPI.getPipelines();
+  const pipelines = await readPipelines();
   useStore.setState({ open: true, view: 'editor', editingId: pipelineId, pipelines, returnTo: null });
 }
 
 /** Same as openPipelineEditorById, but for a link that should come from — and return to — some other screen (Details' "used in pipeline" link, the Schedule screen's own Edit button, …): closing this editor jumps straight back to `returnTo` instead of landing on the plain pipelines list. */
 export async function openPipelineEditorByIdFrom(pipelineId: string, returnTo: ScreenReturnTarget): Promise<void> {
-  const pipelines = await window.electronAPI.getPipelines();
+  const pipelines = await readPipelines();
   useStore.setState({ open: true, view: 'editor', editingId: pipelineId, pipelines, returnTo });
 }
 
@@ -101,7 +114,12 @@ export function isPipelinesOpen(): boolean {
   return useStore.getState().open;
 }
 
+/** Takes over a list the main process changed on its own (a scheduled run). An open editor isn't disturbed: its working copy is its own state. */
+export function setPipelines(pipelines: Pipeline[]): void {
+  useStore.setState({ pipelines });
+}
+
 export async function savePipelinesList(pipelines: Pipeline[]): Promise<void> {
-  const saved = await window.electronAPI.savePipelines(pipelines);
+  const saved = await window.electronAPI.savePipelines(pipelines).catch((err) => reportAndThrow(`Your pipelines were not saved: ${errorText(err)}`, 'storage-write-pipelines.json'));
   useStore.setState({ pipelines: saved });
 }

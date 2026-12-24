@@ -6,6 +6,12 @@
 import type { Variable } from '@shared/types';
 import { state } from '../../modules/state';
 
+/** Reads the variables from disk. Rejects on failure, and leaves state.variablesLoaded false so nothing gets saved over the file. */
+export async function loadVariables(): Promise<void> {
+  state.variables = await window.electronAPI.getVariables();
+  state.variablesLoaded = true;
+}
+
 export async function syncVariablesFromValues(values: Record<string, string> | null): Promise<void> {
   if (!values) return;
   const variables = state.variables as Variable[];

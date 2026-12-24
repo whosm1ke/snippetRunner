@@ -37,6 +37,7 @@ export const state = {
   scheduleTypeValue: 'interval',
 
   variables: [] as Variable[],
+  variablesLoaded: false, // false = never read successfully, so `variables` must not be saved over the file
 
   groups: [] as Group[],
   editingGroupId: null as string | null, // null = "new group" mode in the group editor, otherwise the id being edited

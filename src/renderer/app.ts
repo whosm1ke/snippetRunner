@@ -5,7 +5,7 @@
 import { dom } from './modules/dom';
 import { state } from './modules/state';
 import { applyAppearance } from './src/lib/appearance';
-import { loadSnippets } from './src/lib/snippetsStore';
+import { startMainSync } from './src/lib/mainSync';
 import { ReportedError } from './src/lib/errors';
 import { refresh } from './src/components/Card/SnippetList';
 import { openHistory } from './src/store/useHistoryStore';
@@ -17,7 +17,6 @@ import { openHealth } from './src/store/useHealthStore';
 import { openScheduleOverview } from './src/store/useScheduleStore';
 import { openTerminalHistory } from './src/store/useTerminalHistoryStore';
 import { showToast } from './src/lib/toast';
-import { emitGroupsChanged } from './src/lib/events';
 import { bootstrapRunningProcesses } from './src/lib/processEngine';
 
 // Safety net: an uncaught error or a rejected promise nobody .catch()'d
@@ -86,12 +85,5 @@ window.electronAPI.onOpenHistoryRequest(() => openHistory());
 dom.groupViewBtn.classList.toggle('active', state.groupView);
 applyAppearance();
 
-loadSnippets().then(() => {
-  dom.searchInput.focus();
-});
-window.electronAPI.getVariables().then((vars) => { state.variables = vars; });
-window.electronAPI.getGroups().then((groups) => {
-  state.groups = groups;
-  emitGroupsChanged(); // redraws cards so "in group" badges show up on first load, not just after opening Groups
-});
+void startMainSync().then(() => dom.searchInput.focus());
 bootstrapRunningProcesses().then(() => refresh()); // picks up anything still running from before a renderer reload/crash — see its own doc comment
