@@ -14,19 +14,22 @@ import type { ScheduleConfig } from '@shared/types';
 const SCHEDULE_CHECK_INTERVAL_MS = 30 * 1000;
 
 /**
- * Point-in-time cron match, delegated to `croner` — handles named months/
- * days and more expression forms than the previous hand-rolled 5-field
- * matcher did. `paused: true` stops the constructor from actually scheduling
- * anything (we only ever want a one-off `.match()` check); a malformed
- * expression throws in the constructor rather than returning false, so that
- * gets caught here to keep this function's own "never throws" contract.
+ * True when `expr` has a slot in the minute `date` falls into, at or before
+ * `date`. Not croner's own `.match(date)`: that one also compares seconds,
+ * and a 5-field expression means second 0 — while the tick below runs every
+ * 30 s at whatever second the app happened to start, so it practically never
+ * matched. `paused: true` stops the constructor from scheduling anything; a
+ * malformed expression throws in the constructor, caught here to keep this
+ * function's own "never throws" contract.
  */
 export function cronMatches(expr: string, date: Date): boolean {
   try {
     const job = new Cron(expr, { paused: true });
-    const matched = job.match(date);
+    const minuteStart = new Date(date);
+    minuteStart.setSeconds(0, 0);
+    const slot = job.nextRun(new Date(minuteStart.getTime() - 1000)); // the first one strictly after the second before this minute
     job.stop();
-    return matched;
+    return slot !== null && slot.getTime() <= date.getTime();
   } catch (err) {
     console.error(`Invalid cron expression "${expr}":`, err);
     return false;

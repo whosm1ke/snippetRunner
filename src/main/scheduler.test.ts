@@ -1,6 +1,4 @@
-// Covers the hand-rolled cron matcher and the interval/daily/cron
-// due-check logic (CLAUDE.md: "a minimal hand-rolled 5-field matcher...
-// supports *, */n, ranges, comma lists, no seconds/years/named months").
+// Covers the cron matcher and the interval/daily/cron due-check logic.
 import { describe, it, expect } from 'vitest';
 import { cronMatches, isScheduleDue } from './scheduler';
 import type { ScheduleConfig } from '@shared/types';
@@ -29,6 +27,18 @@ describe('cronMatches', () => {
   it('matches a comma list', () => {
     expect(cronMatches('0,30 * * * *', new Date(2026, 0, 1, 5, 30))).toBe(true);
     expect(cronMatches('0,30 * * * *', new Date(2026, 0, 1, 5, 15))).toBe(false);
+  });
+
+  it('matches at any second of the right minute, since ticks never land on second 0 on purpose', () => {
+    expect(cronMatches('* * * * *', new Date(2026, 0, 1, 12, 0, 17))).toBe(true);
+    expect(cronMatches('0 9 * * 1-5', new Date(2026, 0, 1, 9, 0, 47, 250))).toBe(true); // a Thursday
+    expect(cronMatches('0 9 * * 1-5', new Date(2026, 0, 1, 9, 1, 0))).toBe(false);
+    expect(cronMatches('0 9 * * 1-5', new Date(2026, 0, 3, 9, 0, 17))).toBe(false); // a Saturday
+  });
+
+  it('honours a seconds field: due once that second has passed, not before', () => {
+    expect(cronMatches('30 0 9 * * *', new Date(2026, 0, 1, 9, 0, 12))).toBe(false);
+    expect(cronMatches('30 0 9 * * *', new Date(2026, 0, 1, 9, 0, 42))).toBe(true);
   });
 
   it('rejects a malformed expression instead of throwing', () => {
@@ -93,6 +103,20 @@ describe('isScheduleDue', () => {
       const now = new Date(2026, 0, 1, 12, 0, 0);
       const justRan = new Date(now.getTime() - 30_000).toISOString();
       expect(isScheduleDue({ ...base, type: 'cron', cronExpr: '* * * * *', lastRunAt: justRan }, now)).toBe(false);
+    });
+
+    it('runs every minute exactly once with 30-second ticks, whatever second they fall on', () => {
+      for (const phase of [0, 17, 29]) {
+        let lastRunAt: string | null = null;
+        let runs = 0;
+        for (let tick = 0; tick < 20; tick++) {
+          const now = new Date(2026, 0, 1, 12, 0, phase + tick * 30);
+          if (!isScheduleDue({ ...base, type: 'cron', cronExpr: '* * * * *', lastRunAt }, now)) continue;
+          runs++;
+          lastRunAt = now.toISOString();
+        }
+        expect(runs).toBe(10);
+      }
     });
 
     it('is due when the expression matches and the debounce window has passed', () => {
