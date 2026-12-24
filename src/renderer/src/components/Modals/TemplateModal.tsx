@@ -14,8 +14,8 @@ import { DiscardChangesDialog } from '../shared/ConfirmDialog';
 import { Dialog } from '../shared/Dialog';
 import { ThemedSelect } from '../shared/ThemedSelect';
 import { useTemplateStore, closeTemplateGenerator, closeTemplateNow, keepEditingTemplate, templateGuard } from '../../store/useTemplateStore';
-import { state } from '../../../modules/state';
-import { persistSnippets } from '../../lib/snippetsStore';
+import { changeSnippets } from '../shared/saveSnippets';
+import { useSaveOnce } from '../shared/useSaveOnce';
 
 /** The form itself. Mounted only while the dialog is open, so nothing typed for one snippet can leak into the next one's variants. */
 function TemplateForm({ snippet }: { snippet: Snippet }) {
@@ -24,6 +24,7 @@ function TemplateForm({ snippet }: { snippet: Snippet }) {
   const [placeholderName, setPlaceholderName] = useState('');
   const [valuesText, setValuesText] = useState('');
   const [namePattern, setNamePattern] = useState('');
+  const saveOnce = useSaveOnce();
 
   const typed = Boolean(valuesText.trim() || namePattern.trim());
   useEffect(() => templateGuard.watch(() => typed), [typed]);
@@ -52,8 +53,7 @@ function TemplateForm({ snippet }: { snippet: Snippet }) {
       lastRunAt: null,
       externalSource: null,
     }));
-    (state.snippets as Snippet[]).push(...created);
-    await persistSnippets();
+    await changeSnippets((list) => [...list, ...created]);
     showToast(`Created ${created.length} snippet${created.length === 1 ? '' : 's'} from "${snippet.name}"`);
     closeTemplateNow();
   }
@@ -106,7 +106,7 @@ function TemplateForm({ snippet }: { snippet: Snippet }) {
           <button type="button" className="btn btn-ghost" onClick={closeTemplateGenerator}>
             Cancel
           </button>
-          <button type="button" className="btn btn-primary" onClick={generate} disabled={placeholders.length === 0}>
+          <button type="button" className="btn btn-primary" onClick={() => saveOnce(generate)} disabled={placeholders.length === 0}>
             Generate
           </button>
         </div>

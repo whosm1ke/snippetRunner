@@ -15,18 +15,19 @@ import { Dialog } from '../shared/Dialog';
 import { SnippetMultiPickerList, snippetPickerItems } from '../shared/SnippetPicker';
 import { showToast } from '../../lib/toast';
 import { bumpSnippetsVersion } from '../../store/useSnippetsVersion';
+import { useSaveOnce } from '../shared/useSaveOnce';
 import { useGroupsStore, closeGroupEditor, closeGroupEditorNow, keepEditingGroup, groupEditorGuard } from '../../store/useGroupsStore';
 import { state } from '../../../modules/state';
 
 /** The form itself. Mounted only while the editor is open and keyed by group, so every field starts from the group it's for. */
 function GroupEditorForm({ editingId }: { editingId: string | null }) {
   const { confirmDiscard } = useGroupsStore();
-  const groups = state.groups as Group[];
-  const editingGroup = editingId ? groups.find((g) => g.id === editingId) : null;
+  const editingGroup = editingId ? (state.groups as Group[]).find((g) => g.id === editingId) : null;
   const [name, setName] = useState(editingGroup?.name || '');
   const [description, setDescription] = useState(editingGroup?.description || '');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(editingGroup ? editingGroup.snippetIds : []));
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const saveOnce = useSaveOnce();
   const [scheduleEnabled, setScheduleEnabled] = useState(Boolean(editingGroup?.schedule?.enabled));
   const [scheduleType, setScheduleType] = useState<ScheduleType>(editingGroup?.schedule?.type || 'interval');
   const [intervalMinutes, setIntervalMinutes] = useState(String(editingGroup?.schedule?.intervalMinutes || 60));
@@ -59,7 +60,11 @@ function GroupEditorForm({ editingId }: { editingId: string | null }) {
       return;
     }
     const id = editingId || newId('grp');
-    const existingSchedule = editingGroup?.schedule;
+    // The list as it is now, not as it was when this form was last drawn: a
+    // scheduled run updates its stats meanwhile, and saving must keep them.
+    const latest = state.groups as Group[];
+    const existing = latest.find((g) => g.id === id);
+    const existingSchedule = existing?.schedule;
     const schedule = scheduleEnabled
       ? {
           enabled: true,
@@ -71,21 +76,18 @@ function GroupEditorForm({ editingId }: { editingId: string | null }) {
           paramValues: existingSchedule ? existingSchedule.paramValues : null,
         }
       : null;
-    const group: Group = { id, name: finalName, description: finalDescription, snippetIds, runCount: editingGroup?.runCount ?? 0, lastRunAt: editingGroup?.lastRunAt ?? null, schedule };
-    const existingIdx = groups.findIndex((g) => g.id === id);
-    if (existingIdx >= 0) groups[existingIdx] = group;
-    else groups.push(group);
-    state.groups = await window.electronAPI.saveGroups(groups);
+    const group: Group = { id, name: finalName, description: finalDescription, snippetIds, runCount: existing?.runCount ?? 0, lastRunAt: existing?.lastRunAt ?? null, schedule };
+    state.groups = await window.electronAPI.saveGroups(existing ? latest.map((g) => (g.id === id ? group : g)) : [...latest, group]);
     bumpSnippetsVersion();
     showToast(`Saved group "${finalName}"`);
     closeGroupEditorNow();
   }
 
   async function remove() {
-    const idx = groups.findIndex((g) => g.id === editingId);
-    if (idx < 0) return;
-    const [removed] = groups.splice(idx, 1);
-    state.groups = await window.electronAPI.saveGroups(groups);
+    const latest = state.groups as Group[];
+    const removed = latest.find((g) => g.id === editingId);
+    if (!removed) return;
+    state.groups = await window.electronAPI.saveGroups(latest.filter((g) => g !== removed));
     bumpSnippetsVersion();
     showToast(`Deleted group "${removed.name || '(untitled group)'}"`);
     closeGroupEditorNow();
@@ -174,13 +176,13 @@ function GroupEditorForm({ editingId }: { editingId: string | null }) {
 
         <div className="modal-actions modal-actions-left">
           {editingGroup ? (
-            <button type="button" className="btn btn-ghost btn-danger" onClick={remove}>
+            <button type="button" className="btn btn-ghost btn-danger" onClick={() => saveOnce(remove)}>
               Delete group
             </button>
           ) : (
             <span />
           )}
-          <button type="button" className="btn btn-primary" onClick={save}>
+          <button type="button" className="btn btn-primary" onClick={() => saveOnce(save)}>
             Save group
           </button>
         </div>

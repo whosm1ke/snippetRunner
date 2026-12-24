@@ -10,9 +10,9 @@ import type { HistorySource, Snippet } from '@shared/types';
 import { newId } from '../../lib/utils';
 import { showToast } from '../../lib/toast';
 import { closeTerminalHistory, useTerminalHistoryStore } from '../../store/useTerminalHistoryStore';
-import { persistSnippets } from '../../lib/snippetsStore';
+import { changeSnippets } from '../shared/saveSnippets';
+import { useSaveOnce } from '../shared/useSaveOnce';
 import { openModal } from '../../store/useEditorStore';
-import { state } from '../../../modules/state';
 import { InfoHint } from '../shared/InfoHint';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
 
@@ -59,6 +59,7 @@ export function TerminalHistoryModal() {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [name, setName] = useState('');
+  const saveOnce = useSaveOnce();
 
   useEffect(() => {
     if (!open) return;
@@ -104,8 +105,7 @@ export function TerminalHistoryModal() {
     const shell = chosen[0].shell;
     const finalName = name.trim() || (orderedLines.length === 1 ? orderedLines[0].slice(0, 60) : `Imported (${orderedLines.length} steps)`);
     const snippet = blankSnippet(finalName, shell, orderedLines);
-    (state.snippets as Snippet[]).push(snippet);
-    await persistSnippets();
+    await changeSnippets((list) => [...list, snippet]);
     showToast(`Created "${finalName}"`);
     closeTerminalHistory();
     if (openInEditor) openModal(snippet);
@@ -162,11 +162,11 @@ export function TerminalHistoryModal() {
             onChange={(e) => setName(e.target.value)}
             style={{ flex: 1, marginRight: 8 }}
           />
-          <button type="button" className="btn btn-small" onClick={() => createSnippet(true)} disabled={selected.size === 0}>
+          <button type="button" className="btn btn-small" onClick={() => saveOnce(() => createSnippet(true))} disabled={selected.size === 0}>
             <Pencil size={13} />
             <span>Create &amp; edit…</span>
           </button>
-          <button type="button" className="btn btn-small btn-primary" onClick={() => createSnippet(false)} disabled={selected.size === 0}>
+          <button type="button" className="btn btn-small btn-primary" onClick={() => saveOnce(() => createSnippet(false))} disabled={selected.size === 0}>
             <Terminal size={13} />
             <span>Create snippet</span>
           </button>

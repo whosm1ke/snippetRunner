@@ -37,7 +37,8 @@ import { SnippetPickerField } from '../shared/SnippetPicker';
 import { InfoHint } from '../shared/InfoHint';
 import { useEditorStore, closeModal, closeEditorNow, keepEditing, editorGuard } from '../../store/useEditorStore';
 import { state, ICON_PRESETS } from '../../../modules/state';
-import { persistSnippets } from '../../lib/snippetsStore';
+import { changeSnippets } from '../shared/saveSnippets';
+import { useSaveOnce } from '../shared/useSaveOnce';
 
 const SHELL_OPTIONS: { value: ShellType; label: string }[] = [
   { value: 'powershell', label: 'PowerShell' },
@@ -180,6 +181,7 @@ export function EditorModal() {
     reset,
     formState: { errors },
   } = useForm<FormValues>({ resolver: zodResolver(FormSchema), defaultValues: emptyForm() });
+  const saveOnce = useSaveOnce();
   const stepsArray = useFieldArray({ control, name: 'steps' });
   const envArray = useFieldArray({ control, name: 'env' });
   const capturesArray = useFieldArray({ control, name: 'captures' });
@@ -227,6 +229,8 @@ export function EditorModal() {
   const stepsError = (errors.steps as { root?: { message?: string } } | undefined)?.root?.message;
 
   const onValid: SubmitHandler<FormValues> = (data) => {
+    // Not the `snippets` this was last drawn with — see changeSnippets().
+    const snippets = state.snippets as Snippet[];
     const name = data.name.trim();
     const tag = data.tag.trim() || 'misc';
     const cwd = data.cwd.trim() || null;
@@ -294,14 +298,17 @@ export function EditorModal() {
 
     const fields = { name, tag, command, steps, cwd, shell, elevated, icon, notes, stdin, env, expect, runAfterThis, runBefore, stopOnStepError, schedule, background: backgroundFlag, autoRestart, captures: captures.length ? captures : null, ssh };
 
-    if (editingId) {
-      const target = snippets.find((s) => s.id === editingId);
-      if (target) Object.assign(target, fields);
-    } else {
-      snippets.push({ id: newId('snip'), ...fields, pinned: false, runCount: 0, lastRunAt: null } as Snippet);
-    }
-
-    persistSnippets().then(() => closeEditorNow()); // emits 'snippets-changed' — cards/tags/favorites redraw themselves
+    return saveOnce(async () => {
+      const stillThere = Boolean(editingId) && snippets.some((s) => s.id === editingId);
+      await changeSnippets((list) =>
+        stillThere
+          ? list.map((s) => (s.id === editingId ? { ...s, ...fields } : s))
+          : [...list, { id: newId('snip'), ...fields, pinned: false, runCount: 0, lastRunAt: null, externalSource: null }]
+      );
+      // A library sync can remove the snippet while it's open in here.
+      if (editingId && !stillThere) showToast(`"${name}" had been removed meanwhile — saved as a new snippet`);
+      closeEditorNow();
+    });
   };
 
   /** Focuses the first invalid field on a failed submit — RHF does this automatically for plain register()'d inputs (name, command), but `steps` errors attach to the array itself, not one row's input, so that case needs a manual focus. */
