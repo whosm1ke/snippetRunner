@@ -446,25 +446,6 @@
   width: 480px;
 }
 
-.modal-title-row h2 {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-.modal-title-row h2:not(.cut) {
-  flex-shrink: 0;
-}
-
-.modal-title-row .field-hint {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-.modal-title-row .info-hint {
-  align-self: center;
-  margin-left: -8px;
-}
-
 .modal-status {
   flex: 1;
   min-width: 0;

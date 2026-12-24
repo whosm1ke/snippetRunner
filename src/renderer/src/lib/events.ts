@@ -9,7 +9,6 @@ const bus = new EventTarget();
 const SNIPPETS_CHANGED = 'snippets-changed';
 const EDITOR_CLOSED = 'editor-closed';
 const GROUPS_CHANGED = 'groups-changed';
-const BATCH_MODAL_CLOSED = 'batch-modal-closed';
 
 type Handler = () => void;
 
@@ -26,22 +25,6 @@ export function onGroupsChanged(handler: Handler): void {
 }
 export function emitGroupsChanged(): void {
   bus.dispatchEvent(new Event(GROUPS_CHANGED));
-}
-
-/**
- * Fired whenever the shared batch-results modal (BatchModal.tsx) closes —
- * used by PipelinesModal.tsx to reopen the Pipelines modal it hid before
- * starting a run, so seeing pipeline results never requires closing the
- * pipeline editor first. Generic on purpose (BatchModal has no idea
- * pipelines exist — it just announces "I closed"); harmless no-op for
- * every other caller (select-mode batch, group run, tag "Run all") since
- * nothing else listens.
- */
-export function onBatchModalClosed(handler: Handler): void {
-  bus.addEventListener(BATCH_MODAL_CLOSED, handler);
-}
-export function emitBatchModalClosed(): void {
-  bus.dispatchEvent(new Event(BATCH_MODAL_CLOSED));
 }
 
 /**

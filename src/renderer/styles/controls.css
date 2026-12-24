@@ -175,8 +175,7 @@ textarea.field-input.mono {
 }
 
 .field-hint,
-.field-error,
-.form-note {
+.field-error {
   font: var(--type-note);
   color: var(--ink-3);
 }
@@ -430,7 +429,25 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 .modal-title-row h2 {
+  flex: 0 1 auto;
+  min-width: 0;
   margin: 0;
+}
+
+.modal-title-row h2:not(.cut) { /* the note beside it gives way first; a long name goes on in the next line */
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.modal-title-row .field-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.modal-title-row .info-hint {
+  align-self: center;
+  margin-left: -8px;
 }
 
 .modal-actions {

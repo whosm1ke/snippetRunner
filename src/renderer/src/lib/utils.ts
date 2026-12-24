@@ -5,7 +5,7 @@
 import { differenceInSeconds, differenceInMinutes, differenceInHours, differenceInDays, differenceInWeeks, differenceInMonths, differenceInYears } from 'date-fns';
 import { newId } from '@shared/id';
 import { PLACEHOLDER_RE, extractPlaceholders, substituteAll, runnableTextOf, snippetPlaceholders, resolveSnippet } from '@shared/placeholders';
-import type { Snippet, ShellType, PipelineEdge, PipelineNode, Pipeline, Group } from '@shared/types';
+import type { Snippet, ShellType, PipelineEdge, PipelineNode, Pipeline } from '@shared/types';
 
 // Re-exported (not reimplemented) — used to be its own near-identical copy
 // here, consolidated into one shared implementation once the zod schemas in
@@ -14,13 +14,6 @@ import type { Snippet, ShellType, PipelineEdge, PipelineNode, Pipeline, Group } 
 // @shared/id's default ('id') vs this file's old default ('snip') was never
 // actually relied upon.
 export { newId };
-
-export const TAG_ICONS: Record<string, string> = {
-  network: '\u{1F310}', system: '\u{1F5A5}\u{FE0F}', disk: '\u{1F4BE}',
-  hardware: '\u{1F529}', apps: '\u{1F4E6}', security: '\u{1F6E1}\u{FE0F}',
-  dev: '\u{1F9D1}‍\u{1F4BB}', files: '\u{1F4C1}', misc: '\u{1F527}',
-  git: '\u{1F500}', npm: '\u{1F4E6}', docker: '\u{1F433}', utility: '\u{1F9F0}',
-};
 
 export const SHELL_LABELS: Record<ShellType, string> = {
   powershell: 'PowerShell', cmd: 'CMD', gitbash: 'Git Bash', wsl: 'WSL', node: 'Node.js', python: 'Python', ssh: 'SSH',
@@ -33,29 +26,6 @@ export { PLACEHOLDER_RE, extractPlaceholders, substituteAll, runnableTextOf, sni
 /** True when `values` holds a value — possibly an empty one the user chose — for every name `snippet` needs. */
 export function hasAllValues(snippet: Snippet, values: Record<string, string> | null | undefined): boolean {
   return snippetPlaceholders(snippet).every((name) => Boolean(values) && Object.hasOwn(values!, name));
-}
-
-export function hashHue(str: string): number {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
-  return hash % 360;
-}
-
-export function tagIcon(tag: string): string {
-  const key = tag.toLowerCase();
-  return TAG_ICONS[key] || tag.charAt(0).toUpperCase() || '\u{1F529}';
-}
-
-export function snippetIcon(snippet: Pick<Snippet, 'icon' | 'tag'>): string {
-  return snippet.icon || tagIcon(snippet.tag);
-}
-
-export function tagColors(tag: string): { bg: string; fg: string } {
-  const hue = hashHue(tag.toLowerCase());
-  return {
-    bg: `hsla(${hue}, 75%, 60%, 0.16)`,
-    fg: `hsl(${hue}, 85%, 74%)`,
-  };
 }
 
 // Kept this app's own compact "Ns/Nm/Nh/Nd ago" style rather than switching
@@ -104,14 +74,6 @@ export function timeUntil(date: Date): string {
   const month = differenceInMonths(date, now);
   if (month < 12) return `in ${month}mo`;
   return `in ${differenceInYears(date, now)}y`;
-}
-
-const HTML_ESCAPES: Record<string, string> = {
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-};
-
-export function escapeHtml(str: unknown): string {
-  return String(str).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
 }
 
 /** A command's output as shown on screen: blank lines around it removed, but not the first line's own leading spaces — those line up a table's header with its columns. */
@@ -217,24 +179,6 @@ export function tryCreatePipelineEdge(edges: PipelineEdge[], from: string, to: s
   return { ok: true, edge: { id: newId('edge'), from, to, condition: 'success', value: null } };
 }
 
-/** The human-readable form of a pipeline edge's branch condition — shared by the Inspector's "Connects to" list (PipelinesModal.tsx) and the canvas edge label itself (PipelineConditionEdge.tsx), so the two never drift apart. */
-export function pipelineConditionLabel({ condition, value }: Pick<PipelineEdge, 'condition' | 'value'>): string {
-  switch (condition) {
-    case 'success':
-      return 'on success';
-    case 'failure':
-      return 'on failure';
-    case 'always':
-      return 'always';
-    case 'exitCode':
-      return `exit = ${value ?? '?'}`;
-    case 'outputContains':
-      return `has "${value ?? ''}"`;
-    default:
-      return condition;
-  }
-}
-
 /** Every distinct `{{placeholder}}` name across a plain list of snippets — the batch/group equivalent of collectPipelinePlaceholders() below, for BatchModal.tsx's own param-gate (a manually-selected batch, or a Group's "Run"). */
 export function collectPlaceholders(snippets: Snippet[]): string[] {
   const names = new Set<string>();
@@ -298,15 +242,6 @@ export function collectPipelinePlaceholdersUsedBy(nodes: PipelineNode[], snippet
     }
   }
   return usedBy;
-}
-
-/** A pipeline node's display name regardless of kind — the Inspector's "Connects to" list and canvas node components each need this same lookup (a step's snippet name, a sub-pipeline's or group's own name, or a short generic caption for delay/gate). */
-export function pipelineNodeDisplayName(node: Pick<PipelineNode, 'kind' | 'snippetId' | 'subPipelineId' | 'groupId' | 'label' | 'delaySeconds'>, snippets: Snippet[], pipelines: Pipeline[], groups: Group[]): string {
-  if (node.kind === 'step') return snippets.find((s) => s.id === node.snippetId)?.name || '⚠ (deleted snippet)';
-  if (node.kind === 'pipeline') return pipelines.find((p) => p.id === node.subPipelineId)?.name || node.label || '⚠ (pipeline not found)';
-  if (node.kind === 'group') return groups.find((g) => g.id === node.groupId)?.name || node.label || '⚠ (group not found)';
-  if (node.kind === 'delay') return node.label || `Wait ${node.delaySeconds}s`;
-  return node.label || 'Approval gate';
 }
 
 /**

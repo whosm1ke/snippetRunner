@@ -508,6 +508,16 @@ svg.lucide[width="26"] {
   border: 0;
 }
 
+/* The buttons of "Values for this run" stay in view under any number of fields */
+.modal .param-actions {
+  position: sticky;
+  bottom: -14px;
+  margin: 4px -18px -14px;
+  padding: 10px 14px 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
 .param-row .field-hint {
   display: block;
   margin-top: 5px;
