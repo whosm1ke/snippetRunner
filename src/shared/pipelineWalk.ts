@@ -106,11 +106,14 @@ export async function walkPipeline(nodes: PipelineNode[], edges: PipelineEdge[],
       return;
     }
     await new Promise<void>((resolve) => waiters.push(resolve));
-    active++;
   }
+  // Hands the slot straight to the next waiter instead of freeing it first:
+  // the waiter only wakes up a moment later, and a node reached in between
+  // would take the "free" slot too, putting one more in flight than allowed.
   function release(): void {
-    active--;
-    waiters.shift()?.();
+    const next = waiters.shift();
+    if (next) next();
+    else active--;
   }
 
   async function tryRunNode(node: PipelineNode): Promise<void> {
