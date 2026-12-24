@@ -227,6 +227,7 @@ export async function deleteSnippet(id: string): Promise<{ removed: Snippet; ind
 }
 
 export async function undoDelete(removed: Snippet, index: number): Promise<void> {
+  if (state.snippets.some((s) => s.id === removed.id)) return; // a double click on Undo
   (state.snippets as Snippet[]).splice(index, 0, removed);
   await persistSnippets();
 }
