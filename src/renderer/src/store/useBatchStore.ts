@@ -9,7 +9,7 @@ import { create } from 'zustand';
 import type { Snippet, RunResult } from '@shared/types';
 import { prettyMaybeJson } from '../lib/prettyJson';
 import { joinedOutput } from '../lib/runRecord';
-import { newId, trimOutput, runnableTextOf, extractPlaceholders, substituteAll } from '../lib/utils';
+import { newId, trimOutput, snippetPlaceholders, resolveSnippet } from '../lib/utils';
 import { executeSnippet, overallResult } from '../lib/executeSnippet';
 import { applyCaptures } from '../lib/variables';
 import { emitBatchModalClosed } from '../lib/events';
@@ -171,15 +171,6 @@ export function captureFrom(snippet: Snippet, result: RunResult): Promise<Record
   return applyCaptures(snippet, `${result.stdout}\n${result.stderr}`);
 }
 
-/** Substitutes every `{{name}}` in `snippet`'s command/steps against `values` — same shape as pipelineEngine.ts's own per-run substitution, just for a plain snippet rather than a pipeline step. */
-function withValuesApplied(snippet: Snippet, values: Record<string, string>): Snippet {
-  return {
-    ...snippet,
-    command: substituteAll(snippet.command, values),
-    steps: snippet.steps ? snippet.steps.map((s) => substituteAll(s, values)) : snippet.steps,
-  };
-}
-
 /**
  * Runs `list` (sequential or parallel per `mode`), populating the store's
  * `rows` with one live row per snippet as it goes. Bumps each ran
@@ -204,13 +195,13 @@ export async function runBatchList(
   const rows = list.map((snippet) => ({ snippet, id: addRow(snippet) }));
   const known = { ...values };
 
-  const canRun = (snippet: Snippet) => extractPlaceholders(runnableTextOf(snippet)).every((n) => known[n]);
+  const canRun = (snippet: Snippet) => snippetPlaceholders(snippet).every((n) => known[n]);
   const runnable = rows.filter((r) => canRun(r.snippet));
   rows.filter((r) => !canRun(r.snippet)).forEach(({ id }) => setRowSkipped(id));
 
   async function runAndMark({ snippet, id }: { snippet: Snippet; id: string }): Promise<boolean> {
     setRowRunning(id);
-    const result = await runOne(withValuesApplied(snippet, known));
+    const result = await runOne(resolveSnippet(snippet, known));
     const success = setRowDone(id, result);
     Object.assign(known, await captureFrom(snippet, result));
     const snippets = legacyState.snippets as Snippet[];

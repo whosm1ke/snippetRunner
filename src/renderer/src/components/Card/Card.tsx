@@ -9,7 +9,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Lock, Clock, SquareTerminal, Layers, Folder, Info, Star, Play, RotateCcw, Check, Copy, ChevronDown, Pencil, CopyPlus, Trash2, X, BookMarked } from 'lucide-react';
 import type { Snippet, Group } from '@shared/types';
-import { tagIcon, snippetIcon, tagColors, buildCardMetaText, extractPlaceholders, substituteAll, runnableTextOf } from '../../lib/utils';
+import { tagIcon, snippetIcon, tagColors, buildCardMetaText, snippetPlaceholders, runnableTextOf } from '../../lib/utils';
 import { showToast } from '../../lib/toast';
 import { ParamForm } from './ParamForm';
 import { state } from '../../../modules/state';
@@ -80,17 +80,13 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
   });
 
   function proceedRun(values: Record<string, string> | null) {
-    void runSnippet({
-      ...snippet,
-      command: substituteAll(snippet.command, values),
-      steps: snippet.steps && snippet.steps.map((s) => substituteAll(s, values)),
-    });
+    void runSnippet(snippet, values);
   }
 
   async function handleRunClick(e: React.MouseEvent) {
     e.stopPropagation();
     if (paramNames) return; // form already open — use its own Run button
-    const names = extractPlaceholders(runnableTextOf(snippet));
+    const names = snippetPlaceholders(snippet);
     if (names.length > 0) {
       // Refresh any COMPUTED variable among these names first, so the form
       // ParamForm is about to prefill shows a live value instead of

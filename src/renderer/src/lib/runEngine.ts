@@ -12,7 +12,7 @@ import { executeSnippet, overallResult } from './executeSnippet';
 import { diffStoredOutputs } from './outputDiff';
 import { assertionBlock, checkExpectation, commandBlocks, copyTextOf, debugBlock, finalStatus, newRunRecord, sequenceBlocks, type ChainRole, type RunRecord, type RunSection, type RunStatus } from './runRecord';
 import { drawRun } from './runView';
-import { extractPlaceholders, runnableTextOf, snippetIcon } from './utils';
+import { snippetPlaceholders, resolveSnippet, snippetIcon } from './utils';
 import { playTone, maybeNotify } from './appearance';
 import { countRun, persistSnippets } from './snippetsStore';
 import { applyCaptures } from './variables';
@@ -52,7 +52,7 @@ function addSection(ctx: ChainContext, snippet: Snippet, role: ChainRole | null)
 async function runLinked(id: string | null, role: ChainRole, owner: Snippet, ctx: ChainContext): Promise<{ success: boolean }> {
   const linked = id && state.snippets.find((s) => s.id === id);
   if (!linked || ctx.visited.has(linked.id)) return { success: true };
-  if (extractPlaceholders(runnableTextOf(linked)).length > 0) {
+  if (snippetPlaceholders(linked).length > 0) {
     showToast(`Skipped "Run ${role}" of "${linked.name}" (needs input)${role === 'before' ? ` — running "${owner.name}" anyway` : ''}`, 'error');
     return { success: true };
   }
@@ -117,11 +117,12 @@ async function addDiff(snippetId: string, record: RunRecord): Promise<void> {
 }
 
 /**
- * Runs `snippet` (its placeholders already filled in) into state.runs. Returns null without doing anything while a previous run of the
+ * Runs `snippet` into state.runs, with `values` for its placeholders if it
+ * has any. Returns null without doing anything while a previous run of the
  * same snippet is still going: a held Enter or a double click must not start
  * it several times.
  */
-export async function runSnippet(snippet: Snippet): Promise<{ success: boolean; statusText: string } | null> {
+export async function runSnippet(snippet: Snippet, values: Record<string, string> | null = null): Promise<{ success: boolean; statusText: string } | null> {
   if (isRunInProgress(snippet.id)) return null;
   const record = newRunRecord(snippet);
   state.runs[snippet.id] = record;
@@ -131,7 +132,7 @@ export async function runSnippet(snippet: Snippet): Promise<{ success: boolean; 
   let ok = false;
   let ran = false;
   try {
-    const result = await runChainMember(snippet, { record, visited: new Set(), hops: 0, draw }, null);
+    const result = await runChainMember(resolveSnippet(snippet, values), { record, visited: new Set(), hops: 0, draw }, null);
     record.status = result.status.status;
     record.statusText = result.status.text;
     ok = result.status.status === 'ok';

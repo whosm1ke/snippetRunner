@@ -7,13 +7,13 @@
 // since this IS an attended context — the user just didn't click Run on
 // the card itself).
 import type { Snippet } from '@shared/types';
-import { extractPlaceholders, runnableTextOf } from './utils';
+import { snippetPlaceholders } from './utils';
 import { showToast } from './toast';
 import { executeSnippet, overallResult } from './executeSnippet';
 import { openModal } from '../store/useEditorStore';
 
 export async function quickRunSnippet(snippet: Snippet): Promise<void> {
-  if (extractPlaceholders(runnableTextOf(snippet)).length > 0) {
+  if (snippetPlaceholders(snippet).length > 0) {
     showToast('This snippet needs input — open it to fill in its parameters first', 'error');
     openModal(snippet);
     return;

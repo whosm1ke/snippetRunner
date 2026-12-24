@@ -47,6 +47,29 @@ export function runnableTextOf(snippet: Pick<Snippet, 'steps' | 'command'>): str
   return snippet.steps && snippet.steps.length ? snippet.steps.join('\n') : snippet.command;
 }
 
+/** Every distinct `{{placeholder}}` a run of `snippet` needs a value for — in the command or steps first, then in the other fields that are handed to the run: environment variable values, working directory and stdin. */
+export function snippetPlaceholders(snippet: Pick<Snippet, 'steps' | 'command' | 'env' | 'cwd' | 'stdin'>): string[] {
+  return extractPlaceholders([runnableTextOf(snippet), ...(snippet.env || []).map((e) => e.value), snippet.cwd, snippet.stdin].filter(Boolean).join('\n'));
+}
+
+/** `snippet` with `values` filled in everywhere snippetPlaceholders() looks. */
+export function resolveSnippet(snippet: Snippet, values: Record<string, string> | null | undefined): Snippet {
+  if (!values) return snippet;
+  return {
+    ...snippet,
+    command: substituteAll(snippet.command, values),
+    steps: snippet.steps && snippet.steps.map((s) => substituteAll(s, values)),
+    env: snippet.env && snippet.env.map((e) => ({ ...e, value: substituteAll(e.value, values) })),
+    cwd: snippet.cwd && substituteAll(snippet.cwd, values),
+    stdin: snippet.stdin && substituteAll(snippet.stdin, values),
+  };
+}
+
+/** True when `values` holds a value — possibly an empty one the user chose — for every name `snippet` needs. */
+export function hasAllValues(snippet: Snippet, values: Record<string, string> | null | undefined): boolean {
+  return snippetPlaceholders(snippet).every((name) => Boolean(values) && Object.hasOwn(values!, name));
+}
+
 export function hashHue(str: string): number {
   let hash = 0;
   for (let i = 0; i < str.length; i++) hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
@@ -251,7 +274,7 @@ export function pipelineConditionLabel({ condition, value }: Pick<PipelineEdge, 
 export function collectPlaceholders(snippets: Snippet[]): string[] {
   const names = new Set<string>();
   for (const snippet of snippets) {
-    extractPlaceholders(runnableTextOf(snippet)).forEach((name) => names.add(name));
+    snippetPlaceholders(snippet).forEach((name) => names.add(name));
   }
   return Array.from(names);
 }
@@ -268,7 +291,7 @@ export function collectPlaceholdersUsedBy(snippets: Snippet[]): Record<string, s
   const usedBy: Record<string, string[]> = {};
   for (const snippet of snippets) {
     const label = snippet.name || '(untitled)';
-    for (const name of extractPlaceholders(runnableTextOf(snippet))) {
+    for (const name of snippetPlaceholders(snippet)) {
       (usedBy[name] ??= []).push(label);
     }
   }
@@ -292,7 +315,7 @@ export function collectPipelinePlaceholders(nodes: PipelineNode[], snippets: Sni
     if (n.kind !== 'step') continue;
     const snippet = snippets.find((s) => s.id === n.snippetId);
     if (!snippet) continue;
-    extractPlaceholders(runnableTextOf(snippet)).forEach((name) => names.add(name));
+    snippetPlaceholders(snippet).forEach((name) => names.add(name));
   }
   return Array.from(names);
 }
@@ -305,7 +328,7 @@ export function collectPipelinePlaceholdersUsedBy(nodes: PipelineNode[], snippet
     const snippet = snippets.find((s) => s.id === n.snippetId);
     if (!snippet) continue;
     const label = snippet.name || '(untitled)';
-    for (const name of extractPlaceholders(runnableTextOf(snippet))) {
+    for (const name of snippetPlaceholders(snippet)) {
       (usedBy[name] ??= []).push(label);
     }
   }

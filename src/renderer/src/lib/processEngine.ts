@@ -15,7 +15,7 @@ import type { Snippet, ProcessStatusValue, ProcessOutputEvent, ProcessStatusEven
 import { iconSvg } from './icons';
 import { showToast } from './toast';
 import { playTone, maybeNotify } from './appearance';
-import { extractPlaceholders, runnableTextOf, substituteAll } from './utils';
+import { resolveSnippet, snippetPlaceholders } from './utils';
 import { syncVariablesFromValues } from './variables';
 import { state } from '../../modules/state';
 
@@ -172,14 +172,14 @@ export async function bootstrapRunningProcesses(): Promise<void> {
   });
 }
 
-async function doStart(snippet: Snippet, command: string): Promise<void> {
+async function doStart(snippet: Snippet): Promise<void> {
   const entry = ensureEntry(snippet.id);
   entry.status = 'starting';
   entry.outputBuffer = '';
   syncCardBackgroundUI(findCard(snippet.id), snippet.id);
   const res = await window.electronAPI.startProcess({
     snippetId: snippet.id,
-    command,
+    command: snippet.command,
     cwd: snippet.cwd,
     shell: snippet.shell,
     env: snippet.env,
@@ -196,15 +196,15 @@ async function doStart(snippet: Snippet, command: string): Promise<void> {
 
 /** Starts `snippet` as a background process. Returns the placeholder names still needing values if any — Card.tsx opens the same inline param form the normal Run button uses, then calls startBackgroundWithValues once filled in — rather than starting it here itself. */
 export function startBackground(snippet: Snippet): string[] {
-  const names = extractPlaceholders(runnableTextOf(snippet));
+  const names = snippetPlaceholders(snippet);
   if (names.length > 0) return names;
-  void doStart(snippet, snippet.command);
+  void doStart(snippet);
   return [];
 }
 
 export function startBackgroundWithValues(snippet: Snippet, values: Record<string, string>): void {
   void syncVariablesFromValues(values);
-  void doStart(snippet, substituteAll(snippet.command, values));
+  void doStart(resolveSnippet(snippet, values));
 }
 
 export async function stopBackground(snippet: Snippet): Promise<void> {

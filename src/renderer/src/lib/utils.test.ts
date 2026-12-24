@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { extractPlaceholders, substituteAll, trimOutput } from './utils';
+import type { Snippet } from '@shared/types';
+import { collectPlaceholders, extractPlaceholders, hasAllValues, resolveSnippet, snippetPlaceholders, substituteAll, trimOutput } from './utils';
+
+const snip = (o: Partial<Snippet>): Snippet => ({ id: 's', name: 's', tag: 't', command: '', steps: null, env: null, cwd: null, stdin: null, ...o }) as Snippet;
 
 describe('placeholders', () => {
   it('accepts names in any alphabet, and hyphens', () => {
@@ -14,6 +17,21 @@ describe('placeholders', () => {
   });
   it('leaves names without a value in place', () => {
     expect(substituteAll('robocopy {{src}} {{dst}}', { src: 'a' })).toBe('robocopy a {{dst}}');
+  });
+  it('finds and fills them in env, working directory and stdin too', () => {
+    const s = snip({ command: 'npm run {{script}}', env: [{ key: 'BUILD_TARGET', value: '{{target}}' }], cwd: 'C:\\{{project}}', stdin: '{{answer}}\n' });
+    expect(snippetPlaceholders(s)).toEqual(['script', 'target', 'project', 'answer']);
+    expect(collectPlaceholders([s])).toEqual(['script', 'target', 'project', 'answer']);
+    expect(resolveSnippet(s, { script: 'build', target: 'prod', project: 'app', answer: 'y' })).toMatchObject({
+      command: 'npm run build', env: [{ key: 'BUILD_TARGET', value: 'prod' }], cwd: 'C:\\app', stdin: 'y\n',
+    });
+  });
+  it('counts an empty value as given', () => {
+    const s = snip({ command: 'echo {{a}}' });
+    expect(hasAllValues(s, { a: '' })).toBe(true);
+    expect(hasAllValues(s, {})).toBe(false);
+    expect(hasAllValues(s, null)).toBe(false);
+    expect(hasAllValues(snip({ command: 'echo' }), null)).toBe(true);
   });
 });
 

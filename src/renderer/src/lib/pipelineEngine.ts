@@ -15,7 +15,7 @@
 // (processEngine.ts) and a card's own run output (runEngine.ts).
 import type { PipelineNode, PipelineEdge, Snippet, Group, RunResult } from '@shared/types';
 import { walkPipeline, withRetries, sleep, type NodeOutcome } from '@shared/pipelineWalk';
-import { extractPlaceholders, runnableTextOf, substituteAll } from './utils';
+import { hasAllValues, resolveSnippet } from './utils';
 import { showToast } from './toast';
 import {
   openBatchResultsModal,
@@ -164,18 +164,13 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
       let allOk = true;
       for (const member of members) {
         const rowId = addRow(member);
-        const placeholderNames = extractPlaceholders(runnableTextOf(member));
-        const hasAllValues = placeholderNames.every((n) => n in values);
-        if (placeholderNames.length > 0 && !hasAllValues) {
+        if (!hasAllValues(member, values)) {
           setRowSkipped(rowId);
           continue;
         }
-        const runnable: Snippet = placeholderNames.length > 0
-          ? { ...member, command: substituteAll(member.command, values), steps: member.steps ? member.steps.map((s) => substituteAll(s, values)) : null }
-          : member;
         setRowRunning(rowId);
         // eslint-disable-next-line no-await-in-loop
-        const result = await runOne(runnable);
+        const result = await runOne(resolveSnippet(member, values));
         setRowDone(rowId, result);
         Object.assign(values, await captureFrom(member, result));
         anyRan = true;
@@ -203,15 +198,11 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
     // 'step'
     const snippet = snippets.find((s) => s.id === node.snippetId)!;
     const rowId = addRow(snippet);
-    const placeholderNames = extractPlaceholders(runnableTextOf(snippet));
-    const hasAllValues = placeholderNames.every((n) => n in values);
-    if (placeholderNames.length > 0 && !hasAllValues) {
+    if (!hasAllValues(snippet, values)) {
       setRowSkipped(rowId);
       return { kind: 'skipped' };
     }
-    const runnable: Snippet = placeholderNames.length > 0
-      ? { ...snippet, command: substituteAll(snippet.command, values), steps: snippet.steps ? snippet.steps.map((s) => substituteAll(s, values)) : null }
-      : snippet;
+    const runnable = resolveSnippet(snippet, values);
     setRowRunning(rowId);
     const attempt = () => runOne(runnable);
     const result = node.retries > 0 ? await withRetries(attempt, (r) => r.code === 0, node.retries, node.retryDelaySeconds) : await attempt();
