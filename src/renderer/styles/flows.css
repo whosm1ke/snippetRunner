@@ -1,14 +1,6 @@
 /* flows.css — groups, pipelines and their canvas, and running several
    snippets together: the order before the run and the results after it. */
 
-/* The launcher's search bar moves the window, and to Windows it does so even
-   where a screen or a dialog covers it: a click on Back there only grabbed
-   the window. For every screen — it belongs in controls.css. */
-.screen,
-.modal-overlay {
-  -webkit-app-region: no-drag;
-}
-
 /* ---------- Groups and Pipelines: one entry per row of the rail ---------- */
 
 .entries {

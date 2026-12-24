@@ -2,6 +2,16 @@
    that drop down, menus, dialogs, screens, toasts. A screen's own stylesheet
    only arranges them. */
 
+/* The launcher's search bar moves the window, and to Windows it does so even
+   where something covers it: a click on Back there only grabbed the window. */
+.screen,
+.modal-overlay,
+.context-menu,
+.copy-dropdown,
+.select-content {
+  -webkit-app-region: no-drag;
+}
+
 /* ---------- Buttons ---------- */
 
 .btn {
