@@ -1,15 +1,14 @@
 // CommandPaletteModal.tsx — Ctrl+K: fuzzy-search every snippet (Enter runs
 // it, same as clicking Run on its card) plus every other screen/action in
-// the app, in one list. Reuses the same tuned Fuse.js options
-// snippetsStore.ts's own search uses (see that file's header comment for
-// why each option is set the way it is) — a command palette is exactly the
-// same "find the right thing fast, typos included" problem.
+// the app, in one list. The search is lib/search.ts, shared with the main
+// list — a command palette is exactly the same "find the right thing fast,
+// typos included" problem.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import Fuse, { type IFuseOptions } from 'fuse.js';
 import { Search, Plus, Layers, Waypoints, Activity, Calendar, History as HistoryIcon, Settings as SettingsIcon, Terminal, HelpCircle } from 'lucide-react';
 import type { Snippet } from '@shared/types';
 import { snippetIcon } from '../../lib/utils';
 import { quickRunSnippet } from '../../lib/quickRun';
+import { searchLabelled } from '../../lib/search';
 import { useCommandPaletteStore, closeCommandPalette } from '../../store/useCommandPaletteStore';
 import { openModal } from '../../store/useEditorStore';
 import { openGroups } from '../../store/useGroupsStore';
@@ -44,16 +43,6 @@ function actionItems(): PaletteItem[] {
   ];
 }
 
-const SEARCH_OPTIONS: IFuseOptions<PaletteItem> = {
-  ignoreLocation: true,
-  minMatchCharLength: 2,
-  threshold: 0.35,
-  keys: [
-    { name: 'label', weight: 2 },
-    { name: 'keywords', weight: 1 },
-  ],
-};
-
 export function CommandPaletteModal() {
   const { open } = useCommandPaletteStore();
   const [query, setQuery] = useState('');
@@ -82,8 +71,7 @@ export function CommandPaletteModal() {
     return [...actionItems(), ...snippetItems];
   }, [open]);
 
-  const q = query.trim();
-  const results = q.length >= 2 ? new Fuse(items, SEARCH_OPTIONS).search(q).map((r) => r.item).slice(0, 40) : items.slice(0, 40);
+  const results = useMemo(() => searchLabelled(items, query.trim()), [items, query]);
 
   useEffect(() => {
     setHighlighted(0);
