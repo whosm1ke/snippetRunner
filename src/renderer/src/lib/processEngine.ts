@@ -17,6 +17,7 @@ import { showToast } from './toast';
 import { errorText } from './errors';
 import { playTone, maybeNotify } from './appearance';
 import { resolveSnippet } from './utils';
+import { bumpSnippetsVersion } from '../store/useSnippetsVersion';
 import { state, type RunningProcessEntry } from '../../modules/state';
 
 // Cap how much output we keep per background snippet — a `tail -f` or dev
@@ -57,6 +58,11 @@ export function isRunningStatus(status: ProcessStatusValue | undefined): boolean
 
 export function isProcessRunning(snippetId: string): boolean {
   return isRunningStatus(state.runningProcesses[snippetId]?.status);
+}
+
+/** Whether the card shows this snippet's process rather than a one-shot run. True for as long as the process lives even if "Run as a background process" was switched off meanwhile — otherwise nothing in the app could stop it any more. */
+export function showsProcess(snippet: Snippet): boolean {
+  return snippet.background || isProcessRunning(snippet.id);
 }
 
 function ensureEntry(snippetId: string): RunningProcessEntry {
@@ -180,8 +186,12 @@ function onProcessStatus(data: ProcessStatusEvent): void {
 }
 
 function setStatus(snippetId: string, status: ProcessStatusValue): void {
-  ensureEntry(snippetId).status = status;
+  const entry = ensureEntry(snippetId);
+  const wasRunning = isRunningStatus(entry.status);
+  entry.status = status;
   syncCardBackgroundUI(findCard(snippetId), snippetId);
+  // Card.tsx chooses between Run and Start/Stop by whether a process is alive.
+  if (wasRunning !== isRunningStatus(status)) bumpSnippetsVersion();
 }
 
 window.electronAPI.onProcessOutput(onProcessOutput);
@@ -195,6 +205,7 @@ export async function bootstrapRunningProcesses(): Promise<void> {
     entry.status = status;
     entry.pid = pid;
   });
+  bumpSnippetsVersion();
 }
 
 /** Starts `snippet` as a background process, with `values` filled in for its placeholders. */

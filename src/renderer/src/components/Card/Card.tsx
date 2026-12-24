@@ -27,7 +27,8 @@ import {
   stopBackground,
   restartBackground,
   syncCardBackgroundUI,
-  isRunningStatus,
+  isProcessRunning,
+  showsProcess,
 } from '../../lib/processEngine';
 
 interface CardProps {
@@ -69,14 +70,27 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
     disabled: !reorderable,
   });
 
+  const isProcessCard = showsProcess(snippet);
+  // After "Run as a background process" was switched off, the stopped
+  // process's output stays until the first ordinary run replaces it.
+  const outputFromProcess = isProcessCard || (!state.runs[snippet.id] && Boolean(state.runningProcesses[snippet.id]?.outputBuffer));
+
   // Fills this card in with whatever is already known about its snippet's
   // run or process. On every render, since a card that a filter had removed
   // comes back empty; both calls do nothing when the card is up to date.
   // Layout effect, so a returning card is never seen without its output.
   useLayoutEffect(() => {
-    if (snippet.background) syncCardBackgroundUI(cardRef.current, snippet.id);
+    if (outputFromProcess) syncCardBackgroundUI(cardRef.current, snippet.id);
     else syncCardRunUI(cardRef.current, snippet.id);
   });
+
+  function closeOutput() {
+    const record = outputFromProcess ? null : state.runs[snippet.id];
+    if (record) record.closed = true;
+    else if (state.runningProcesses[snippet.id]) state.runningProcesses[snippet.id].outputClosed = true;
+    const output = cardRef.current?.querySelector<HTMLElement>('.card-output');
+    if (output) output.hidden = true;
+  }
 
   function proceedRun(values: Record<string, string> | null) {
     void runSnippet(snippet, values);
@@ -100,7 +114,7 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
 
   async function handleStartStopClick(e: React.MouseEvent) {
     e.stopPropagation();
-    if (isRunningStatus(state.runningProcesses[snippet.id]?.status)) {
+    if (isProcessRunning(snippet.id)) {
       stopBackground(snippet);
       return;
     }
@@ -122,9 +136,7 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
     // control once the card itself is gone — stop it first so deleting
     // the snippet can never leave an orphaned, now-uncontrollable process
     // running behind the scenes.
-    if (snippet.background && isRunningStatus(state.runningProcesses[snippet.id]?.status)) {
-      await stopBackground(snippet);
-    }
+    if (isProcessRunning(snippet.id)) await stopBackground(snippet);
     const result = await deleteSnippet(snippet.id);
     if (result) {
       showToast(`Deleted "${result.removed.name}"`, 'info', 'Undo', () => undoDelete(result.removed, result.index));
@@ -309,7 +321,7 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
       )}
 
       <div className="card-actions">
-        {snippet.background ? (
+        {isProcessCard ? (
           <>
             <button ref={startStopBtnRef} type="button" className="btn btn-small btn-primary bg-startstop-btn" onClick={handleStartStopClick}>
               {/* Overwritten imperatively by processEngine.ts's syncCardBackgroundUI as soon as this snippet's live status is known (see the useEffect above) — this is just the pre-sync initial paint. */}
@@ -437,7 +449,7 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
               hidden
               onClick={async (e) => {
                 e.stopPropagation();
-                const text = snippet.background ? state.runningProcesses[snippet.id]?.outputBuffer : state.runs[snippet.id]?.copyText;
+                const text = outputFromProcess ? state.runningProcesses[snippet.id]?.outputBuffer : state.runs[snippet.id]?.copyText;
                 await window.electronAPI.copyText(text || '');
                 setCopyOutputCopied(true);
                 setTimeout(() => setCopyOutputCopied(false), 1000);
@@ -451,10 +463,7 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
               title="Close output"
               onClick={(e) => {
                 e.stopPropagation();
-                if (snippet.background) state.runningProcesses[snippet.id].outputClosed = true;
-                else if (state.runs[snippet.id]) state.runs[snippet.id].closed = true;
-                const output = cardRef.current?.querySelector<HTMLElement>('.card-output');
-                if (output) output.hidden = true;
+                closeOutput();
               }}
             >
               <X size={11} />

@@ -86,4 +86,4 @@ dom.groupViewBtn.classList.toggle('active', state.groupView);
 applyAppearance();
 
 void startMainSync().then(() => dom.searchInput.focus());
-bootstrapRunningProcesses().then(() => refresh()); // picks up anything still running from before a renderer reload/crash — see its own doc comment
+void bootstrapRunningProcesses(); // picks up anything still running from before a renderer reload/crash — see its own doc comment
