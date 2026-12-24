@@ -28,7 +28,7 @@ export function initialSize(saved: Partial<Size> | null | undefined): Size {
   return { width: pick(saved?.width, WINDOW_WIDTH, MIN_WINDOW_WIDTH), height: pick(saved?.height, WINDOW_HEIGHT, MIN_WINDOW_HEIGHT) };
 }
 
-/** Centered, a third of the way down, within a display's work area (which doesn't start at 0,0 on a second monitor or with the taskbar on the left or top). A size chosen on a bigger monitor is fitted to this one, or its search box could end up off-screen. */
+/** Centered, a third of the way down, within a display's work area (which doesn't start at 0,0 with the taskbar on the left or top). A size chosen on a bigger monitor is fitted to this one, or its search box could end up off-screen. */
 export function launcherBounds(size: Size, workArea: Bounds): Bounds {
   const width = Math.max(MIN_WINDOW_WIDTH, Math.min(size.width, workArea.width));
   const height = Math.max(MIN_WINDOW_HEIGHT, Math.min(size.height, workArea.height));

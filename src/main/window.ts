@@ -34,9 +34,9 @@ let chosenSize: Size = initialSize(null);
 let askedSize: Size = chosenSize;
 let placing = false;
 
-/** Centers the launcher, at its chosen size, on the display the mouse is on. */
+/** Centers the launcher, at its chosen size, on the primary display. */
 function placeWindow(win: BrowserWindow): void {
-  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const { workArea } = screen.getPrimaryDisplay();
   const bounds = launcherBounds(chosenSize, workArea);
   askedSize = { width: bounds.width, height: bounds.height };
   placing = true;
