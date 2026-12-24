@@ -2,7 +2,7 @@
   "name": "snippet-runner",
   "version": "1.0.9",
   "description": "Local Snippet & Command Runner — Raycast/Spotlight-style PowerShell launcher for Windows",
-  "license": "ISC",
+  "license": "MIT",
   "author": "Developer",
   "type": "commonjs",
   "main": "out/main/index.js",
