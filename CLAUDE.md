@@ -54,7 +54,9 @@ One `electron.vite.config.ts` builds all three processes (main/preload/renderer)
 - **node** / **python**: `-e` / `-c`; Python with UTF-8 forced through its environment.
 - **ssh**: `ssh.exe -o BatchMode=yes -o StrictHostKeyChecking=accept-new -p <port> [-i <key>] user@host <command>`. `BatchMode` is what keeps a run from hanging on a password prompt nobody sees. `cwd` is a folder on the other computer, so it becomes part of the remote command.
 
-Candidates are tried one after another **only while the program isn't found**; a shell that started and failed is never followed by another one. A missing shell, a missing working directory and a missing SSH host each get their own message.
+Candidates are tried one after another **only while the program isn't found**; a shell that started and failed is never followed by another one. A missing shell, a missing folder and a missing SSH host each get their own message.
+
+A snippet without a `cwd` runs in the user's home folder (`startFolder()`), never in the folder the app was started from. `RunResult.folder` says where it ran; the window shows it after a failure.
 
 `run-process.ts` owns the two limits of a one-shot run: **10 minutes and 5 MB of output**. Reaching one kills the whole process tree (`kill-tree.ts`: `taskkill /T /F`, since the work is usually done by a grandchild) and is reported as `RunResult.stopReason`, so that a run that was cut short never looks like one that finished. `stopAllRuns()` ends what is still running when the app quits.
 
@@ -84,7 +86,7 @@ Snippets and run history are plain JSON files in `app.getPath('userData')` (path
 
 Values longer than the schema's limits are **cut on read** (a hand-edited file must not break the app) but **refused on save and import** (`@shared/snippetLimits.ts`'s `findOverlongField()`): half a script is a different script.
 
-`DEFAULT_SNIPPETS` in `storage/snippets.ts` seeds a fresh install and must be kept passing through the same field set the sanitizer expects (see the trailing `.map()` on that array).
+`DEFAULT_SNIPPETS` in `storage/snippets.ts` seeds a fresh install, together with one small pipeline (`addFirstPipeline()`). They begin with what works on any computer and end with what closes or deletes something. The list must be kept passing through the same field set the sanitizer expects (see the trailing `.map()` on that array).
 
 **Reading and writing** goes through `json-file.ts`, and three of its rules protect the user's data:
 - A file that doesn't parse is copied once per distinct content as `<name>.corrupt-<timestamp>`, and defaults are used.
@@ -103,6 +105,7 @@ A run's counters are written by `recordSnippetRun()`/`recordGroupRun()`; for a r
 
 The modules:
 - **`storage/app-settings.ts`** (`readAppSettings`/`updateAppSettings`) — `{ hotkey, hasShownTrayHint, windowSize, trigger }`. `trigger` (`{enabled, port, token}`) configures the external HTTP trigger server (`triggerServer.ts`, below) — a missing/blank token is generated on first read via `crypto.randomBytes`, so it backfills the same way a missing field does everywhere else in this app.
+  `hasShownTrayHint` is set the first time the window hides: that is when the notification says how to get it back.
 - **`storage/variables.ts`** — reusable `{id, name, value, secret, computed}` placeholder values.
   - A `secret` value is encrypted on disk with Electron's `safeStorage` (DPAPI, tied to the Windows account), stored as an `'enc:'`-prefixed string. The 2000-character limit applies to the plain text; the encrypted form is allowed 4000. A value that can't be decrypted here (another machine, another account) reads as empty but **stays in the file as it was**, so saving the list doesn't erase it. If Windows offers no encryption, the value is written as plain text.
   - `computed` (`{snippetId, refreshMode, intervalMinutes, lastRefreshedAt}`) makes the output of a snippet the value. `main/computedVariables.ts` refreshes it by hand or on its own 30-second tick, one run per variable at a time. If the source fails or needs a value nobody set, the last good value stays. A run in the window refreshes the computed variables it uses first (`lib/variables.ts`'s `refreshComputedVariablesFor()`).
@@ -111,7 +114,7 @@ The modules:
 - **`storage/pipelines.ts`** — see **Visual pipelines**.
 - **`storage/libraries.ts`** — subscribed snippet feeds. The download (`fetch-text.ts`: redirects, 2 MB, 15 seconds) happens in the main process, because the window's CSP blocks it there on purpose. An entry keeps the same local id on every sync, together with its pin, counters and schedule. A snippet duplicated from a library is the user's own and is never touched by a sync. `foreign-snippets.ts` gives entries from outside (a feed, an imported file) new ids and moves the run-before/after links along with them.
 - **`storage/watchTriggers.ts`** — `{id, path, snippetId, debounceMs, enabled, paramValues}`, see `fileWatcher.ts` below.
-- **`storage/history.ts`** — the last 100 runs. **Write to it only through `run-log.ts`'s `logRun()`**: the file is plain text, and `logRun()` is what replaces the values of secret variables (by `{{name}}` in the command, by dots in the output).
+- **`storage/history.ts`** — the last 100 runs. What started a run is part of `snippetName`: "Backup (scheduled)" from main, "Build (in pipeline Release)" from `executeSnippet.ts`; `historyRows.ts` takes it apart again. **Write to it only through `run-log.ts`'s `logRun()`**: the file is plain text, and `logRun()` is what replaces the values of secret variables (by `{{name}}` in the command, by dots in the output).
 
 ### Background/long-running-process snippets (`src/main/shell/process-manager.ts`)
 
@@ -134,7 +137,7 @@ A saved, named graph of existing snippets (`{id, name, description, nodes, edges
 
 `label` is a short caption used by `delay`/`gate`/`pipeline`/`group` nodes (irrelevant for `step`, which displays its snippet's own name). `joinMode` (`'any'` default | `'all'`) controls how a node with more than one incoming edge decides whether to fire — see the shared walker below. An **edge** (`{id, from, to, condition, value}`) decides whether a run continues down that branch: `condition` is `'success'` (exit 0) | `'failure'` (non-zero exit) | `'always'` | `'exitCode'` (exit code equals `value`, a number) | `'outputContains'` (stdout+stderr includes `value`, a string) — the sanitizer forces `value` to `null` for the three conditions that don't use it. `pipeline.schedule` (same `ScheduleConfig` shape a snippet's own schedule uses) and `maxConcurrency` (0 = unlimited) are pipeline-level, not per-node.
 
-**The screen.** `PipelinesModal.tsx` shows either `PipelineList.tsx` or `PipelineEditor.tsx`. The editor covers the nav bar as well, because it can hold unsaved work, and asks before throwing it away. It owns `nodes` and `edges` in this app's own shape as a working copy; only Save writes them back.
+**The screen.** `PipelinesModal.tsx` shows either `PipelineList.tsx` or `PipelineEditor.tsx`. The editor covers the nav bar as well, because it can hold unsaved work. Every way out of it goes through `leaveEditor()` in `usePipelinesStore.ts`, which asks before unsaved changes are lost; only a save or a delete leaves with `backFromPipelineEditorNow()`. It owns `nodes` and `edges` in this app's own shape as a working copy; only Save writes them back.
 
 **The canvas** (`PipelineCanvas.tsx`) is [`@xyflow/react`](https://reactflow.dev), fully controlled: `lib/pipelineFlow.ts` derives React Flow's nodes and edges from ours on every render, and there is no second copy. All five kinds are drawn by one component, `PipelineNode.tsx`, and the whole saved step travels as the node's `data`, so nothing is lost on the way back. Three things to know before touching it:
 - Every node needs `width`, `height` **and** `measured` up front (`pipelineFlow.ts`). Without `measured`, React Flow's first measurement comes back as a change, makes a new node, which is measured again — and connections never learn where their ends are and are not drawn.
@@ -214,15 +217,16 @@ There is one right-click menu for the whole list (`CardContextMenu.tsx`), not on
 - `lib/keyboard.ts` is the one global listener. It acts only on what nobody closer to the focus wanted: not on a key already handled, not while a menu is open, not on Enter over a button. Shortcuts are read by the physical key (`lib/shortcuts.ts`), so they work on a Ukrainian layout.
 - `lib/surfaces.ts` is the ordered stack of everything that can be open, topmost first: Escape closes the first open one. **Its order must match the order in `App.tsx`**, which decides what is painted on top. A dialog that lives in a component's own state joins with `hooks/useEscapeLayer.ts`.
 - `components/shared/Dialog.tsx` is the base of every dialog: role, focus kept inside and given back, and closing only on a click that started **and** ended outside (selecting text past the edge used to close the form).
-- A form with something typed asks before closing: `store/closeGuard.ts`. Save buttons go through `useSaveOnce.ts`, so a double click saves once.
+- A form with something typed, the pipeline editor included, asks before closing: `store/closeGuard.ts`. Save buttons go through `useSaveOnce.ts`, so a double click saves once.
 - `hooks/useFocusReturn.ts` gives the focus back to the search box when the last surface closes.
 
 ### Module map
 
 | Path | Owns |
 |---|---|
+| `src/lib/listView.ts` | redrawing the list, `showSnippet()`: bringing a new snippet into view whatever is filtered |
 | `modules/state.ts`, `modules/dom.ts`, `modules/batch.ts` | the shared object, the static elements, select mode |
-| `src/lib/snippetsStore.ts`, `selection.ts`, `search.ts` | the library in the window: load, save, sort, filter, pin, duplicate, delete; which row stays selected; matching |
+| `src/lib/snippetsStore.ts`, `selection.ts`, `search.ts` | the library in the window: load, save, sort, filter, pin, duplicate, delete; which row stays selected (another tag starts at the top); matching |
 | `src/lib/mainSync.ts`, `adoptList.ts`, `lastRuns.ts`, `latestResult.ts` | staying in step with the main process; how each snippet's last run ended |
 | `src/lib/runEngine.ts`, `runRecord.ts`, `executeSnippet.ts`, `processEngine.ts` | see above |
 | `src/lib/variables.ts`, `paramForms.ts` | variables used and changed by runs; half-filled value forms, kept outside the row |
@@ -286,6 +290,12 @@ The launcher window is `frame: false` + `transparent: true` with CSS-drawn round
 
 **Icons.** `icon.ts` draws the tray and window icon at runtime; `build/generate-icon.js` draws the same mark into `build/icon.ico` before every pack (`beforePack.js`). They are two copies because electron-builder's hooks are plain Node JS outside the build; `icon.test.ts` compares them. `build/icon.ico` is ignored by git, `build/*.js` is not.
 
+### Starting, hiding, quitting (`src/main/index.ts`, `loginItem.ts`, `tray.ts`)
+
+Someone who starts the app is waiting for its window, so it opens as soon as it is drawn. Only a start by Windows stays hidden: the start-up entry carries `--hidden`. An entry made by 1.1.0 or earlier has no flag; the first start gives it one and stays hidden that once. Always go through `loginItem.ts` — Windows compares the entry by its arguments, so a plain `getLoginItemSettings()` says "off" for ours.
+
+The window has no close button because it only hides. The first time it does, a notification says where it went. Quitting is in Settings → Behavior and in the tray menu.
+
 ### Global hotkey (`src/main/hotkey.ts`)
 
 `registerHotkey(accelerator)` is the only place that calls `globalShortcut` — it tries the new shortcut and goes back to the previous one on failure, and tells the tray, whose menu shows the one that works. At startup `index.ts` tries the saved one, then `Control+Shift+Space`, then `Alt+Space`; a fallback does not overwrite the saved preference. `@shared/hotkey.ts`'s `hotkeyProblem()` refuses a shortcut without Ctrl, Alt or the Windows key: it is taken from every program, and a plain "A" made that letter impossible to type anywhere.
@@ -325,7 +335,7 @@ docs/guide.md               everything the app can do, for its users; docs/image
 src/
   main/
     index.ts                entry point — wiring, single-instance lock, quitting
-    window.ts, window-bounds.ts, window-push.ts, tray.ts, hotkey.ts, icon.ts
+    window.ts, window-bounds.ts, window-push.ts, tray.ts, hotkey.ts, icon.ts, loginItem.ts
     ipc.ts                   every ipcMain handler — delegates, no logic
     json-file.ts, paths.ts    reading and writing the data files, and where they are
     run-log.ts                the way into the run history; hides secret values

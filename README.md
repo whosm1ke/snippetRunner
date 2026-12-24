@@ -52,7 +52,7 @@ Snippet Runner keeps your commands in one searchable list, one hotkey away from 
   </tr>
 </table>
 
-Also here: groups of snippets that run together, dev servers with Start, Stop and Restart, a command palette, a health check for your library, import from your terminal history, shared libraries, and a dark and a light theme with your own accent color. The [guide](docs/guide.md) describes all of it.
+Also here: groups of snippets that run together, dev servers with Start, Stop and Restart, one search for every snippet and screen, a list of what failed and why, import from your terminal history, snippets shared by a team, and a dark and a light theme with your own accent color. The [guide](docs/guide.md) describes all of it.
 
 ## Quick start
 
@@ -88,7 +88,7 @@ npm install
 npm start
 ```
 
-The app starts hidden in the tray. The hotkey is the same.
+The window opens right away, and the hotkey is the same.
 
 </details>
 
@@ -128,7 +128,7 @@ Save it, press <kbd>Enter</kbd>, and it asks for the host.
 - **Administrator rights** are never taken silently: Windows asks every time. A scheduled run never gets them.
 - **Secret variables** are encrypted on disk with your Windows account and hidden in the history.
 - **The trigger server** is off until you turn it on. It answers only this computer, and only with the right token.
-- **The network** is used for update checks and for the libraries you subscribed to. Everything else is what your own commands do.
+- **The network** is used for update checks and for the shared snippets you subscribed to. Everything else is what your own commands do.
 
 Your data is in `%APPDATA%\snippet-runner`, in plain JSON files. **Settings → Data** exports the snippets to one file.
 
