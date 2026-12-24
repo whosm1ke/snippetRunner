@@ -363,15 +363,15 @@
   gap: 9px 18px;
 }
 
-.checkbox-row > span:not(.cut) {
+.editor-form .checkbox-row > span {
   flex: none;
 }
 
-.checkbox-row > .field-hint {
+.editor-form .checkbox-row > .field-hint {
   flex: 0 1 auto;
 }
 
-.checkbox-row:has(:disabled) {
+.editor-form .checkbox-row:has(:disabled) {
   color: var(--ink-3);
   cursor: default;
 }
