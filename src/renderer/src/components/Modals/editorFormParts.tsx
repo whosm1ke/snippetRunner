@@ -130,13 +130,15 @@ interface CheckProps {
   tip?: string;
   disabled?: boolean;
   onChange?: (checked: boolean) => void;
+  /** Where the label alone doesn't say what it switches. */
+  'aria-label'?: string;
 }
 
-export function Check({ name, id, label, hint, tip, disabled, onChange }: CheckProps) {
+export function Check({ name, id, label, hint, tip, disabled, onChange, 'aria-label': ariaLabel }: CheckProps) {
   const { register } = useFormContext<FormValues>();
   return (
     <label className="checkbox-row" data-tip={tip}>
-      <input type="checkbox" id={id} disabled={disabled} {...register(name, { onChange: (e) => onChange?.(e.target.checked) })} />
+      <input type="checkbox" id={id} disabled={disabled} aria-label={ariaLabel} {...register(name, { onChange: (e) => onChange?.(e.target.checked) })} />
       <span>{label}</span>
       {hint && <span className="field-hint cut">{hint}</span>}
     </label>

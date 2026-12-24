@@ -23,6 +23,13 @@ type Fold = { open: boolean; onToggle: () => void };
 const SHELLS = VALID_SHELLS.map((value) => ({ value, label: SHELL_LABELS[value] }));
 const sideways = (row: HTMLDivElement) => wheelSideways(row);
 
+/** Everything a {{placeholder}} can be in. */
+function useCommandFields() {
+  const { control } = useFormContext<FormValues>();
+  const [multiStep, command, steps, env, cwd, stdinEnabled, stdin] = useWatch({ control, name: ['multiStep', 'command', 'steps', 'env', 'cwd', 'stdinEnabled', 'stdin'] });
+  return { multiStep, command, steps, env, cwd, stdinEnabled, stdin };
+}
+
 export function NameSection({ tags }: { tags: string[] }) {
   const { control, setValue } = useFormContext<FormValues>();
   const [name, icon] = useWatch({ control, name: ['name', 'icon'] });
@@ -88,11 +95,12 @@ function StepRows() {
 
 export function CommandSection() {
   const { control, setValue } = useFormContext<FormValues>();
-  const [multiStep, command, steps, env, cwd, stdinEnabled, stdin] = useWatch({ control, name: ['multiStep', 'command', 'steps', 'env', 'cwd', 'stdinEnabled', 'stdin'] });
+  const fields = useCommandFields();
+  const { multiStep, command, steps } = fields;
   const text = multiStep ? steps.map((s) => s.value).join('\n') : command;
   const unusable = unusablePlaceholders(text);
   return (
-    <Section title={multiStep ? 'Steps' : 'Command'} note={commandNote({ multiStep, command, steps, env, cwd, stdinEnabled, stdin })} filled={text.trim() !== ''} fields={[multiStep ? 'steps' : 'command', 'cwd']}>
+    <Section title={multiStep ? 'Steps' : 'Command'} note={commandNote(fields)} filled={text.trim() !== ''} fields={[multiStep ? 'steps' : 'command', 'cwd']}>
       {multiStep ? <StepRows /> : <Field name="command" id="newCommand" aria-label="Command" mono rows={2} placeholder="Test-NetConnection {{host}}" />}
       {unusable.length > 0 && (
         <p className="field-hint">
@@ -237,11 +245,10 @@ const SCHEDULE_TYPES = {
 
 export function ScheduleSection({ fold, saved }: { fold: Fold; saved: ScheduleConfig | null }) {
   const { control, setValue } = useFormContext<FormValues>();
-  const [multiStep, command, steps, env, cwd, stdinEnabled, stdin] = useWatch({ control, name: ['multiStep', 'command', 'steps', 'env', 'cwd', 'stdinEnabled', 'stdin'] });
   const [scheduleEnabled, scheduleType, intervalMinutes, dailyTime, cronExpr, paramValues] = useWatch({ control, name: ['scheduleEnabled', 'scheduleType', 'intervalMinutes', 'dailyTime', 'cronExpr', 'paramValues'] });
   const errorOf = useErrorOf();
   const when = SCHEDULE_TYPES[scheduleType];
-  const names = formPlaceholders({ multiStep, command, steps, env, cwd, stdinEnabled, stdin });
+  const names = formPlaceholders(useCommandFields());
   const note = scheduleNote({ scheduleEnabled, scheduleType, intervalMinutes, dailyTime, cronExpr }, saved, !fold.open);
   return (
     <Section
@@ -250,7 +257,7 @@ export function ScheduleSection({ fold, saved }: { fold: Fold; saved: ScheduleCo
       filled={scheduleEnabled}
       fields={FOLDED_SECTIONS.schedule}
       fold={fold}
-      control={<Check name="scheduleEnabled" id="scheduleToggle" label="On" onChange={(on) => { if (on && !fold.open) fold.onToggle(); }} />}
+      control={<Check name="scheduleEnabled" id="scheduleToggle" label="On" aria-label="Schedule: On" onChange={(on) => { if (on && !fold.open) fold.onToggle(); }} />}
     >
       {/* Off, it stays readable: what is set in here is kept for the next time. */}
       <fieldset disabled={!scheduleEnabled} aria-label="When it runs">
