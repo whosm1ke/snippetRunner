@@ -27,6 +27,11 @@ export interface Invocation {
   verbatim?: boolean;
 }
 
+/** `command` as sent over SSH: `cwd` is a folder on the remote host, so going there is part of the command. */
+export function remoteCommand(command: string, cwd: string | null | undefined): string {
+  return cwd ? `cd '${cwd.replace(/'/g, `'\\''`)}' && ${command}` : command;
+}
+
 /** Builds how to start a non-elevated `command` under `shellType`. `ssh` is only consulted for shellType 'ssh' and `cwd` (normally passed as the process' own `cwd` option) is folded into the remote command text instead, since a local `cwd` has no meaning for a process that isn't actually started on this machine. */
 export function buildInvocation(command: string, shellType: ShellType, ssh: SshConfig | null = null, cwd: string | null = null): Invocation {
   switch (shellType) {
@@ -44,14 +49,13 @@ export function buildInvocation(command: string, shellType: ShellType, ssh: SshC
       return { candidates: SHELL_CANDIDATES.python, args: ['-c', command], env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } };
     case 'ssh': {
       if (!ssh || !ssh.host) return { candidates: [], args: [] }; // callers check for this first
-      const remoteCommand = cwd ? `cd '${cwd.replace(/'/g, `'\\''`)}' && ${command}` : command;
       const args = [
         '-o', 'BatchMode=yes', // never blocks on an interactive password/host-key prompt — fail fast instead of hanging a run forever
         '-o', 'StrictHostKeyChecking=accept-new',
         '-p', String(ssh.port),
         ...(ssh.identityFile ? ['-i', ssh.identityFile] : []),
         `${ssh.username ? `${ssh.username}@` : ''}${ssh.host}`,
-        remoteCommand,
+        remoteCommand(command, cwd),
       ];
       return { candidates: SHELL_CANDIDATES.ssh, args };
     }

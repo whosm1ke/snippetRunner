@@ -12,9 +12,14 @@
 //   the contents.
 const TEXT_VARIABLE = 'SNIPPET_RUNNER_COMMAND';
 
+/** Arguments, to be passed verbatim, for a cmd.exe that runs `line` and expands `!NAME!` in it. */
+export function cmdArgs(line: string): string[] {
+  return ['/d', '/v:on', '/s', '/c', `"${line}"`];
+}
+
 /** Arguments (to be passed verbatim) and environment that make cmd.exe run `rest` with `!SNIPPET_RUNNER_COMMAND!` standing for `command`. */
 export function cmdWithText(command: string, rest: (text: string) => string): { args: string[]; env: Record<string, string> } {
-  return { args: ['/d', '/v:on', '/s', '/c', `"${rest(`!${TEXT_VARIABLE}!`)}"`], env: { [TEXT_VARIABLE]: joinCmdLines(command) } };
+  return { args: cmdArgs(rest(`!${TEXT_VARIABLE}!`)), env: { [TEXT_VARIABLE]: joinCmdLines(command) } };
 }
 
 /**

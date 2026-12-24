@@ -41,3 +41,8 @@ export function resolveCandidates(shell: ShellType, candidates: string[], env: N
   const listed = candidates.flatMap((c) => (c.includes('\\') ? [c] : onPath(c, env).filter((file) => !startsWsl(file, env))));
   return [...new Set([...besideGit, ...listed])];
 }
+
+/** The first program for `shell` that is really there, for a caller that can't try them one after another; null if none is. */
+export function findShell(shell: ShellType, env: NodeJS.ProcessEnv = process.env): string | null {
+  return resolveCandidates(shell, SHELL_CANDIDATES[shell], env).find((c) => (path.isAbsolute(c) ? fs.existsSync(c) : onPath(c, env).length > 0)) ?? null;
+}
