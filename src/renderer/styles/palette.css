@@ -1,89 +1,102 @@
-/* palette.css — Ctrl+K (CommandPaletteModal.tsx). */
+/* palette.css — Ctrl+K (CommandPaletteModal.tsx): a search over everything
+   that can be run or opened. */
 
 .command-palette-overlay {
   align-items: flex-start;
-  padding-top: 12vh;
+  padding-top: 56px;
 }
 
 .command-palette {
-  width: min(92%, 480px);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-box);
-  box-shadow: var(--float);
-  overflow: hidden;
   display: flex;
   flex-direction: column;
+  width: 560px;
+  max-width: 100%;
+  max-height: calc(100% - 28px);
+  overflow: hidden;
+  border-radius: var(--r-window);
+  background: var(--surface);
+  box-shadow: var(--float);
+  animation: rise var(--slow) ease;
 }
 
 .command-palette-search-row {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 12px 14px;
+  gap: 10px;
+  flex: none;
+  height: 48px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--line);
   color: var(--ink-3);
+}
+
+.command-palette-search-row svg.lucide {
+  width: 17px;
+  height: 17px;
 }
 
 .command-palette-input {
   flex: 1;
   min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
   background: none;
-  border: none;
-  outline: none;
   color: var(--ink);
-  font-family: inherit;
-  font-size: 13.5px;
+  font: 400 16px/22px var(--font-ui);
+}
+
+.command-palette-input:focus-visible {
+  outline: none;
 }
 
 .command-palette-list {
-  max-height: 340px;
-  overflow-y: auto;
+  max-height: 390px;
   padding: 6px;
+  overflow-y: auto;
+  scroll-padding: 6px;
 }
 
 .command-palette-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   width: 100%;
-  text-align: left;
-  background: none;
-  border: none;
-  color: var(--ink);
-  font-family: inherit;
-  font-size: 12.5px;
-  padding: 8px 10px;
-  border-radius: 7px;
-  cursor: pointer;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-control);
+}
+
+.command-palette-item > svg {
+  color: var(--ink-2);
+}
+
+.command-palette-item > :first-child {
+  width: 16px;
+  text-align: center;
 }
 
 .command-palette-item.highlighted {
-  background: var(--hover);
+  background: var(--raised);
+}
+
+.command-palette-item.highlighted .command-palette-item-label {
+  font-weight: 600;
 }
 
 .command-palette-item-label {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .command-palette-item-hint {
-  font-size: 10.5px;
+  flex: none;
+  max-width: 40%;
+  font: var(--type-note);
   color: var(--ink-3);
-  flex-shrink: 0;
-}
-
-.command-palette-snippet-icon {
-  font-size: 14px;
-  line-height: 1;
 }
 
 .command-palette-empty {
-  padding: 16px;
+  padding: 22px 16px;
   text-align: center;
-  color: var(--ink-3);
-  font-size: 12.5px;
+  color: var(--ink-2);
 }

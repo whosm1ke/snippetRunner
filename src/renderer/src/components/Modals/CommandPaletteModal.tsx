@@ -4,9 +4,10 @@
 // list — a command palette is exactly the same "find the right thing fast,
 // typos included" problem.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Search, Plus, Layers, Waypoints, Activity, Calendar, History as HistoryIcon, Settings as SettingsIcon, Terminal, HelpCircle } from 'lucide-react';
+import { BookOpen, Clock, HeartPulse, History as HistoryIcon, Layers, Plus, Search, Settings as SettingsIcon, Terminal, Waypoints } from 'lucide-react';
 import type { Snippet } from '@shared/types';
-import { snippetIcon } from '../../lib/utils';
+import { lastRunOf } from '../../lib/lastRuns';
+import { StateIcon } from '../shared/StateIcon';
 import { quickRunSnippet } from '../../lib/quickRun';
 import { Dialog } from '../shared/Dialog';
 import { searchLabelled } from '../../lib/search';
@@ -31,17 +32,24 @@ interface PaletteItem {
 }
 
 function actionItems(): PaletteItem[] {
+  const screen = (id: string, icon: ReactNode, label: string, keywords: string, run: () => void, hint = 'screen'): PaletteItem => ({ id, icon, label, hint, keywords, run });
   return [
-    { id: 'action-new', icon: <Plus size={14} />, label: 'New snippet', keywords: 'new snippet add create', run: () => openModal(null) },
-    { id: 'action-groups', icon: <Layers size={14} />, label: 'Open Groups', keywords: 'groups saved sets', run: openGroups },
-    { id: 'action-pipelines', icon: <Waypoints size={14} />, label: 'Open Pipelines', keywords: 'pipelines branching graph', run: openPipelines },
-    { id: 'action-health', icon: <Activity size={14} />, label: 'Open Health', keywords: 'health issues broken', run: openHealth },
-    { id: 'action-schedule', icon: <Calendar size={14} />, label: 'Open Schedule', keywords: 'schedule cron scheduled', run: openScheduleOverview },
-    { id: 'action-terminal-history', icon: <Terminal size={14} />, label: 'Import from terminal history', keywords: 'terminal history import powershell bash', run: openTerminalHistory },
-    { id: 'action-history', icon: <HistoryIcon size={14} />, label: 'Open run history', keywords: 'history log runs', run: openHistory },
-    { id: 'action-settings', icon: <SettingsIcon size={14} />, label: 'Open Settings', keywords: 'settings preferences appearance triggers', run: openSettings },
-    { id: 'action-help', icon: <HelpCircle size={14} />, label: 'Help — how each feature works', keywords: 'help docs how to guide walkthrough', run: () => openSettings('help') },
+    { id: 'action-new', icon: <Plus />, label: 'New snippet', hint: 'Ctrl N', keywords: 'new snippet add create', run: () => openModal(null) },
+    screen('action-groups', <Layers />, 'Groups', 'open groups saved sets', openGroups),
+    screen('action-pipelines', <Waypoints />, 'Pipelines', 'open pipelines branching graph', openPipelines),
+    screen('action-schedule', <Clock />, 'Schedule', 'open schedule cron scheduled', openScheduleOverview),
+    screen('action-health', <HeartPulse />, 'Health', 'open health issues broken', openHealth),
+    screen('action-history', <HistoryIcon />, 'History', 'open run history log runs', openHistory, 'Ctrl H'),
+    screen('action-terminal-history', <Terminal />, 'Import from terminal history', 'terminal history import powershell bash', openTerminalHistory),
+    screen('action-settings', <SettingsIcon />, 'Settings', 'open settings preferences appearance triggers', openSettings),
+    screen('action-help', <BookOpen />, 'Help', 'help docs how to guide walkthrough', () => openSettings('help')),
   ];
+}
+
+/** How it ended last time, as in the list. */
+function SnippetState({ snippet }: { snippet: Snippet }) {
+  const last = state.runs[snippet.id] ? { ok: state.runs[snippet.id].status === 'ok' } : lastRunOf(snippet);
+  return <StateIcon state={!last ? 'idle' : last.ok ? 'ok' : 'error'} />;
 }
 
 export function CommandPaletteModal() {
@@ -63,7 +71,7 @@ export function CommandPaletteModal() {
     if (!open) return [];
     const snippetItems: PaletteItem[] = (state.snippets as Snippet[]).map((s) => ({
       id: `snip-${s.id}`,
-      icon: <span className="command-palette-snippet-icon">{snippetIcon(s)}</span>,
+      icon: s.icon ? <span aria-hidden="true">{s.icon}</span> : <SnippetState snippet={s} />,
       label: s.name || '(untitled)',
       hint: s.tag,
       keywords: `${s.tag} ${s.command}`,
@@ -92,12 +100,17 @@ export function CommandPaletteModal() {
   return (
     <Dialog className="command-palette" overlayClassName="modal-overlay command-palette-overlay" label="Command palette" initialFocus=".command-palette-input" onRequestClose={closeCommandPalette}>
         <div className="command-palette-search-row">
-          <Search size={15} />
+          <Search />
           <input
             ref={inputRef}
             type="text"
             className="command-palette-input"
-            placeholder="Run a snippet, or jump to a screen…"
+            placeholder="Run a snippet or open a screen"
+            aria-label="Run a snippet or open a screen"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="paletteList"
+            aria-activedescendant={results[highlighted] && `palette-${results[highlighted].id}`}
             autoComplete="off"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -116,22 +129,28 @@ export function CommandPaletteModal() {
               else if (e.key === 'Escape') { e.preventDefault(); closeCommandPalette(); }
             }}
           />
+          <kbd aria-hidden="true">Esc</kbd>
         </div>
-        <div className="command-palette-list no-scrollbar" ref={listRef}>
+        <div className="command-palette-list" id="paletteList" role="listbox" aria-label="Results" ref={listRef}>
           {results.length === 0 ? (
-            <div className="command-palette-empty">No matches</div>
+            <div className="command-palette-empty">Nothing matches “{query.trim()}”.</div>
           ) : (
             results.map((item, i) => (
               <button
                 type="button"
                 key={item.id}
+                id={`palette-${item.id}`}
+                role="option"
+                aria-selected={i === highlighted}
+                tabIndex={-1}
                 className={'command-palette-item' + (i === highlighted ? ' highlighted' : '')}
                 onMouseEnter={() => setHighlighted(i)}
                 onClick={() => runItem(item)}
               >
                 {item.icon}
-                <span className="command-palette-item-label">{item.label}</span>
-                {item.hint && <span className="command-palette-item-hint">{item.hint}</span>}
+                <span className="command-palette-item-label cut">{item.label}</span>
+                {item.hint && <span className="command-palette-item-hint cut">{item.hint}</span>}
+                {i === highlighted && <kbd aria-hidden="true">↵</kbd>}
               </button>
             ))
           )}
