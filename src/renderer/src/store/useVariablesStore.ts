@@ -40,6 +40,10 @@ export function useVariablesStore(): VariablesState {
   return useStore();
 }
 
+export function useVariablesOpen(): boolean {
+  return useStore((s) => s.open);
+}
+
 /** What the dialog lists: the saved variables, then the rows added but still blank. */
 export function shownVariables(): Variable[] {
   return [...(state.variables as Variable[]), ...blankRows];

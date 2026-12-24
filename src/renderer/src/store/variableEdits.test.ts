@@ -27,7 +27,7 @@ describe('applyVariablePatches', () => {
 
 describe('messages', () => {
   it('names a name that no placeholder can match, a duplicate and a missing name', () => {
-    expect(nameProblem(v('a', 'my-server'), [])).toMatch(/\{\{my-server\}\} will not be filled in/);
+    expect(nameProblem(v('a', 'my server'), [])).toMatch(/\{\{my server\}\} will not be filled in/);
     const all = [v('a', 'x'), v('b', 'x')];
     expect(nameProblem(all[0], all)).toBeNull();
     expect(nameProblem(all[1], all)).toMatch(/only the first one is used/);

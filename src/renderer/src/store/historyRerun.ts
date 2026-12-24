@@ -6,6 +6,7 @@
 import type { HistoryEntry, Snippet, Variable } from '@shared/types';
 import { PLACEHOLDER_RE } from '../lib/utils';
 
+/** `snippet` with everything filled in; `steps` is null for a single command. */
 export type RerunPlan = { ok: true; snippet: Snippet; command: string; steps: string[] | null } | { ok: false; reason: string };
 
 const refuse = (reason: string): RerunPlan => ({ ok: false, reason });
@@ -47,9 +48,11 @@ export function planRerun(entry: HistoryEntry, snippets: Snippet[], variables: V
     });
   const command = fill(entry.command);
   const filledSteps = steps && steps.map(fill);
+  // The entry doesn't tell what was typed for these three, only variables can.
+  const filled: Snippet = { ...snippet, env: snippet.env && snippet.env.map((e) => ({ ...e, value: fill(e.value) })), cwd: snippet.cwd && fill(snippet.cwd), stdin: snippet.stdin && fill(snippet.stdin) };
   if (missing.size > 0) {
     const names = Array.from(missing, (name) => `{{${name}}}`).join(', ');
     return refuse(`There is no value for ${names}. Run the snippet from its card to fill it in, or save a global variable with that name.`);
   }
-  return { ok: true, snippet, command, steps: filledSteps };
+  return { ok: true, snippet: filled, command, steps: filledSteps };
 }

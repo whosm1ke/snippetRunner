@@ -28,6 +28,12 @@ describe('planRerun', () => {
     expect(reason(planRerun(entry({ command: 'ping {{host}}' }), [snippet({})], []))).toMatch(/no value for \{\{host\}\}/);
   });
 
+  it('fills in the environment, folder and stdin from variables, or refuses', () => {
+    const s = snippet({ env: [{ key: 'T', value: '{{t}}' }], cwd: 'C:\\{{t}}', stdin: '{{t}}' });
+    expect(planRerun(entry({}), [s], [variable('t', '1')])).toMatchObject({ ok: true, snippet: { env: [{ key: 'T', value: '1' }], cwd: 'C:\\1', stdin: '1' } });
+    expect(reason(planRerun(entry({}), [s], []))).toMatch(/no value for \{\{t\}\}/);
+  });
+
   it('runs a sequence as steps', () => {
     const seq = snippet({ steps: ['a {{t}}', 'b'] });
     expect(planRerun(entry({ command: 'a {{t}}\nb', stdoutPreview: '--- step 1 ---\n' }), [seq], [variable('t', '1\n2')])).toMatchObject({ ok: true, steps: ['a 1\n2', 'b'] });

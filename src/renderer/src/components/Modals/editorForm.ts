@@ -8,8 +8,8 @@
 // useFieldArray needs objects to carry its per-row key.
 import { z } from 'zod';
 import type { Snippet } from '@shared/types';
-import { VALID_SHELLS, VALID_SCHEDULE_TYPES } from '@shared/types';
-import { extractPlaceholders } from '../../lib/utils';
+import { SnippetSchema, VALID_SHELLS, VALID_SCHEDULE_TYPES } from '@shared/types';
+import { placeholdersOf } from '../shared/placeholderNames';
 import { tooLongMessage } from '../shared/tooLong';
 import { DEFAULT_SCHEDULE_FIELDS, buildSchedule, scheduleFieldsFrom, scheduleProblem } from '../shared/scheduleForm';
 
@@ -20,7 +20,6 @@ import { DEFAULT_SCHEDULE_FIELDS, buildSchedule, scheduleFieldsFrom, schedulePro
  * then run cut in half. editorForm.test.ts fails if the two ever disagree.
  */
 export const LIMITS = {
-  icon: 8,
   name: 200,
   tag: 50,
   cwd: 1000,
@@ -105,7 +104,9 @@ export const FormSchema = FormShape.superRefine((data, ctx) => {
   };
 
   report(['name'], data.name.trim() ? tooLongMessage(data.name.trim(), LIMITS.name) : 'Name is required');
-  report(['icon'], data.icon.trim().length > LIMITS.icon ? 'This emoji is too long to store — pick a simpler one' : null);
+  // Asked of the schema itself: it counts an emoji made of several parts as one character.
+  const icon = data.icon.trim();
+  report(['icon'], icon && SnippetSchema.parse({ icon }).icon !== icon ? 'Too long for an icon — use one emoji or a few letters' : null);
   report(['tag'], tooLongMessage(data.tag.trim(), LIMITS.tag));
   report(['cwd'], tooLongMessage(data.cwd.trim(), LIMITS.cwd));
   report(['notes'], tooLongMessage(data.notes.trim(), LIMITS.notes));
@@ -207,15 +208,20 @@ export function formFromSnippet(snippet: Snippet, candidates: Snippet[]): FormVa
   };
 }
 
-function commandText(data: FormValues): { command: string; steps: string[] | null } {
+function commandText(data: Pick<FormValues, 'multiStep' | 'command' | 'steps'>): { command: string; steps: string[] | null } {
   if (!data.multiStep) return { command: data.command.trim(), steps: null };
   const steps = data.steps.map((s) => s.value.trim()).filter(Boolean);
   return { command: steps.join('\n'), steps };
 }
 
-/** Fixed values for placeholders the command really has. A blank one means "use the global variable", not "the empty string". */
+/** Every placeholder the snippet would have if it were saved now. */
+export function formPlaceholders(data: Pick<FormValues, 'multiStep' | 'command' | 'steps' | 'env' | 'cwd' | 'stdinEnabled' | 'stdin'>): string[] {
+  return placeholdersOf({ ...commandText(data), env: data.env, cwd: data.cwd, stdin: data.stdinEnabled && !data.multiStep ? data.stdin : null });
+}
+
+/** Fixed values for placeholders the snippet really has. A blank one means "use the global variable", not "the empty string". */
 function usedParamValues(data: FormValues): Record<string, string> {
-  const names = extractPlaceholders(commandText(data).command);
+  const names = formPlaceholders(data);
   return Object.fromEntries(Object.entries(data.paramValues).filter(([name, value]) => names.includes(name) && value.trim() !== ''));
 }
 

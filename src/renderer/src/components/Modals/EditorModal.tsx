@@ -14,7 +14,7 @@ import { useForm, useFieldArray, Controller, get, type SubmitHandler } from 'rea
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Trash2 } from 'lucide-react';
 import type { ShellType, ScheduleType, Snippet } from '@shared/types';
-import { newId, extractPlaceholders } from '../../lib/utils';
+import { newId } from '../../lib/utils';
 import { showToast } from '../../lib/toast';
 import { DiscardChangesDialog } from '../shared/ConfirmDialog';
 import { Dialog } from '../shared/Dialog';
@@ -24,7 +24,7 @@ import { SnippetPickerField } from '../shared/SnippetPicker';
 import { FieldError } from '../shared/FieldError';
 import { InfoHint } from '../shared/InfoHint';
 import { NAME_RULE, unusablePlaceholders } from '../shared/placeholderNames';
-import { FormSchema, emptyForm, formFromSnippet, ownChainLoop, snippetFieldsFrom, type FormValues } from './editorForm';
+import { FormSchema, emptyForm, formFromSnippet, formPlaceholders, ownChainLoop, snippetFieldsFrom, type FormValues } from './editorForm';
 import { useEditorStore, closeModal, closeEditorNow, keepEditing, editorGuard } from '../../store/useEditorStore';
 import { state, ICON_PRESETS } from '../../../modules/state';
 import { changeSnippets } from '../shared/saveSnippets';
@@ -89,10 +89,7 @@ export function EditorModal() {
   const watchedCommand = watch('command');
   const watchedSteps = watch('steps');
   const paramValues = watch('paramValues');
-  // Union of both, regardless of the multiStep toggle's current position —
-  // simpler than branching on `multiStep` here, and harmless: whichever
-  // field isn't actually used at submit time just contributes no names.
-  const schedulePlaceholderNames = extractPlaceholders([watchedCommand, ...watchedSteps.map((s) => s.value)].join('\n'));
+  const schedulePlaceholderNames = formPlaceholders({ multiStep, stdinEnabled, command: watchedCommand, steps: watchedSteps, env: watch('env'), cwd: watch('cwd'), stdin: watch('stdin') });
   // An issue with a whole row list (path ['steps'], not ['steps', i, 'value'])
   // lands under .root: react-hook-form keeps the plain key for per-row errors.
   const errorOf = (path: string): string | undefined => get(errors, path)?.message;

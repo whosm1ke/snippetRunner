@@ -1,12 +1,20 @@
-// placeholderNames.ts — which names work as a {{placeholder}}. The app only
-// recognises Latin letters, digits and _ (PLACEHOLDER_RE in lib/utils.ts);
-// anything else is sent to the shell as typed, so {{my-server}} or {{сервер}}
-// looked like a placeholder and quietly wasn't one.
+// placeholderNames.ts — which {{placeholders}} a snippet has, and which names
+// only look like one. A name the app doesn't recognise (PLACEHOLDER_RE in
+// lib/utils.ts decides) is sent to the shell as typed, so {{api key}} looked
+// like a placeholder and quietly wasn't one.
+import type { Snippet } from '@shared/types';
+import { extractPlaceholders } from '../../lib/utils';
 
-export const NAME_RULE = 'Latin letters, digits and _';
+export const NAME_RULE = 'letters, digits, _ and - with no spaces';
+
+/** Every placeholder a run of this snippet fills in: in the command or steps, and in the environment values, folder and stdin that go with it. */
+export function placeholdersOf(s: Pick<Snippet, 'command' | 'steps' | 'env' | 'cwd' | 'stdin'>): string[] {
+  const text = s.steps && s.steps.length ? s.steps : [s.command];
+  return extractPlaceholders([...text, ...(s.env ?? []).map((e) => e.value), s.cwd ?? '', s.stdin ?? ''].join('\n'));
+}
 
 export function isUsableName(name: string): boolean {
-  return /^[a-zA-Z0-9_]+$/.test(name);
+  return extractPlaceholders(`{{${name}}}`)[0] === name;
 }
 
 /**

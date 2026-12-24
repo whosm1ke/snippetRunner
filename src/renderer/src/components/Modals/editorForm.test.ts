@@ -20,7 +20,6 @@ describe('limits', () => {
     ['name', LIMITS.name, (name) => ({ name }), (s) => s.name],
     ['tag', LIMITS.tag, (tag) => ({ tag }), (s) => s.tag],
     ['cwd', LIMITS.cwd, (cwd) => ({ cwd }), (s) => s.cwd],
-    ['icon', LIMITS.icon, (icon) => ({ icon }), (s) => s.icon],
     ['notes', LIMITS.notes, (notes) => ({ notes }), (s) => s.notes],
     ['command', LIMITS.command, (command) => ({ command }), (s) => s.command],
     ['stdin', LIMITS.stdin, (stdin) => ({ stdinEnabled: true, stdin }), (s) => s.stdin],
@@ -60,6 +59,11 @@ describe('limits', () => {
 });
 
 describe('what the form refuses', () => {
+  it('refuses an icon that would not be stored as typed', () => {
+    expect(problems({ icon: '\u{1F9D1}\u200D\u{1F4BB}' })).toEqual({});
+    expect(problems({ icon: 'too many letters' }).icon).toMatch(/one emoji/);
+  });
+
   it('needs a host for SSH, but only for SSH', () => {
     expect(problems({ shell: 'ssh', sshUsername: 'me' }).sshHost).toMatch(/required/);
     expect(problems({ shell: 'cmd', sshHost: '' })).toEqual({});
@@ -96,6 +100,13 @@ describe('formFromSnippet -> snippetFieldsFrom', () => {
     });
     const others = [{ id: 'b' }, { id: 'c' }] as Snippet[];
     expect(SnippetSchema.parse({ ...snippet, ...snippetFieldsFrom(formFromSnippet(snippet, others), snippet) })).toEqual(snippet);
+  });
+});
+
+describe('fixed values of a schedule', () => {
+  it('are kept for every placeholder a run fills in, and dropped for the rest', () => {
+    const fields = snippetFieldsFrom(form({ command: '{{a}}', env: [{ key: 'T', value: '{{b}}' }], cwd: '{{c}}', scheduleEnabled: true, paramValues: { a: '1', b: '2', c: '3', gone: '4', } }), null);
+    expect(fields.schedule?.paramValues).toEqual({ a: '1', b: '2', c: '3' });
   });
 });
 

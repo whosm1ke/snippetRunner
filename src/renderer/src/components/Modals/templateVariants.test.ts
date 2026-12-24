@@ -26,6 +26,11 @@ describe('generate variants', () => {
     expect(createVariants(snippet({ steps: ['a {{h}}', 'b {{p}}'] }), 'h', ['1'], '')[0].steps).toEqual(['a 1', 'b {{p}}']);
   });
 
+  it('fills in the environment, folder and stdin too', () => {
+    const [made] = createVariants(snippet({ command: 'x', env: [{ key: 'T', value: 'a-{{h}}' }], cwd: 'C:\\{{h}}', stdin: '{{h}}{{p}}' }), 'h', ['1'], '');
+    expect(made).toMatchObject({ env: [{ key: 'T', value: 'a-1' }], cwd: 'C:\\1', stdin: '1{{p}}' });
+  });
+
   it('refuses what storage would cut', () => {
     const long = 'x'.repeat(4999);
     expect(variantsProblem(createVariants(snippet({ command: '{{h}}' }), 'h', [long + 'yy'], 'short'))).toMatch(/5001 characters, the limit is 5000/);

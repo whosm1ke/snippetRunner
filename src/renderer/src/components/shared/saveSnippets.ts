@@ -15,13 +15,14 @@ import { state } from '../../../modules/state';
  * trying again doesn't add the same snippet twice.
  */
 export async function changeSnippets(change: (snippets: Snippet[]) => Snippet[]): Promise<void> {
-  const before = state.snippets;
-  const after = change(before);
-  state.snippets = after;
+  const list = state.snippets;
+  const before = [...list];
+  // In place: other parts of the window hold on to this array.
+  list.splice(0, list.length, ...change(before));
   try {
     await persistSnippets(); // emits 'snippets-changed' — cards/tags/favorites redraw themselves
   } catch (err) {
-    if (state.snippets === after) state.snippets = before;
+    if (state.snippets === list) list.splice(0, list.length, ...before);
     throw err;
   }
 }
