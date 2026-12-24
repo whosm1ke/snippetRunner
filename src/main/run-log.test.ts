@@ -54,6 +54,12 @@ describe('history of an unattended run', () => {
     expect(fs.readFileSync(HISTORY_FILE, 'utf8')).not.toContain('OTHER');
   });
 
+  it('is a finished run even when a captured value cannot be saved', async () => {
+    fs.mkdirSync(VARIABLES_FILE);
+    const snippet = sanitizeSnippet({ id: 's', name: 's', shell: 'node', command: "console.log('id: 7')", captures: [{ variable: 'id', pattern: '\\d+' }] });
+    expect(await runUnattended(snippet, 'scheduled', false)).toMatchObject({ exitCode: 0, skipped: false });
+  });
+
   it('still hides them while variables.json is locked', async () => {
     writeVariables([{ id: '1', name: 'token', value: 'S3CRET', secret: true }]);
     await runUnattended(sanitizeSnippet({ ...echo, command: '1' }), 'scheduled', false); // read once

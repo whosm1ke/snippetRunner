@@ -116,14 +116,20 @@ export async function executeSnippetOnce(snippet: Snippet): Promise<UnattendedRe
 export function applyCaptures(snippet: Snippet, combinedText: string): void {
   const captured = extractCapturesSafely(snippet.captures, combinedText);
   if (captured.length === 0) return;
-  updateVariables((variables) => {
-    for (const { name, value } of captured) {
-      const existing = variables.find((v) => v.name === name);
-      if (existing) existing.value = value;
-      else variables.push({ id: newId('var'), name, value, secret: false, computed: null });
-    }
-    return variables;
-  });
+  try {
+    updateVariables((variables) => {
+      for (const { name, value } of captured) {
+        const existing = variables.find((v) => v.name === name);
+        if (existing) existing.value = value;
+        else variables.push({ id: newId('var'), name, value, secret: false, computed: null });
+      }
+      return variables;
+    });
+  } catch (err) {
+    // Reported to the window by json-file.ts. The run itself did happen, so
+    // its caller must not see it as failed.
+    console.error('Could not save captured values:', err);
+  }
 }
 
 export interface UnattendedRunOutcome {
