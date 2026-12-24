@@ -30,6 +30,8 @@ export interface RunResult {
   stdout: string;
   stderr: string;
   code: number;
+  /** Why the app itself ended the run, or Windows never started it. `stderr` says it in words; this is for showing it as something other than an ordinary failure. */
+  stopReason?: 'time-limit' | 'output-limit' | 'not-elevated';
   debugInfo?: DebugInfo;
 }
 

@@ -20,6 +20,7 @@ import { runProcess, type ProcessOptions } from './run-process';
 import type { RunResult } from '@shared/types';
 
 const MARKER = '###SNIPPET_RUNNER_STDERR_MARKER###';
+const NOT_STARTED = 'not-started';
 // Windows allows 32,767 characters for the whole command line.
 const MAX_ENCODED_LENGTH = 30000;
 
@@ -68,9 +69,9 @@ export function outerScript(encodedInner: string, outFile: string, errFile: stri
     readBack('$outText', outFile),
     readBack('$errText', errFile),
     '} catch {',
-    // The UAC prompt itself was dismissed/denied: that's this run's own
-    // stderr, not a bare, unexplained exit 1.
-    '  $errText = $_.Exception.Message;',
+    // The UAC prompt itself was dismissed/denied, so the command never
+    // started: that's this run's own stderr, not an unexplained exit 1.
+    `  $errText = $_.Exception.Message; $code = '${NOT_STARTED}';`,
     '} finally {',
     `  Remove-Item -LiteralPath ${psQuote(outFile)},${psQuote(errFile)} -Force -ErrorAction SilentlyContinue;`,
     '}',
@@ -86,6 +87,9 @@ export function outerScript(encodedInner: string, outFile: string, errFile: stri
 export function parseOutput(text: string): RunResult | null {
   const parts = text.split(MARKER);
   if (parts.length !== 3) return null;
+  if (parts[2].trim() === NOT_STARTED) {
+    return { stdout: '', stderr: `${parts[1].trim()}\nTo run it, choose Yes when Windows asks.`.trim(), code: 1, stopReason: 'not-elevated' };
+  }
   const code = Number.parseInt(parts[2].trim(), 10);
   return { stdout: parts[0].trim(), stderr: parts[1].trim(), code: Number.isNaN(code) ? 1 : code };
 }
@@ -106,6 +110,6 @@ export async function runElevated(command: ElevatedCommand, options: Pick<Proces
   // The outer script was stopped or never ran, so it didn't clean up either.
   for (const file of [outFile, errFile]) fs.rm(file, { force: true }, () => {});
   if (result.notFound) return { stdout: '', stderr: 'Could not find powershell.exe.', code: 127 };
-  const note = result.stderr.includes('Stopped after') ? '\nIt may still be running as Administrator: that can\'t be stopped from here.' : '';
-  return { stdout: result.stdout, stderr: result.stderr + note, code: result.code || 1 };
+  const note = result.stopReason ? '\nIt may still be running as Administrator: that can\'t be stopped from here.' : '';
+  return { stdout: result.stdout, stderr: result.stderr + note, code: result.code || 1, stopReason: result.stopReason };
 }

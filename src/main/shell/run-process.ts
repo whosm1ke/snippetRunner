@@ -5,6 +5,7 @@
 // short must never look like one that finished.
 import { execFile, type ChildProcess } from 'node:child_process';
 import { killTree } from './kill-tree';
+import type { RunResult } from '@shared/types';
 
 export const TIME_LIMIT_MS = 10 * 60 * 1000;
 export const OUTPUT_LIMIT = 5 * 1024 * 1024; // per stream
@@ -27,6 +28,7 @@ export interface ProcessResult {
   code: number;
   /** There is no such program — the caller may try the next candidate. */
   notFound?: boolean;
+  stopReason?: RunResult['stopReason'];
 }
 
 const active = new Set<ChildProcess>();
@@ -46,6 +48,7 @@ export function runProcess(file: string, args: string[], options: ProcessOptions
 
   return new Promise((resolve) => {
     let stopNote = '';
+    let stopReason: RunResult['stopReason'];
     let done = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     // Our own copy of the output, for the one case execFile never calls back.
@@ -62,14 +65,16 @@ export function runProcess(file: string, args: string[], options: ProcessOptions
               stdout: result.stdout.slice(0, OUTPUT_LIMIT),
               stderr: [result.stderr.slice(0, OUTPUT_LIMIT).trimEnd(), stopNote].filter(Boolean).join('\n'),
               code: result.code || 1,
+              stopReason,
             }
           : result
       );
     };
 
-    const stop = (note: string): void => {
+    const stop = (reason: RunResult['stopReason'], note: string): void => {
       if (stopNote || done || !child) return;
       stopNote = note;
+      stopReason = reason;
       if (child.pid) void killTree(child.pid);
       setTimeout(() => finish({ ...seen, code: 1 }), KILL_GRACE_MS);
     };
@@ -104,12 +109,12 @@ export function runProcess(file: string, args: string[], options: ProcessOptions
       return;
     }
     active.add(child);
-    timer = setTimeout(() => stop(`Stopped after ${describeLimit(timeLimitMs)}: a normal run can't take longer. If this command is meant to keep running, turn on "Run as a background process" in the snippet's editor.`), timeLimitMs);
+    timer = setTimeout(() => stop('time-limit', `Stopped after ${describeLimit(timeLimitMs)}: a normal run can't take longer. If this command is meant to keep running, turn on "Run in the background" in the snippet's editor.`), timeLimitMs);
 
     for (const stream of ['stdout', 'stderr'] as const) {
       child[stream]?.on('data', (chunk: string) => {
         if (seen[stream].length <= OUTPUT_LIMIT) seen[stream] += chunk;
-        if (seen[stream].length > OUTPUT_LIMIT) stop('Output was cut at 5 MB, and the command was stopped.');
+        if (seen[stream].length > OUTPUT_LIMIT) stop('output-limit', 'Output was cut at 5 MB, and the command was stopped.');
       });
     }
 
