@@ -14,3 +14,16 @@ export function hotkeyProblem(accelerator: string): string | null {
   if (hasModifier || /^F([1-9]|1\d|2[0-4])$/i.test(key)) return null;
   return 'Use Ctrl, Alt or the Windows key in the shortcut: this key alone would stop working in every other program.';
 }
+
+const LABELS: Record<string, string> = {
+  Control: 'Ctrl', Super: 'Win', PageUp: 'Page Up', PageDown: 'Page Down',
+  numadd: 'Num +', numsub: 'Num -', nummult: 'Num *', numdiv: 'Num /', numdec: 'Num .',
+};
+
+/** 'Control+Shift+Space' -> 'Ctrl+Shift+Space', the way Windows programs write it. */
+export function hotkeyLabel(accelerator: string): string {
+  return accelerator
+    .split('+')
+    .map((part) => LABELS[part] ?? part.replace(/^num(\d)$/, 'Num $1'))
+    .join('+');
+}

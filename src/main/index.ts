@@ -53,9 +53,8 @@ function start(): void {
   ensureHistoryFile();
   registerIpcHandlers();
 
-  const appIcon = buildAppIcon();
-  createWindow(appIcon);
-  createTray(appIcon);
+  createWindow(buildAppIcon());
+  createTray();
 
   const appSettings = readAppSettings();
   // Try the user's saved/custom hotkey first, then fall back through the
@@ -81,7 +80,7 @@ function start(): void {
   initUpdater();
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow(appIcon);
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(buildAppIcon());
     else showWindow();
   });
 }

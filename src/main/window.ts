@@ -25,6 +25,8 @@ export function suppressNextBlurHide(ms = 2000): void {
   suppressBlurHideUntil = Date.now() + ms;
 }
 
+let hiddenByBlurAt = 0;
+
 // The size the user chose. Kept here rather than asked from the window: at a
 // display scale like 130% the window reports a size rounded to physical
 // pixels, and setting that again rounds it again — it used to grow by 2px on
@@ -153,6 +155,7 @@ export function createWindow(appIcon: NativeImage): BrowserWindow {
   mainWindow.on('blur', () => {
     if (Date.now() < suppressBlurHideUntil) return;
     if (mainWindow && !mainWindow.webContents.isDevToolsFocused()) {
+      if (mainWindow.isVisible()) hiddenByBlurAt = Date.now();
       hideWindow();
     }
   });
@@ -191,6 +194,12 @@ export function toggleWindow(): void {
   if (!mainWindow) return;
   if (mainWindow.isVisible()) hideWindow();
   else showWindow();
+}
+
+/** For the tray icon: clicking it takes the focus first, so by the time the click arrives an open window is already hidden — and a plain toggle would bring it straight back. */
+export function toggleFromTray(): void {
+  if (Date.now() - hiddenByBlurAt < 400) return;
+  toggleWindow();
 }
 
 export function getMainWindow(): BrowserWindow | null {

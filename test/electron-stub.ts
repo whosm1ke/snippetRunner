@@ -42,6 +42,8 @@ export class Notification {
   on() {}
 }
 
+export const nativeTheme = { shouldUseDarkColorsForSystemIntegratedUI: false, on: () => {} };
+
 export const nativeImage = {
   createFromBuffer: () => ({}),
   createEmpty: () => ({}),

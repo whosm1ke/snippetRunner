@@ -1,8 +1,7 @@
-// icon.ts — generates the tray/window icon at runtime as a small two-tone
-// circular PNG (hand-rolled encoder: raw RGBA scanlines + zlib + manual PNG
-// chunks/CRC32), so the app ships with zero external image assets.
+// icon.ts — draws the tray and window icon at runtime (own small PNG encoder:
+// raw RGBA scanlines + zlib + chunks), so the app ships no image files.
 import zlib from 'node:zlib';
-import { nativeImage, type NativeImage } from 'electron';
+import { nativeImage, nativeTheme, type NativeImage } from 'electron';
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -24,31 +23,51 @@ function pngChunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([len, typeBuf, data, crc]);
 }
 
-/** Builds a small two-tone circular PNG icon buffer (accent color badge). */
-export function buildIconPng(size = 32): Buffer {
-  const outer = [110, 139, 255, 255]; // accent
-  const inner = [186, 200, 255, 255]; // lighter core
-  const raw = Buffer.alloc((size * 4 + 1) * size);
-  const cx = size / 2;
-  const cy = size / 2;
-  const rOuter = size / 2 - 1;
-  const rInner = rOuter * 0.55;
+// The app's mark on a 32x32 grid: a rounded square, the rail with one stop on
+// it, and the row beside that stop. Drawn by measuring distances, so it is
+// sharp at any size. Keep in step with build/generate-icon.js:
+// icon.test.ts compares the two.
+const ACCENT = [61, 139, 217];
+const DARK = [27, 27, 26];
+const LIGHT = [242, 241, 238];
+const SAMPLES = 4; // per side of a pixel
 
+function inSquare(x: number, y: number): boolean {
+  const dx = Math.max(Math.abs(x - 16) - 7, 0);
+  const dy = Math.max(Math.abs(y - 16) - 7, 0);
+  return Math.hypot(dx, dy) <= 8;
+}
+
+function markColor(x: number, y: number, ground: number[], ink: number[]): number[] | null {
+  if (!inSquare(x, y)) return null;
+  const stop = Math.hypot(x - 10.5, y - 16);
+  if (stop < 3) return ground;
+  const rail = Math.hypot(x - 10.5, y - Math.min(Math.max(y, 5), 27));
+  if (stop <= 6 || rail <= 1.5) return ACCENT;
+  const row = Math.hypot(x - Math.min(Math.max(x, 19), 26), y - 16);
+  return row <= 1.5 ? ink : ground;
+}
+
+/** The mark as a PNG: dark with light ink, or the other way round for a dark taskbar. */
+export function buildIconPng(size = 32, onDark = false): Buffer {
+  const [ground, ink] = onDark ? [LIGHT, DARK] : [DARK, LIGHT];
+  const raw = Buffer.alloc((size * 4 + 1) * size); // each scanline starts with its filter type, 0 = none
   for (let y = 0; y < size; y++) {
-    const rowStart = y * (size * 4 + 1);
-    raw[rowStart] = 0; // filter type: None
     for (let x = 0; x < size; x++) {
-      const dx = x - cx + 0.5;
-      const dy = y - cy + 0.5;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const idx = rowStart + 1 + x * 4;
-      let px = [0, 0, 0, 0];
-      if (dist <= rInner) px = inner;
-      else if (dist <= rOuter) px = outer;
-      raw[idx] = px[0];
-      raw[idx + 1] = px[1];
-      raw[idx + 2] = px[2];
-      raw[idx + 3] = px[3];
+      const sum = [0, 0, 0];
+      let hits = 0;
+      for (let i = 0; i < SAMPLES * SAMPLES; i++) {
+        const sx = x + ((i % SAMPLES) + 0.5) / SAMPLES;
+        const sy = y + (Math.floor(i / SAMPLES) + 0.5) / SAMPLES;
+        const color = markColor((sx * 32) / size, (sy * 32) / size, ground, ink);
+        if (!color) continue;
+        hits++;
+        color.forEach((c, k) => { sum[k] += c; });
+      }
+      if (!hits) continue;
+      const at = y * (size * 4 + 1) + 1 + x * 4;
+      sum.forEach((c, k) => { raw[at + k] = Math.round(c / hits); });
+      raw[at + 3] = Math.round((hits / (SAMPLES * SAMPLES)) * 255);
     }
   }
 
@@ -67,9 +86,15 @@ export function buildIconPng(size = 32): Buffer {
   return Buffer.concat([signature, pngChunk('IHDR', ihdr), pngChunk('IDAT', idat), pngChunk('IEND', Buffer.alloc(0))]);
 }
 
+/** For the tray and the window. Windows picks the closest size, so a taskbar at 100, 125, 150 or 200 % each gets a drawing of its own instead of a stretched one. */
 export function buildAppIcon(): NativeImage {
   try {
-    return nativeImage.createFromBuffer(buildIconPng(32));
+    const onDark = nativeTheme.shouldUseDarkColorsForSystemIntegratedUI;
+    const icon = nativeImage.createEmpty();
+    for (const scaleFactor of [1, 1.25, 1.5, 2, 3]) {
+      icon.addRepresentation({ scaleFactor, buffer: buildIconPng(16 * scaleFactor, onDark) });
+    }
+    return icon;
   } catch (err) {
     console.error('Failed to build app icon, falling back to empty image:', err);
     return nativeImage.createEmpty();

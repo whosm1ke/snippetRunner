@@ -2,7 +2,7 @@
 // so the "currently active accelerator" is never tracked in two places.
 import { globalShortcut } from 'electron';
 import { toggleWindow } from './window';
-import { setTrayTooltip } from './tray';
+import { setTrayHotkey } from './tray';
 
 let currentHotkey: string | null = null;
 
@@ -19,7 +19,7 @@ export function registerHotkey(accelerator: string): boolean {
   try {
     if (globalShortcut.register(accelerator, toggleWindow)) {
       currentHotkey = accelerator;
-      setTrayTooltip(`Snippet Runner — ${accelerator} to toggle`);
+      setTrayHotkey(accelerator);
       return true;
     }
   } catch (err) {
@@ -34,6 +34,7 @@ export function registerHotkey(accelerator: string): boolean {
       console.error(err);
     }
   }
+  setTrayHotkey(currentHotkey);
   return false;
 }
 

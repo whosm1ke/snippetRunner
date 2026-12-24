@@ -6,10 +6,9 @@
 // src/main/icon.ts's tray/window icon can; electron-builder needs a real
 // .ico file on disk at pack time. Kept as a plain Node script (not
 // TypeScript — same reasoning as build/afterPack.js: electron-builder loads
-// build hooks directly, outside the Vite/tsc pipeline) that draws the exact
-// same accent-color circle badge src/main/icon.ts draws at runtime, so the
-// packaged .exe's icon matches the tray/window icon instead of falling back
-// to Electron's own default — see the `beforePack` wiring in package.json.
+// build hooks directly, outside the Vite/tsc pipeline) that draws the same
+// mark src/main/icon.ts draws at runtime, so the packaged .exe's icon matches
+// the tray/window icon instead of falling back to Electron's own default — see the `beforePack` wiring in package.json.
 'use strict';
 
 const fs = require('node:fs');
@@ -36,48 +35,50 @@ function pngChunk(type, data) {
   return Buffer.concat([len, typeBuf, data, crc]);
 }
 
-// Same two-tone circle badge as src/main/icon.ts's buildIconPng(), plus a
-// one-pixel antialiased edge — src/main/icon.ts's hard edge is fine at the
-// small tray-icon size it's actually used at, but the same math blown up to
-// a 256×256 installer/taskbar icon made the aliasing genuinely visible, so
-// this version softens both the outer and inner circle edges via a linear
-// falloff over ~1 source pixel (scaled with `size`) before either is used.
-function buildIconPng(size) {
-  const outer = [110, 139, 255]; // accent
-  const inner = [186, 200, 255]; // lighter core
-  const raw = Buffer.alloc((size * 4 + 1) * size);
-  const cx = size / 2;
-  const cy = size / 2;
-  const rOuter = size / 2 - 1;
-  const rInner = rOuter * 0.55;
-  const feather = Math.max(0.75, size / 64);
+// The app's mark on a 32x32 grid: a rounded square, the rail with one stop on
+// it, and the row beside that stop. Drawn by measuring distances, so it is
+// sharp at any size. Keep in step with src/main/icon.ts:
+// icon.test.ts compares the two.
+const ACCENT = [61, 139, 217];
+const DARK = [27, 27, 26];
+const LIGHT = [242, 241, 238];
+const SAMPLES = 4; // per side of a pixel
 
-  function coverage(dist, r) {
-    if (dist <= r - feather) return 1;
-    if (dist >= r + feather) return 0;
-    return (r + feather - dist) / (2 * feather);
-  }
+function inSquare(x, y) {
+  const dx = Math.max(Math.abs(x - 16) - 7, 0);
+  const dy = Math.max(Math.abs(y - 16) - 7, 0);
+  return Math.hypot(dx, dy) <= 8;
+}
 
+function markColor(x, y, ground, ink) {
+  if (!inSquare(x, y)) return null;
+  const stop = Math.hypot(x - 10.5, y - 16);
+  if (stop < 3) return ground;
+  const rail = Math.hypot(x - 10.5, y - Math.min(Math.max(y, 5), 27));
+  if (stop <= 6 || rail <= 1.5) return ACCENT;
+  const row = Math.hypot(x - Math.min(Math.max(x, 19), 26), y - 16);
+  return row <= 1.5 ? ink : ground;
+}
+
+function buildIconPng(size, onDark = false) {
+  const [ground, ink] = onDark ? [LIGHT, DARK] : [DARK, LIGHT];
+  const raw = Buffer.alloc((size * 4 + 1) * size); // each scanline starts with its filter type, 0 = none
   for (let y = 0; y < size; y++) {
-    const rowStart = y * (size * 4 + 1);
-    raw[rowStart] = 0; // filter type: None
     for (let x = 0; x < size; x++) {
-      const dx = x - cx + 0.5;
-      const dy = y - cy + 0.5;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const idx = rowStart + 1 + x * 4;
-      const outerCov = coverage(dist, rOuter);
-      const innerCov = coverage(dist, rInner);
-      // Blend inner-over-outer-over-transparent by coverage, matching the
-      // original's inner-circle-wins-inside-outer-circle layering.
-      const a = outerCov;
-      const rC = inner[0] * innerCov + outer[0] * (1 - innerCov);
-      const gC = inner[1] * innerCov + outer[1] * (1 - innerCov);
-      const bC = inner[2] * innerCov + outer[2] * (1 - innerCov);
-      raw[idx] = Math.round(rC);
-      raw[idx + 1] = Math.round(gC);
-      raw[idx + 2] = Math.round(bC);
-      raw[idx + 3] = Math.round(a * 255);
+      const sum = [0, 0, 0];
+      let hits = 0;
+      for (let i = 0; i < SAMPLES * SAMPLES; i++) {
+        const sx = x + ((i % SAMPLES) + 0.5) / SAMPLES;
+        const sy = y + (Math.floor(i / SAMPLES) + 0.5) / SAMPLES;
+        const color = markColor((sx * 32) / size, (sy * 32) / size, ground, ink);
+        if (!color) continue;
+        hits++;
+        color.forEach((c, k) => { sum[k] += c; });
+      }
+      if (!hits) continue;
+      const at = y * (size * 4 + 1) + 1 + x * 4;
+      sum.forEach((c, k) => { raw[at + k] = Math.round(c / hits); });
+      raw[at + 3] = Math.round((hits / (SAMPLES * SAMPLES)) * 255);
     }
   }
 
@@ -124,7 +125,7 @@ function buildIco(sizes) {
 
 function generate() {
   const outPath = path.join(__dirname, 'icon.ico');
-  const ico = buildIco([16, 32, 48, 256]);
+  const ico = buildIco([16, 20, 24, 32, 48, 64, 256]);
   fs.writeFileSync(outPath, ico);
   console.log(`generate-icon: wrote ${outPath} (${ico.length} bytes)`);
   return outPath;
