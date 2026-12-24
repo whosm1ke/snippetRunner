@@ -3,7 +3,7 @@
 // groups and pipelines use it, its schedule, how often it ran and its ID. The
 // place that answers "what breaks if I delete this?".
 import { useEffect, useState, type ReactNode } from 'react';
-import { Copy, Layers, Link2, Waypoints } from 'lucide-react';
+import { Layers, Link2, Waypoints } from 'lucide-react';
 import type { Snippet, Group, Pipeline } from '@shared/types';
 import { SHELL_LABELS, timeAgo, timeUntil } from '../../lib/utils';
 import { lastRunOf } from '../../lib/lastRuns';
@@ -15,10 +15,9 @@ import { groupsForSnippet, openGroupEditor } from '../../store/useGroupsStore';
 import { openPipelineEditorByIdFrom } from '../../store/usePipelinesStore';
 import { useSnippetsVersion } from '../../store/useSnippetsVersion';
 import { closeAllScreens } from '../../lib/screens';
-import { showToast } from '../../lib/toast';
 import { DetailsRow as Row } from '../shared/DetailsRow';
 import { Dialog } from '../shared/Dialog';
-import { IconButton } from '../shared/IconButton';
+import { CopyButton } from '../shared/CopyButton';
 
 function Link({ icon, name, tip, onClick }: { icon: ReactNode; name: string; tip?: string; onClick: () => void }) {
   return (
@@ -125,7 +124,7 @@ function DetailsView({ snippet }: { snippet: Snippet }) {
         <Row label="Snippet ID">
           <span className="details-id">
             <span className="mono">{snippet.id}</span>
-            <IconButton label="Copy ID" hint="Copy ID, to run it over HTTP" onClick={async () => { await window.electronAPI.copyText(snippet.id); showToast('Snippet ID copied', 'success'); }}><Copy /></IconButton>
+            <CopyButton label="Copy ID" hint="Copy ID, to run it over HTTP" text={snippet.id} />
           </span>
         </Row>
       </div>
