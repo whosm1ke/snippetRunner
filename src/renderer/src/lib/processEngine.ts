@@ -207,13 +207,24 @@ export async function startBackground(snippet: Snippet, values: Record<string, s
     .startProcess({ snippetId: snippet.id, command, cwd, shell, env, stdin, ssh, autoRestart })
     .catch((err) => ({ ok: false, error: errorText(err) }));
   if (res.ok) return;
-  setStatus(snippet.id, 'error');
+  setStatus(snippet.id, (await liveStatus(snippet.id)) ?? 'error');
   showToast(res.error || 'Could not start the process', 'error');
 }
 
+/** The status of this snippet's process if main has one alive, otherwise null. */
+async function liveStatus(snippetId: string): Promise<ProcessStatusValue | null> {
+  const found = (await window.electronAPI.listProcesses()).find((p) => p.snippetId === snippetId);
+  return found && isRunningStatus(found.status) ? found.status : null;
+}
+
 export async function stopBackground(snippet: Snippet): Promise<void> {
-  const res = await window.electronAPI.stopProcess(snippet.id);
-  if (!res.ok) showToast(res.error || 'Could not stop the process', 'error');
+  const res = await window.electronAPI.stopProcess(snippet.id).catch((err) => ({ ok: false, error: errorText(err) }));
+  // Main reports "stopped" when the process exits. Between a crash and its
+  // automatic restart there is no process and so no such report; the card
+  // would keep offering a Stop button with nothing left to stop. So ask.
+  const live = await liveStatus(snippet.id);
+  if (!live && isProcessRunning(snippet.id)) setStatus(snippet.id, 'stopped');
+  if (live && !res.ok) showToast(res.error || 'Could not stop the process', 'error');
 }
 
 export async function restartBackground(snippet: Snippet): Promise<void> {
