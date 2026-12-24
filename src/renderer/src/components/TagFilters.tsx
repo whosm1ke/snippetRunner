@@ -5,7 +5,7 @@ import { useSnippetsVersion } from '../store/useSnippetsVersion';
 import { state } from '../../modules/state';
 import { dom } from '../../modules/dom';
 import { wheelSideways } from '../lib/wheelSideways';
-import { refresh } from '../lib/listView';
+import { refresh, scrollToSelected } from '../lib/listView';
 
 export function TagFilters() {
   useSnippetsVersion();
@@ -27,9 +27,12 @@ export function TagFilters() {
         key={label}
         className={active ? 'tag-chip active' : 'tag-chip'}
         aria-pressed={active}
-        onClick={() => {
+        onClick={(e) => {
           state.activeTag = active ? null : tag;
           refresh();
+          scrollToSelected();
+          // Left on the chip, Enter would press that again instead of running the open row. `detail` is 0 when it was pressed with a key.
+          if (e.detail > 0) dom.searchInput.focus();
         }}
       >
         {label} <span className="chip-count">{state.snippetsStatus === 'ready' ? count : ''}</span>

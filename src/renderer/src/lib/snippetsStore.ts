@@ -147,6 +147,7 @@ export function isReorderable(searchValue: string): boolean {
 }
 
 let lastQuery = '';
+let lastTag: string | null = null;
 
 /** Recomputes state.filtered/selectedIndex from state.snippets + the current filters. Does not render — SnippetList.tsx does that on 'snippets-changed' (via refresh()) or when called directly after a filter-only UI change (search/tag/sort/group). */
 export function applyFilter(searchValue: string): void {
@@ -176,8 +177,10 @@ export function applyFilter(searchValue: string): void {
 
   const previous = { id: state.filtered[state.selectedIndex]?.id ?? null, index: state.selectedIndex };
   state.filtered = list;
-  state.selectedIndex = nextSelectedIndex(list.map((s) => s.id), previous, query !== lastQuery);
+  const changed = query !== lastQuery ? 'search' : state.activeTag !== lastTag ? 'tag' : null;
+  state.selectedIndex = nextSelectedIndex(list.map((s) => s.id), previous, changed);
   lastQuery = query;
+  lastTag = state.activeTag;
 }
 
 export async function togglePin(id: string): Promise<void> {
