@@ -363,7 +363,7 @@ body {
 }
 
 .combobox-item:hover,
-.combobox-item:focus-visible {
+.combobox-item.highlighted {
   background: var(--surface-hover);
 }
 
@@ -3440,6 +3440,7 @@ select.field-input {
 }
 
 .pipeline-picker-menu {
+  outline: none; /* takes focus itself when there's nothing to search */
   display: flex;
   flex-direction: column;
   /* Sized to its own content (the tag-chip row is usually the widest part)

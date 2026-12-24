@@ -25,6 +25,7 @@ import { createPortal } from 'react-dom';
 import { Pencil } from 'lucide-react';
 import type { Snippet } from '@shared/types';
 import { snippetIcon } from '../../lib/utils';
+import { keepTabInside } from './dialogFocus';
 
 export interface PickerItem {
   id: string;
@@ -80,6 +81,8 @@ export function SnippetPickerMenu({ picker, onClose }: { picker: SnippetPickerSt
   const idRef = useRef(`snippetPickerMenu-${++pickerMenuIdCounter}`);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const { query, setQuery, activeTag, setActiveTag, tags, visible } = useSnippetFilter(picker.items);
+  // Where to put focus back when this menu closes from the keyboard or by a pick.
+  const openerRef = useRef(document.activeElement);
 
   // Reposition whenever the *content* height changes too (typing a query or
   // picking a tag can shrink the list a lot), not just on first mount —
@@ -95,6 +98,14 @@ export function SnippetPickerMenu({ picker, onClose }: { picker: SnippetPickerSt
     });
   }, [picker, query, activeTag]);
 
+  // Not autoFocus: the menu mounts with `visibility: hidden` until it's been
+  // positioned, and a hidden element can't take focus. Focus has to end up in
+  // here even with nothing to search, or Escape would go to the dialog behind.
+  const placed = pos !== null;
+  useEffect(() => {
+    if (placed) (menuRef.current?.querySelector('input') ?? menuRef.current)?.focus({ preventScroll: true });
+  }, [placed]);
+
   useEffect(() => {
     function onDocMouseDown(e: MouseEvent) {
       if (!(e.target as HTMLElement).closest(`#${idRef.current}`)) onClose();
@@ -103,9 +114,14 @@ export function SnippetPickerMenu({ picker, onClose }: { picker: SnippetPickerSt
     return () => document.removeEventListener('mousedown', onDocMouseDown, true);
   }, [onClose]);
 
+  function closeAndReturnFocus() {
+    onClose();
+    if (openerRef.current instanceof HTMLElement && openerRef.current.isConnected) openerRef.current.focus({ preventScroll: true });
+  }
+
   function pick(id: string) {
     picker.onPick(id);
-    onClose();
+    closeAndReturnFocus();
   }
 
   // Portaled straight to <body> rather than rendered in place: this menu is
@@ -127,6 +143,7 @@ export function SnippetPickerMenu({ picker, onClose }: { picker: SnippetPickerSt
       ref={menuRef}
       className="context-menu pipeline-picker-menu"
       id={idRef.current}
+      tabIndex={-1}
       style={pos ? { left: pos.left, top: pos.top, visibility: 'visible' } : { visibility: 'hidden' }}
       onKeyDown={(e) => {
         // Stops Escape from also reaching keyboard.ts's document-level
@@ -134,8 +151,11 @@ export function SnippetPickerMenu({ picker, onClose }: { picker: SnippetPickerSt
         // isXOpen() check matches first (the screen/modal this picker was
         // opened from), closing that entirely instead of just this menu.
         e.stopPropagation();
-        if (e.key === 'Escape') { onClose(); return; }
-        if (e.key === 'Enter' && visible.length > 0) { e.preventDefault(); pick(visible[0].id); }
+        if (e.key === 'Escape') closeAndReturnFocus();
+        else if (e.key === 'Tab') keepTabInside(e.nativeEvent, e.currentTarget);
+        // Enter takes the first match only from the search box. On a chip or
+        // an item it has to press that button, not pick a different snippet.
+        else if (e.key === 'Enter' && e.target instanceof HTMLInputElement && visible.length > 0) { e.preventDefault(); pick(visible[0].id); }
       }}
     >
       {picker.items.length > 0 && (
@@ -144,7 +164,6 @@ export function SnippetPickerMenu({ picker, onClose }: { picker: SnippetPickerSt
           className="field-input pipeline-picker-search"
           placeholder="Search by name, tag, or command…"
           autoComplete="off"
-          autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />

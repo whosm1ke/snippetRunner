@@ -18,10 +18,12 @@
 // of writing, and pulling in Popover for just "a panel anchored directly
 // below an input, no viewport-flip needed" would be more dependency than
 // this warrants. Positioning is a plain `position: absolute` panel under a
-// `position: relative` wrapper (see .combobox* in style.css) — the same
-// "anchor a floating panel with plain CSS + an outside-mousedown listener"
-// shape as PipelinesModal.tsx's SnippetPickerMenu, just styled differently.
-import { useEffect, useRef, useState } from 'react';
+// `position: relative` wrapper (see .combobox* in style.css).
+//
+// Focus stays in the input the whole time: the arrow keys only move a
+// highlight (aria-activedescendant), so Tab goes straight to the next field
+// instead of through every suggestion, and leaving the input closes the panel.
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { ReactNode } from 'react';
 
 export interface ComboboxOption {
@@ -43,53 +45,84 @@ interface ThemedComboboxProps {
 
 export function ThemedCombobox({ id, value, onChange, options, placeholder, emptyLabel = 'No matches', className }: ThemedComboboxProps) {
   const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onDocMouseDown(e: MouseEvent) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener('mousedown', onDocMouseDown);
-    return () => document.removeEventListener('mousedown', onDocMouseDown);
-  }, [open]);
+  const [highlighted, setHighlighted] = useState(-1); // -1: nothing, Enter leaves the typed text alone
+  const listRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
 
   const query = value.trim().toLowerCase();
   const filtered = query ? options.filter((o) => (o.filterText ?? o.value).toLowerCase().includes(query)) : options;
+  const showList = open && options.length > 0;
+  const optionId = (i: number) => `${listId}-${i}`;
+
+  useEffect(() => {
+    if (highlighted >= 0) listRef.current?.children[highlighted]?.scrollIntoView({ block: 'nearest' });
+  }, [highlighted]);
+
+  function show(isOpen: boolean) {
+    setOpen(isOpen);
+    setHighlighted(-1);
+  }
+
+  function pick(option: ComboboxOption) {
+    onChange(option.value);
+    show(false);
+  }
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.key === 'Escape' && showList) {
+      e.stopPropagation(); // only the suggestions close, not the form around them (lib/keyboard.ts)
+      show(false);
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!open) { show(true); return; }
+      if (filtered.length === 0) return;
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      setHighlighted((i) => (i < 0 ? (step > 0 ? 0 : filtered.length - 1) : (i + step + filtered.length) % filtered.length));
+    } else if (e.key === 'Enter' && showList && filtered[highlighted]) {
+      e.preventDefault();
+      pick(filtered[highlighted]);
+    }
+  }
 
   return (
-    <div className={'combobox' + (className ? ` ${className}` : '')} ref={wrapRef}>
+    <div className={'combobox' + (className ? ` ${className}` : '')}>
       <input
         type="text"
         id={id}
         className="field-input"
         placeholder={placeholder}
         autoComplete="off"
+        role="combobox"
+        aria-expanded={showList}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={showList && highlighted >= 0 ? optionId(highlighted) : undefined}
         value={value}
-        onFocus={() => setOpen(true)}
+        onFocus={() => show(true)}
+        onBlur={() => show(false)}
+        onKeyDown={onKeyDown}
         onChange={(e) => {
           onChange(e.target.value);
-          setOpen(true);
+          show(true);
         }}
       />
-      {open && options.length > 0 && (
-        <div className="combobox-content select-content">
-          <div className="combobox-viewport select-viewport no-scrollbar">
+      {showList && (
+        // Keeps focus in the input while the mouse is used here — its onBlur would otherwise remove the list before the click lands.
+        <div className="combobox-content select-content" onMouseDown={(e) => e.preventDefault()}>
+          <div className="combobox-viewport select-viewport no-scrollbar" id={listId} role="listbox" ref={listRef}>
             {filtered.length === 0 ? (
               <div className="combobox-empty">{emptyLabel}</div>
             ) : (
-              filtered.map((o) => (
+              filtered.map((o, i) => (
                 <button
                   type="button"
                   key={o.value}
-                  className="select-item combobox-item"
-                  // Fires before the input's onBlur/the outside-mousedown
-                  // handler above would otherwise close this first.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    onChange(o.value);
-                    setOpen(false);
-                  }}
+                  id={optionId(i)}
+                  role="option"
+                  aria-selected={i === highlighted}
+                  tabIndex={-1}
+                  className={'select-item combobox-item' + (i === highlighted ? ' highlighted' : '')}
+                  onClick={() => pick(o)}
                 >
                   {o.label}
                 </button>

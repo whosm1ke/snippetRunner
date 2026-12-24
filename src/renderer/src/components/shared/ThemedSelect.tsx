@@ -33,7 +33,8 @@ export function ThemedSelect<T extends string>({ value, onChange, options, id }:
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal>
-        <Select.Content className="select-content" position="popper" sideOffset={4}>
+        {/* Radix closes the list on Escape but lets the key travel on, and lib/keyboard.ts would then close the whole dialog the list belongs to. */}
+        <Select.Content className="select-content" position="popper" sideOffset={4} onEscapeKeyDown={(e) => e.stopPropagation()}>
           <Select.Viewport className="select-viewport">
             {options.map((o) => (
               <Select.Item key={o.value} value={o.value} className="select-item">
