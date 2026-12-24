@@ -1,6 +1,6 @@
 // GroupsModal.tsx — the Groups screen: saved sets of snippets that run
 // together. Editing one is a dialog of its own (GroupEditorModal.tsx).
-import { ArrowLeft, Clock, CopyPlus, Info, Layers, Pencil, Play, Plus, RotateCcw, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Clock, CopyPlus, Info, Layers, Pencil, Play, Plus, RotateCcw, TriangleAlert } from 'lucide-react';
 import type { Group } from '@shared/types';
 import { newId, timeAgo } from '../../lib/utils';
 import { NO_NAME } from '../../lib/pipelineText';
@@ -48,7 +48,8 @@ function GroupRow({ group, first, last }: { group: Group; first: boolean; last: 
           {group.schedule?.enabled && <span className="card-badge" role="img" aria-label="Runs on a schedule" data-tip={`Runs ${scheduleDescription(group.schedule)}`}><Clock /></span>}
           <span className="spacer" />
           <span className="entry-meta cut">{group.runCount > 0 ? `ran ${group.runCount === 1 ? 'once' : `${group.runCount} times`}, ${timeAgo(group.lastRunAt)}` : 'not run yet'}</span>
-          <button type="button" className="btn entry-run" onClick={() => runGroup(group)}><Play fill="currentColor" stroke="none" /><span>Run</span></button>
+          <button type="button" className="btn entry-run" data-tip="Run all in the saved order" onClick={() => runGroup(group)}><Play fill="currentColor" stroke="none" /><span>Run</span></button>
+          <IconButton label="Set order and run…" className="entry-run-more" onClick={() => runGroup(group, true)}><ChevronDown /></IconButton>
           <button type="button" className="btn icon-when-narrow" aria-label="Edit" data-tip="Edit" onClick={() => openGroupEditor(group)}><Pencil /><span>Edit</span></button>
           <IconButton label="Duplicate" onClick={() => void duplicateGroup(group)}><CopyPlus /></IconButton>
           <IconButton label="Details" hint="Details: ID, schedule, snippets and their IDs" onClick={() => openGroupDetails(group)}><Info /></IconButton>

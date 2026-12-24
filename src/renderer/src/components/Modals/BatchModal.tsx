@@ -1,7 +1,7 @@
 // BatchModal.tsx — running several snippets, a group or a pipeline: first the
 // dialog that asks in which order and how (not for a pipeline, which says so
 // itself), then the results over the whole window (RunResults.tsx).
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -99,7 +99,8 @@ const MODES: { mode: BatchMode; label: string }[] = [
   { mode: 'parallel', label: 'All at once' },
 ];
 
-function ConfigView() {
+/** Starting what is in the store, after a form for its {{placeholders}} if it has any. `onCancel` is called when that form is closed. */
+function useStartBatch(onCancel?: () => void) {
   const { title, order, mode, stopOnError } = useBatchStore();
   /** The {{placeholders}} it is asking values for, while it does. */
   const [asking, setAsking] = useState<string[] | null>(null);
@@ -126,6 +127,39 @@ function ConfigView() {
     setAsking(names);
   }
 
+  const valuesDialog = asking && (
+    <ValuesDialog
+      title={title}
+      names={asking}
+      usedBy={collectPlaceholdersUsedBy(order)}
+      onCancel={() => {
+        setAsking(null);
+        onCancel?.();
+      }}
+      onRun={(values) => {
+        setAsking(null);
+        void runNow(values);
+      }}
+    />
+  );
+  return { start, valuesDialog };
+}
+
+/** A saved group: its order is saved with it, so its Run just runs. */
+function StartAtOnce() {
+  const { start, valuesDialog } = useStartBatch(closeBatchModal);
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void start();
+  });
+  return valuesDialog;
+}
+
+function ConfigView() {
+  const { title, order, mode, stopOnError } = useBatchStore();
+  const { start, valuesDialog } = useStartBatch();
   return (
     <>
       <div className="modal-title-row">
@@ -148,25 +182,15 @@ function ConfigView() {
         <button type="button" className="btn" onClick={closeBatchModal}>Cancel</button>
         <button type="button" className="btn btn-primary" onClick={() => void start()}><Play fill="currentColor" stroke="none" /><span>Run</span></button>
       </div>
-      {asking && (
-        <ValuesDialog
-          title={title}
-          names={asking}
-          usedBy={collectPlaceholdersUsedBy(order)}
-          onCancel={() => setAsking(null)}
-          onRun={(values) => {
-            setAsking(null);
-            void runNow(values);
-          }}
-        />
-      )}
+      {valuesDialog}
     </>
   );
 }
 
 export function BatchModal() {
-  const { open, view } = useBatchStore();
+  const { open, view, atOnce } = useBatchStore();
   if (!open) return null;
+  if (atOnce && view === 'config') return <StartAtOnce />;
   // The results are a dialog of their own, which takes the focus off the
   // "Run" that opened it — Enter would otherwise press that one again.
   return view === 'results' ? (

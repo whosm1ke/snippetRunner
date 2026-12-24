@@ -6,7 +6,7 @@ import type { Snippet, Group } from '@shared/types';
 import { showToast } from '../../lib/toast';
 import { NO_NAME } from '../../lib/pipelineText';
 import { bumpSnippetsVersion } from '../../store/useSnippetsVersion';
-import { openBatchConfig, useBatchStore } from '../../store/useBatchStore';
+import { openBatchConfig, runBatchAtOnce, useBatchStore } from '../../store/useBatchStore';
 import { state } from '../../../modules/state';
 
 // The group whose members are in the batch dialog, not started yet.
@@ -16,14 +16,15 @@ export function groupMembers(group: Group): Snippet[] {
   return group.snippetIds.map((id) => state.snippets.find((s) => s.id === id)).filter((s): s is Snippet => Boolean(s));
 }
 
-export function runGroup(group: Group): void {
+/** In the order saved in the group, or — with `choose` — after asking for another one. */
+export function runGroup(group: Group, choose = false): void {
   const members = groupMembers(group);
   if (members.length === 0) {
     showToast('This group has no snippets left to run. Edit it first.', 'error');
     return;
   }
   waitingToStart = group.id;
-  openBatchConfig(members, group.name || NO_NAME.group);
+  (choose ? openBatchConfig : runBatchAtOnce)(members, group.name || NO_NAME.group);
 }
 
 async function countRun(groupId: string): Promise<void> {

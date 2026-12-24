@@ -38,6 +38,8 @@ export interface BatchRow {
 interface BatchState {
   open: boolean;
   view: 'config' | 'results';
+  /** It starts without asking for an order or a mode. */
+  atOnce: boolean;
   /** What is being run: a group's or pipeline's name, or "Batch run". */
   title: string;
   order: Snippet[];
@@ -56,6 +58,7 @@ export const BATCH_TITLE = 'Batch run';
 const useStore = create<BatchState>(() => ({
   open: false,
   view: 'config',
+  atOnce: false,
   title: BATCH_TITLE,
   order: [],
   mode: 'sequential',
@@ -92,7 +95,13 @@ export function isBatchRunning(): boolean {
 
 /** Opens the "in which order, one by one or all at once" dialog for `list`. `title` is the group's name, if it is one. */
 export function openBatchConfig(list: Snippet[], title: string = BATCH_TITLE): void {
-  useStore.setState({ title, order: list.slice(), mode: 'sequential', stopOnError: false, view: 'config', open: true });
+  useStore.setState({ title, order: list.slice(), mode: 'sequential', stopOnError: false, view: 'config', atOnce: false, open: true });
+}
+
+/** Runs `list` in the order it is in; all that can still be asked for is values. BatchModal.tsx does it. */
+export function runBatchAtOnce(list: Snippet[], title: string): void {
+  openBatchConfig(list, title);
+  useStore.setState({ atOnce: true });
 }
 
 export function setBatchMode(mode: BatchMode): void {
