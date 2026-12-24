@@ -15,7 +15,9 @@ import { state } from '../../../modules/state';
 import { openModal } from '../../store/useEditorStore';
 import { groupsForSnippet, openGroupEditor } from '../../store/useGroupsStore';
 import { openPipelineEditorByIdFrom } from '../../store/usePipelinesStore';
+import { useSnippetsVersion } from '../../store/useSnippetsVersion';
 import { closeAllScreens } from '../../lib/screens';
+import { showToast } from '../../lib/toast';
 import { DetailsRow as Row } from '../shared/DetailsRow';
 import { Dialog } from '../shared/Dialog';
 
@@ -63,7 +65,10 @@ function PipelineLink({ pipeline, originId }: { pipeline: Pipeline; originId: st
       className="details-link-btn"
       title={pipeline.description || undefined}
       onClick={() => {
-        hideDetailsForNavigation(originId);
+        // Closed for good, not hidden for the next editor that closes: the way
+        // back is the `returnTo` below. Hidden, Details popped up over the
+        // canvas as soon as a step's own snippet editor was closed.
+        closeDetails();
         closeAllScreens(); // see GroupLink's own comment just above
         void openPipelineEditorByIdFrom(pipeline.id, { screen: 'details', snippetId: originId });
       }}
@@ -74,18 +79,21 @@ function PipelineLink({ pipeline, originId }: { pipeline: Pipeline; originId: st
 }
 
 export function DetailsModal() {
-  const { snippet } = useDetailsStore();
+  useSnippetsVersion(); // redraws when a scheduled run changes the stats shown here
+  const opened = useDetailsStore().snippet;
+  const snippet = opened && ((state.snippets as Snippet[]).find((s) => s.id === opened.id) ?? opened);
+  const snippetId = snippet?.id;
   // Fetched fresh each time Details opens for a snippet rather than kept on
   // the shared state.ts object — pipelines aren't preloaded at app boot the
   // way groups are (nothing else needs them that early), so this is the one
   // place that needs them and the cheapest way to get a current list.
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   useEffect(() => {
-    if (!snippet) return;
+    if (!snippetId) return;
     let cancelled = false;
     window.electronAPI.getPipelines().then((p) => { if (!cancelled) setPipelines(p); });
     return () => { cancelled = true; };
-  }, [snippet]);
+  }, [snippetId]);
 
   if (!snippet) return null;
 
@@ -130,7 +138,7 @@ export function DetailsModal() {
         <Row label="Runs before it">{before ? <SnippetLink target={before} originId={snippet.id} /> : '— (none)'}</Row>
         <Row label="Runs after it">{after ? <SnippetLink target={after} originId={snippet.id} /> : '— (none)'}</Row>
         {runsAfterThis.length > 0 && (
-          <Row label="Runs once this finishes">
+          <Row label="Runs this one next">
             {runsAfterThis.map((s) => (
               <SnippetLink key={s.id} target={s} originId={snippet.id} />
             ))}
@@ -190,7 +198,7 @@ export function DetailsModal() {
             type="button"
             className="details-link-btn"
             title="Copy — needed for an external trigger URL (Settings → Triggers)"
-            onClick={() => window.electronAPI.copyText(snippet.id)}
+            onClick={async () => { await window.electronAPI.copyText(snippet.id); showToast('Snippet ID copied'); }}
           >
             {snippet.id}
           </button>

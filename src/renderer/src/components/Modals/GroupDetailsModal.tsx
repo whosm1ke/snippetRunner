@@ -10,13 +10,22 @@ import type { Group, Snippet } from '@shared/types';
 import { Layers } from 'lucide-react';
 import { snippetIcon, timeAgo } from '../../lib/utils';
 import { scheduleDescription } from '../../lib/scheduleOverview';
+import { showToast } from '../../lib/toast';
+import { useSnippetsVersion } from '../../store/useSnippetsVersion';
 import { useGroupDetailsStore, closeGroupDetails } from '../../store/useGroupDetailsStore';
 import { state } from '../../../modules/state';
 import { DetailsRow as Row } from '../shared/DetailsRow';
 import { Dialog } from '../shared/Dialog';
 
+async function copyId(id: string, what: 'Group' | 'Snippet') {
+  await window.electronAPI.copyText(id);
+  showToast(`${what} ID copied`);
+}
+
 export function GroupDetailsModal() {
-  const { group } = useGroupDetailsStore();
+  useSnippetsVersion(); // redraws when a scheduled run changes the stats shown here
+  const opened = useGroupDetailsStore().group;
+  const group = opened && ((state.groups as Group[]).find((g) => g.id === opened.id) ?? opened);
   if (!group) return null;
 
   const snippets = state.snippets as Snippet[];
@@ -57,7 +66,7 @@ export function GroupDetailsModal() {
                   type="button"
                   className="details-link-btn"
                   title="Copy snippet ID"
-                  onClick={() => window.electronAPI.copyText(s.id)}
+                  onClick={() => copyId(s.id, 'Snippet')}
                 >
                   {s.id}
                 </button>
@@ -74,7 +83,7 @@ export function GroupDetailsModal() {
             type="button"
             className="details-link-btn"
             title="Copy — needed for an external trigger URL (Settings → Triggers → POST .../run-group/<groupId>)"
-            onClick={() => window.electronAPI.copyText(group.id)}
+            onClick={() => copyId(group.id, 'Group')}
           >
             {group.id}
           </button>
