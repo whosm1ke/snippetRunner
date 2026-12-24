@@ -763,12 +763,28 @@ svg.lucide[width="26"] {
   margin-left: 4px;
 }
 
+.nav-running {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Filled, unlike the ring of a row that has nothing to say */
+.nav-running .status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  color: var(--accent);
+  mask: none;
+}
+
 @media (max-width: 620px) {
   .nav-bar {
     gap: 11px;
   }
 
-  .nav-find kbd {
+  .nav-find kbd,
+  .nav-running-word {
     display: none;
   }
 
