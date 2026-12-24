@@ -145,11 +145,6 @@ export const ScheduleConfigSchema = z.object({
   // saved global variable, so a scheduled run doesn't have to make its
   // values globally visible/shared just to avoid being skipped.
   paramValues: ParamValuesSchema,
-  // Daily schedules only: when this one was switched on or its time last
-  // changed. A slot before that moment is not a missed one — without this,
-  // setting "daily at 09:00" at 15:00 would run it on the spot. Kept by the
-  // main process (storage/run-stats.ts); absent in older files.
-  activeFrom: z.string().optional(), // ISO timestamp
 });
 export type ScheduleConfig = z.infer<typeof ScheduleConfigSchema>;
 
@@ -170,7 +165,6 @@ export const ScheduleSchema = z
       cronExpr: typeof s.cronExpr === 'string' && s.cronExpr.trim() ? s.cronExpr.trim().slice(0, 100) : '*/15 * * * *',
       lastRunAt: s.lastRunAt ? String(s.lastRunAt) : null,
       paramValues: sanitizeParamValues(s.paramValues),
-      ...(type === 'daily' && s.activeFrom ? { activeFrom: String(s.activeFrom) } : {}),
     };
   })
   .pipe(ScheduleOutputSchema);

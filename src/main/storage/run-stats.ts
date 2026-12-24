@@ -24,18 +24,33 @@ export function laterOf(a: string | null | undefined, b: string | null | undefin
   return (tb > ta ? b : a) as string;
 }
 
-/** A schedule that has just been switched on or changed: a daily one counts its slots from now on (see ScheduleConfig.activeFrom). */
-export function startCounting(schedule: ScheduleConfig, now = new Date()): ScheduleConfig {
-  return schedule.enabled && schedule.type === 'daily' ? { ...schedule, activeFrom: now.toISOString() } : schedule;
+/** Today's moment for a daily schedule's "HH:MM", in local time. */
+export function todaysSlot(dailyTime: string, now: Date): Date {
+  const [h, m] = dailyTime.split(':').map(Number);
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0);
+}
+
+/**
+ * For a schedule that has just been switched on or changed: if it is a daily
+ * one and today's slot has already passed, that slot counts as done, so the
+ * first run is tomorrow's. Without this, setting "daily at 09:00" at 15:00
+ * would run it on the spot. Any other daily schedule is left alone — a slot
+ * that passes later while the app is closed must still be caught up.
+ */
+export function skipPassedSlot(schedule: ScheduleConfig, now = new Date()): ScheduleConfig {
+  if (!schedule.enabled || schedule.type !== 'daily') return schedule;
+  const slot = todaysSlot(schedule.dailyTime, now);
+  // Not `slot > now`: an impossible time in a hand-edited file is an invalid Date.
+  if (!(slot <= now)) return schedule;
+  return { ...schedule, lastRunAt: laterOf(schedule.lastRunAt, slot.toISOString(), now) };
 }
 
 function mergeSchedule(incoming: ScheduleConfig | null, saved: ScheduleConfig | null, now: Date): ScheduleConfig | null {
   if (!incoming) return null;
-  if (!saved) return startCounting(incoming, now);
+  if (!saved) return skipPassedSlot(incoming, now);
   const merged = { ...incoming, lastRunAt: laterOf(incoming.lastRunAt, saved.lastRunAt, now) };
   const unchanged = saved.enabled && saved.type === incoming.type && saved.dailyTime === incoming.dailyTime;
-  if (!unchanged) return startCounting(merged, now);
-  return saved.activeFrom ? { ...merged, activeFrom: saved.activeFrom } : merged;
+  return unchanged ? merged : skipPassedSlot(merged, now);
 }
 
 /** `incoming` with the run stats of the same-id entries in `saved` kept whenever those are newer. Everything else in `incoming` is the user's edit and wins. */

@@ -6,7 +6,7 @@ import { Cron } from 'croner';
 import { readSnippets, updateSnippets } from './storage/snippets';
 import { readPipelines, updatePipelines } from './storage/pipelines';
 import { readGroups, updateGroups } from './storage/groups';
-import { laterOf, startCounting } from './storage/run-stats';
+import { laterOf, todaysSlot } from './storage/run-stats';
 import { runUnattended } from './unattendedRun';
 import { runScheduledPipeline } from './pipelineRunner';
 import { runScheduledGroup } from './groupRunner';
@@ -48,12 +48,9 @@ export function isScheduleDue(schedule: ScheduleConfig | null, now: Date): boole
     return !last || now.getTime() - last.getTime() >= intervalMs;
   }
   if (schedule.type === 'daily') {
-    const [h, m] = schedule.dailyTime.split(':').map(Number);
-    const scheduledToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0);
+    const scheduledToday = todaysSlot(schedule.dailyTime, now);
     if (now < scheduledToday) return false;
-    // Already ran today's slot, or was only switched on after it.
-    const handled = laterOf(lastRunAt, schedule.activeFrom, now);
-    if (handled && new Date(handled) >= scheduledToday) return false;
+    if (last && last >= scheduledToday) return false; // already ran today's slot, or was only switched on after it
     return true;
   }
   if (schedule.type === 'cron') {
@@ -90,20 +87,6 @@ function startDue<T extends Schedulable>(
   run: (item: T) => Promise<unknown>
 ): Promise<void>[] {
   const keyOf = (id: string): string => `${kind}:${id}`;
-
-  // A daily schedule nobody has timestamped yet (a hand-edited or older
-  // file): it is new to us, so it counts from now, like one just switched on.
-  const isNew = (s: ScheduleConfig | null): boolean => Boolean(s?.enabled && s.type === 'daily' && !s.lastRunAt && !s.activeFrom);
-  if (items.some((item) => isNew(item.schedule))) {
-    items = items.map((item) => (isNew(item.schedule) ? { ...item, schedule: startCounting(item.schedule!, now) } : item));
-    const counted = new Map(items.map((item) => [item.id, item.schedule]));
-    try {
-      update((list) => list.map((item) => (isNew(item.schedule) ? { ...item, schedule: counted.get(item.id) ?? item.schedule } : item)));
-    } catch (err) {
-      console.error(`Could not save when a daily ${kind} schedule started:`, err);
-    }
-  }
-
   const due = items.filter((item) => {
     const key = keyOf(item.id);
     if (!item.schedule || running.has(key)) return false;

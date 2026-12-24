@@ -5,7 +5,7 @@
 // follow — a link left as is would point at nothing, or at an unrelated
 // local snippet that happens to have the same id.
 import { sanitizeSnippet, updateSnippets } from './snippets';
-import { startCounting } from './run-stats';
+import { skipPassedSlot } from './run-stats';
 import { newId } from '@shared/id';
 import { findOverlongField } from '@shared/snippetLimits';
 import type { Snippet } from '@shared/types';
@@ -44,6 +44,6 @@ export function adoptSnippets(entries: unknown[], newIdFor: (originalId: string 
 
 /** Adds an exported file's snippets to the library. Always under fresh ids, so they can never overwrite existing ones — import is additive — and as the user's own: a row exported from a subscribed library must not be updated or removed by that library here. */
 export function importSnippets(entries: unknown[]): { snippets: Snippet[]; importedCount: number } {
-  const incoming = adoptSnippets(entries, () => newId('snip')).map((s) => ({ ...s, externalSource: null, schedule: s.schedule && startCounting(s.schedule) }));
+  const incoming = adoptSnippets(entries, () => newId('snip')).map((s) => ({ ...s, externalSource: null, schedule: s.schedule && skipPassedSlot(s.schedule) }));
   return { snippets: updateSnippets((existing) => [...existing, ...incoming]), importedCount: incoming.length };
 }

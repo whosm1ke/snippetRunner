@@ -124,17 +124,30 @@ describe('daily schedules', () => {
     expect(await tickAt(at(6, 14, 1))).toBe(2);
   });
 
-  it('from a file without timestamps, it counts from the first time it is seen, and is not forgotten after that', async () => {
+  it('never run before, a slot missed while the app was closed is caught up', async () => {
     writeSnippets([{ id: 'a', name: 'a', shell: 'node', command: '1', schedule: daily }]);
-    expect(await tickAt(at(5, 10))).toBe(0);
-    expect(await tickAt(at(6, 10))).toBe(1); // the app was closed at 09:00 — caught up, as before
+    expect(await tickAt(at(5, 10))).toBe(1);
+    expect(await tickAt(at(5, 11))).toBe(1);
+  });
+
+  it('only marks today\'s slot as done when it has passed, and never replaces a later run', () => {
+    const lastRunAt = (now: Date, schedule: object): string | null => {
+      vi.setSystemTime(now);
+      writeSnippets([]);
+      return saveSnippetsFromWindow([{ id: 'a', name: 'a', command: '1', schedule: { ...daily, ...schedule } }])[0].schedule!.lastRunAt;
+    };
+    expect(lastRunAt(at(5, 8), {})).toBeNull();
+    expect(lastRunAt(at(5, 15), {})).toBe(at(5, 9).toISOString());
+    expect(lastRunAt(at(5, 15), { lastRunAt: at(5, 12).toISOString() })).toBe(at(5, 12).toISOString());
+    expect(lastRunAt(at(5, 15), { enabled: false })).toBeNull();
+    expect(lastRunAt(at(5, 15), { type: 'interval' })).toBeNull();
   });
 
   it('is unaffected by unrelated edits', async () => {
     vi.setSystemTime(at(5, 8));
     saveSnippetsFromWindow([{ id: 'a', name: 'a', shell: 'node', command: '1', schedule: daily }]);
     vi.setSystemTime(at(5, 10));
-    saveSnippetsFromWindow(readSnippets().map((s) => ({ ...s, name: 'renamed', schedule: { ...s.schedule, activeFrom: undefined } })));
+    saveSnippetsFromWindow(readSnippets().map((s) => ({ ...s, name: 'renamed', schedule: { ...s.schedule } })));
     expect(await tickAt(at(5, 10, 1))).toBe(1);
   });
 });
