@@ -52,7 +52,8 @@ export function readShellHistorySources(): HistorySource[] {
   // Git Bash on Windows is msys2 with its $HOME at the Windows user profile
   // by default — the same place os.homedir() resolves to.
   const bashHistoryPath = path.join(os.homedir(), '.bash_history');
-  const bashLines = dedupeNewestFirst(readLinesSafe(bashHistoryPath));
+  // With HISTTIMEFORMAT set, bash writes a "#<unix time>" line before each command.
+  const bashLines = dedupeNewestFirst(readLinesSafe(bashHistoryPath).filter((line) => !/^#\d{9,}$/.test(line)));
   if (bashLines.length > 0) sources.push({ shell: 'gitbash', label: 'Git Bash', lines: bashLines });
 
   return sources;

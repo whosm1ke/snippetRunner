@@ -15,6 +15,7 @@ import * as watchTriggersStore from './storage/watchTriggers';
 import { syncFileWatchers } from './fileWatcher';
 import { envListToObject } from './env-utils';
 import { stripBom } from './json-file';
+import { hotkeyProblem } from '@shared/hotkey';
 import { currentSecrets, logRun } from './run-log';
 import { extractCapturesSafely } from './safe-captures';
 
@@ -215,8 +216,10 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('set-hotkey', async (_event: IpcMainInvokeEvent, accelerator: string) => {
     if (typeof accelerator !== 'string' || !accelerator.trim()) {
-      return { ok: false, error: 'Empty shortcut.' };
+      return { ok: false, error: 'Empty shortcut.', active: getCurrentHotkey() };
     }
+    const problem = hotkeyProblem(accelerator);
+    if (problem) return { ok: false, error: problem, active: getCurrentHotkey() };
     const ok = registerHotkey(accelerator);
     if (ok) {
       appSettingsStore.updateAppSettings((settings) => ({ ...settings, hotkey: accelerator }));
@@ -282,12 +285,14 @@ export function registerIpcHandlers(): void {
     return saved;
   });
 
-  ipcMain.handle('pick-watch-path', async (_event: IpcMainInvokeEvent, defaultPath?: string) => {
+  ipcMain.handle('pick-watch-path', async (_event: IpcMainInvokeEvent, defaultPath?: string, kind: 'file' | 'folder' = 'folder') => {
     suppressNextBlurHide();
     const win = getMainWindow();
     const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
-      title: 'Choose a file or folder to watch',
-      properties: ['openFile', 'openDirectory'],
+      title: kind === 'file' ? 'Choose a file to watch' : 'Choose a folder to watch',
+      // One or the other: with both, Windows shows a folder dialog in which
+      // no file can be picked.
+      properties: [kind === 'file' ? 'openFile' : 'openDirectory'],
       // Re-picking an already-set trigger's path opens Explorer already
       // pointed at it (its containing folder for a file, or itself for a
       // directory) instead of always starting from Explorer's own default.
