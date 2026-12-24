@@ -10,6 +10,7 @@
 // Dialogs share one z-index, so a later one here is painted over an earlier
 // one — lib/surfaces.ts lists them in the same order for Escape.
 import { Toaster } from 'sonner';
+import { CircleCheck, Info, OctagonX, X } from 'lucide-react';
 import { HistoryDrawer } from './components/Modals/HistoryDrawer';
 import { VariablesModal } from './components/Modals/VariablesModal';
 import { DetailsModal } from './components/Modals/DetailsModal';
@@ -40,19 +41,24 @@ function OverlayKeys() {
 export function App() {
   return (
     <>
-      {/* unstyled + classNames reuses the app's existing .toast/.toast-error/.toast-action-btn look (style.css) — sonner owns stacking/positioning/dismiss, not the visual */}
+      {/* sonner owns stacking, position and dismissal; the look is controls.css's .toast */}
       {/* Toasts lie over whatever is at the bottom of the window — a dialog's own buttons included — so clicks go through them, except on their own action. `expand` keeps several in a row readable instead of folding them behind the newest. */}
       <Toaster
-        position="bottom-center"
+        position="bottom-right"
+        offset={{ bottom: 48, right: 14 }}
+        mobileOffset={{ bottom: 48, right: 14, left: 14 }}
+        closeButton
+        icons={{ info: <Info />, success: <CircleCheck />, error: <OctagonX />, close: <X /> }}
         expand
         visibleToasts={4}
         gap={8}
         style={{ pointerEvents: 'none' }}
         toastOptions={{
           unstyled: true,
+          closeButtonAriaLabel: 'Dismiss',
           style: { pointerEvents: 'none' },
           actionButtonStyle: { pointerEvents: 'auto' },
-          classNames: { toast: 'toast', error: 'toast-error', actionButton: 'toast-action-btn' },
+          classNames: { toast: 'toast', error: 'toast-error', success: 'toast-success', actionButton: 'toast-action-btn' },
         }}
       />
       <HistoryDrawer />

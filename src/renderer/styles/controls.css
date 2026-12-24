@@ -1,0 +1,738 @@
+/* controls.css — the parts every screen is made of: buttons, fields, lists
+   that drop down, menus, dialogs, screens, toasts. A screen's own stylesheet
+   only arranges them. */
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: var(--h-button);
+  padding: 0 10px;
+  border-radius: var(--r-control);
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+  transition: background var(--fast), color var(--fast), filter var(--fast);
+}
+
+.btn:hover {
+  background: var(--inset);
+  color: var(--ink);
+}
+
+.btn:active {
+  filter: brightness(0.92);
+}
+
+.btn .key {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+/* The one action a screen is there for: at most one in view. */
+.btn-primary {
+  padding: 0 12px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn-primary:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+  filter: brightness(1.09);
+}
+
+.btn-primary .key {
+  color: inherit;
+}
+
+.btn-outline {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.btn-danger,
+.btn-danger:hover {
+  color: var(--fail);
+}
+
+.btn-danger:hover {
+  background: var(--fail-soft);
+}
+
+.btn[aria-pressed="true"],
+.icon-btn[aria-pressed="true"],
+.icon-btn[aria-expanded="true"],
+.icon-btn[data-state="open"] {
+  background: var(--inset);
+  color: var(--ink);
+}
+
+.btn[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--accent-text);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--h-button);
+  height: var(--h-button);
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  transition: background var(--fast), color var(--fast);
+}
+
+.icon-btn:hover {
+  background: var(--inset);
+  color: var(--ink);
+}
+
+.icon-btn-danger:hover {
+  background: var(--fail-soft);
+  color: var(--fail);
+}
+
+.btn:disabled,
+.icon-btn:disabled {
+  color: var(--ink-3);
+  opacity: 0.6;
+  cursor: default;
+  pointer-events: none;
+}
+
+.btn-primary:disabled {
+  background: var(--line);
+  opacity: 1;
+}
+
+/* ---------- Fields ---------- */
+
+.field-label {
+  display: block;
+  margin-bottom: 5px;
+  font: var(--type-note);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.field-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: var(--h-field);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--inset);
+  color: var(--ink);
+  transition: border-color var(--fast);
+}
+
+textarea.field-input {
+  height: auto;
+  padding: 7px 10px;
+  resize: vertical;
+}
+
+.field-input.mono,
+textarea.field-input.mono {
+  font: var(--type-mono);
+}
+
+.field-input:hover:not(:disabled) {
+  border-color: var(--ink-3);
+}
+
+.field-input:focus-visible,
+.field-input[data-state="open"] {
+  border-color: var(--accent-text);
+  outline: 1.5px solid var(--accent-text);
+  outline-offset: -1px;
+}
+
+.field-input[aria-invalid="true"],
+.field-input.field-invalid {
+  border-color: var(--fail);
+}
+
+.field-input:disabled {
+  color: var(--ink-3);
+}
+
+.field-hint,
+.field-error,
+.form-note {
+  font: var(--type-note);
+  color: var(--ink-3);
+}
+
+.field-error {
+  color: var(--fail);
+  margin-top: 5px;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  height: 18px;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  /* --fill is set next to `value` by whoever renders the slider */
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--line) var(--fill, 0%));
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--knob);
+  box-shadow: 0 1px 3px color-mix(in srgb, black 45%, transparent), 0 0 0 1px var(--line);
+}
+
+/* Pick one of two to four */
+.segmented {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.segmented-btn {
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  transition: background var(--fast), color var(--fast);
+}
+
+.segmented-btn:hover {
+  color: var(--ink);
+}
+
+.segmented-btn.active {
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px color-mix(in srgb, black 25%, transparent), inset 0 0 0 1px var(--line);
+}
+
+/* ---------- Menus and lists that drop down ----------
+   Rendered into <body> by Radix. No `animation` on these: Radix waits for an
+   exit animation before removing them, and one that already ran at opening
+   never ends again, so Escape would leave the menu on screen. */
+
+.context-menu,
+.copy-dropdown,
+.select-content,
+.combobox-content {
+  z-index: 300;
+  min-width: 170px;
+  max-height: min(420px, var(--radix-popper-available-height, 420px));
+  padding: 5px;
+  overflow-y: auto;
+  border-radius: var(--r-box);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--float);
+  font: var(--type-body);
+}
+
+.context-menu-item,
+.copy-dropdown-item,
+.select-item,
+.combobox-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 6px;
+  outline: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.context-menu-item svg {
+  color: var(--ink-2);
+}
+
+.context-menu-item .key {
+  margin-left: auto;
+  padding-left: 18px;
+  font: var(--type-note);
+  color: var(--ink-3);
+}
+
+/* [data-highlighted] is Radix's "under the pointer or reached with the keys" */
+.context-menu-item[data-highlighted],
+.copy-dropdown-item[data-highlighted],
+.select-item[data-highlighted],
+.context-menu-item:hover,
+.copy-dropdown-item:hover,
+.combobox-item:hover,
+.combobox-item.highlighted {
+  background: var(--inset);
+}
+
+.context-menu-item.danger,
+.context-menu-item.danger svg {
+  color: var(--fail);
+}
+
+.context-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+.select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.select-trigger > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-trigger svg {
+  color: var(--ink-3);
+}
+
+.select-content {
+  min-width: var(--radix-select-trigger-width);
+}
+
+.select-item {
+  justify-content: space-between;
+}
+
+.select-item-indicator {
+  display: inline-flex;
+}
+
+.combobox {
+  position: relative;
+}
+
+.combobox-content {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+}
+
+.combobox-empty {
+  padding: 6px 9px;
+  color: var(--ink-3);
+}
+
+/* ---------- Dialogs ----------
+   Above every screen (100) and the nav, whatever opened them. */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 16px;
+  border-radius: var(--r-window);
+  background: var(--scrim);
+  animation: appear var(--slow) ease;
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: 460px;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 14px 18px;
+  overflow: hidden auto;
+  border-radius: var(--r-window);
+  background: var(--surface);
+  box-shadow: var(--float);
+  animation: rise var(--slow) ease;
+}
+
+.modal-wide {
+  width: 560px;
+}
+
+.modal h2,
+.modal-title-row {
+  font: var(--type-title);
+}
+
+.modal h2 {
+  margin-bottom: 10px;
+}
+
+.modal-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.modal-title-row h2 {
+  margin: 0;
+}
+
+.modal-actions {
+  position: sticky;
+  bottom: -14px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 14px -18px -14px;
+  padding: 10px 14px 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.modal-actions-left {
+  display: flex;
+  gap: 6px;
+  margin-right: auto;
+}
+
+/* The rail continues into a dialog that takes the whole window: the editor
+   and the results of a run. */
+.sheet {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-window);
+  background: var(--surface);
+}
+
+.modal-overlay:has(> .sheet) {
+  background: none;
+}
+
+/* ---------- Screens ----------
+   A screen replaces the list, so it fills the window except for the nav bar,
+   which stays where it is and leads to the other screens. */
+
+.screen {
+  position: fixed;
+  inset: 0 0 var(--nav);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--r-window) var(--r-window) 0 0;
+  background: var(--surface);
+  animation: appear var(--slow) ease;
+}
+
+/* One that has unsaved work in it: no nav to click past it */
+.screen.screen-full {
+  bottom: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--r-window);
+}
+
+/* Screen to screen (lib/screenAnimation.ts): fading in from transparent would let the list show through for a moment. */
+.screen.screen-no-anim {
+  animation: none;
+}
+
+.screen-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 52px;
+  padding: 0 14px 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.screen-header-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.screen-header-title h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: var(--type-title);
+  white-space: nowrap;
+}
+
+.screen-header-title .field-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screen-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 5px 0;
+  overflow-y: auto;
+}
+
+.screen-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: none;
+  min-height: 48px;
+  padding: 0 14px 0 17px;
+  border-top: 1px solid var(--line);
+}
+
+/* Nothing to show: one reason, one way out */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 220px;
+  padding: 0 40px;
+  text-align: center;
+  animation: appear var(--slow) ease;
+}
+
+.empty-state > svg {
+  margin-bottom: 12px;
+  color: var(--ink-3);
+}
+
+.empty-state strong {
+  font: var(--type-name);
+}
+
+.empty-state p {
+  max-width: 380px;
+  margin: 4px 0 14px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* ---------- The rail ----------
+   A line down the left edge with one icon per row; the row's own content is
+   to the right of it. Used by the list of snippets and by every other list
+   and form in the app. */
+
+.rail-row {
+  --row: var(--surface);
+  position: relative;
+  display: flex;
+  margin-right: 8px;
+  border-radius: 0 var(--r-box) var(--r-box) 0;
+  background: var(--row);
+}
+
+.rail-row::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--rail) / 2 - 0.75px);
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: var(--line);
+}
+
+.rail-row.rail-first::before {
+  top: calc(var(--h-row) / 2);
+}
+
+.rail-row.rail-last::before {
+  bottom: auto;
+  height: calc(var(--h-row) / 2);
+}
+
+.rail-row.rail-first.rail-last::before {
+  display: none;
+}
+
+.rail-row.selected {
+  --row: var(--raised);
+}
+
+.rail-row.selected::before {
+  display: block;
+  left: calc(var(--rail) / 2 - 1.25px);
+  top: 0;
+  bottom: 0;
+  height: auto;
+  width: 2.5px;
+  background: var(--accent);
+}
+
+.rail-node {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--rail);
+  height: var(--h-row);
+}
+
+/* cuts the line around the icon */
+.rail-node::before {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--row);
+}
+
+.rail-node > * {
+  position: relative;
+}
+
+.rail-main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- Toasts (lib/toast.ts, placed by sonner) ---------- */
+
+/* sonner stretches them across a narrow window, over everything in it */
+@media (max-width: 600px) {
+  [data-sonner-toaster][data-sonner-toaster] {
+    left: auto;
+    width: 340px;
+  }
+
+  [data-sonner-toaster] [data-sonner-toast].toast {
+    left: 0;
+    width: 100%;
+  }
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 13px;
+  border-radius: var(--r-box);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--float);
+  font: var(--type-body);
+  overflow-wrap: anywhere;
+}
+
+.toast [data-icon] {
+  display: flex;
+  align-self: flex-start;
+  margin: 1px 0;
+  color: var(--ink-3);
+}
+
+.toast [data-content] {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast-error [data-icon] {
+  color: var(--fail);
+}
+
+.toast-success [data-icon] {
+  color: var(--ok);
+}
+
+.toast [data-close-button] {
+  order: 9;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: -3px -6px -3px 0;
+  border-radius: 6px;
+  color: var(--ink-3);
+  pointer-events: auto;
+}
+
+.toast [data-close-button]:hover {
+  background: var(--inset);
+  color: var(--ink);
+}
+
+.toast-action-btn {
+  flex: none;
+  height: 24px;
+  margin: -3px 0;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.toast-action-btn:hover {
+  background: var(--inset);
+}

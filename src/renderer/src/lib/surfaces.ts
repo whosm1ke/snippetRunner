@@ -73,6 +73,11 @@ export function isAnySurfaceOpen(): boolean {
   return layers.length > 0 || SURFACES.some((s) => s.isOpen());
 }
 
+/** Whether the list is covered by a screen — the nav bar is still in reach then, unlike under a dialog. */
+export function isAnyScreenOpen(): boolean {
+  return DRAWER.isOpen() || SCREENS.some((s) => s.isOpen());
+}
+
 /** Whether something lies over the current screen — keys meant for that screen (Delete on the pipeline canvas) are not for it then. */
 export function isScreenCovered(): boolean {
   return layers.length > 0 || DIALOGS.some((s) => s.isOpen()) || DRAWER.isOpen();

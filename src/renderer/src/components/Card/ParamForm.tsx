@@ -1,7 +1,7 @@
 // ParamForm.tsx — the "fill in {{placeholder}} values" form: inline on a
 // card before a parameterized snippet runs, and inside the "Values for this
 // run" dialog of a batch, group or pipeline.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Play } from 'lucide-react';
 import { state } from '../../../modules/state';
 
@@ -24,6 +24,7 @@ interface ParamFormProps {
 }
 
 export function ParamForm({ names, onRun, onCancel, usedBy, initialValues, onValuesChange, focusRequested = true, onFocused }: ParamFormProps) {
+  const formId = useId();
   const variables = state.variables;
   // Only what the user typed. Everything else is looked up below, so names
   // that appear later (the snippet was edited) get their own value too.
@@ -64,21 +65,19 @@ export function ParamForm({ names, onRun, onCancel, usedBy, initialValues, onVal
       {names.map((name, i) => {
         const known = variables.find((v) => v.name === name);
         const owners = usedBy?.[name];
+        const id = `${formId}-${i}`;
         return (
           <div className="param-row" key={name}>
-            <label className="param-row-label">
-              <span className="param-row-name">{name}</span>
-              {owners && owners.length > 0 && (
-                <span className="param-row-usedby" title={owners.join(', ')}>
-                  for {owners.join(', ')}
-                </span>
-              )}
+            <label className="field-label" htmlFor={id}>
+              {name}
+              {owners && owners.length > 0 && <span className="param-row-usedby" data-tip={owners.join('\n')}> for {owners.join(', ')}</span>}
             </label>
             <input
+              id={id}
               ref={i === 0 ? firstInputRef : undefined}
+              aria-describedby={known ? `${id}-from` : undefined}
               type={known?.secret ? 'password' : 'text'}
-              className="param-input"
-              placeholder={`Value for ${name}`}
+              className="field-input param-input"
               value={valueOf(name)}
               onChange={(e) => setValue(name, e.target.value)}
               onKeyDown={(e) => {
@@ -90,13 +89,14 @@ export function ParamForm({ names, onRun, onCancel, usedBy, initialValues, onVal
                 }
               }}
             />
+            {known && <span className="field-hint" id={`${id}-from`}>{known.secret ? 'A saved secret' : 'From the variable of the same name'}. A new value is saved back to it.</span>}
           </div>
         );
       })}
       <div className="param-actions">
         <button
           type="button"
-          className="btn btn-ghost btn-small"
+          className="btn"
           onClick={(e) => {
             e.stopPropagation();
             onCancel();
@@ -106,14 +106,15 @@ export function ParamForm({ names, onRun, onCancel, usedBy, initialValues, onVal
         </button>
         <button
           type="button"
-          className="btn btn-primary btn-small"
+          className="btn btn-primary"
           onClick={(e) => {
             e.stopPropagation();
             run();
           }}
         >
-          <Play size={13} fill="currentColor" stroke="none" />
+          <Play fill="currentColor" stroke="none" />
           <span>Run</span>
+          <span className="key" aria-hidden="true">↵</span>
         </button>
       </div>
     </div>

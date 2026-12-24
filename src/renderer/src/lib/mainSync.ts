@@ -11,6 +11,7 @@
 import type { StorageErrorEvent } from '@shared/types';
 import { emitGroupsChanged } from './events';
 import { errorText } from './errors';
+import { loadLastRuns } from './lastRuns';
 import { adoptFromMain, loadSnippets } from './snippetsStore';
 import { loadVariables } from './variables';
 import { dismissToast, showToast } from './toast';
@@ -58,7 +59,10 @@ async function tryRead(file: string, read: () => Promise<void>): Promise<void> {
 
 /** Subscribes to main's changes and does the first read of everything. Resolves once the snippets are on screen (or their error is). */
 export async function startMainSync(): Promise<void> {
-  window.electronAPI.onSnippetsChanged(adoptFromMain);
+  window.electronAPI.onSnippetsChanged((snippets) => {
+    adoptFromMain(snippets);
+    void loadLastRuns(); // main changes the list after it ran something
+  });
   window.electronAPI.onGroupsChanged((groups) => {
     state.groups = groups;
     emitGroupsChanged();
@@ -70,4 +74,5 @@ export async function startMainSync(): Promise<void> {
   void tryRead('groups.json', loadGroups);
   void tryRead('variables.json', reloadVariables);
   await loadSnippets(); // shows its own error in place of the list
+  void loadLastRuns();
 }

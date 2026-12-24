@@ -157,10 +157,6 @@ export function applyFilter(searchValue: string): void {
   // is gone, so leaving the filter on would show an empty list with nothing
   // to switch off.
   if (state.activeTag && !list.some((s) => s.tag.toLowerCase() === state.activeTag)) state.activeTag = null;
-  if (state.activeTag) {
-    list = list.filter((s) => s.tag.toLowerCase() === state.activeTag);
-  }
-
   if (query) {
     // Relevance ranking wins over state.sortMode while actively
     // searching — az/most-used/recent describe how to browse the *whole*
@@ -173,6 +169,8 @@ export function applyFilter(searchValue: string): void {
   } else {
     list = sortSnippets(list, state.sortMode as SortMode);
   }
+  state.found = list;
+  if (state.activeTag) list = list.filter((s) => s.tag.toLowerCase() === state.activeTag);
 
   if (state.groupView) list = regroupByTag(list);
 

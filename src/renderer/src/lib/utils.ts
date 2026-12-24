@@ -336,22 +336,16 @@ export function pipelineReferenceCreatesCycle(pipelines: Pipeline[], editingId: 
   return false;
 }
 
-/** The "PowerShell · 3-step sequence · ran 4× · last 2m ago"-style meta line under a card's title. */
-export function buildCardMetaText(snippet: Snippet): string {
-  const parts: string[] = [];
-  if (snippet.shell !== 'powershell') parts.push(SHELL_LABELS[snippet.shell] || snippet.shell);
-  if (snippet.steps && snippet.steps.length) parts.push(`${snippet.steps.length}-step sequence`);
-  if (snippet.cwd) parts.push(`in ${snippet.cwd}`);
-  if (snippet.schedule && snippet.schedule.enabled) {
-    const sch = snippet.schedule;
-    parts.push(
-      sch.type === 'interval'
-        ? `every ${sch.intervalMinutes}m`
-        : sch.type === 'daily'
-          ? `daily ${sch.dailyTime}`
-          : `cron ${sch.cronExpr}`
-    );
-  }
-  if (snippet.runCount > 0) parts.push(`ran ${snippet.runCount}× · last ${timeAgo(snippet.lastRunAt)}`);
-  return parts.join(' · ');
+/** The line next to the selected snippet's name: what it is, then how it has been used. What matters least comes last, because a narrow window cuts it off. */
+export function cardSubtitle(snippet: Snippet): string {
+  const { steps, schedule, runCount, lastRunAt, cwd } = snippet;
+  const when = schedule?.enabled && (schedule.type === 'interval' ? `every ${schedule.intervalMinutes} min` : schedule.type === 'daily' ? `daily at ${schedule.dailyTime}` : `cron ${schedule.cronExpr}`);
+  return [
+    snippet.tag,
+    SHELL_LABELS[snippet.shell] || snippet.shell,
+    steps?.length && `${steps.length} step${steps.length === 1 ? '' : 's'}`,
+    when,
+    runCount > 0 && `ran ${runCount}×, last ${timeAgo(lastRunAt)}`,
+    cwd && `in ${cwd}`,
+  ].filter(Boolean).join(' · ');
 }

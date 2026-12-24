@@ -1,78 +1,64 @@
-// CardContextMenu.tsx — the right-click context menu for a snippet card.
-// Ported from lib/menus.ts's showContextMenu() (deleted). Built on
-// @radix-ui/react-context-menu instead of a document.body-appended <div>: real keyboard nav/typeahead,
-// automatic viewport-collision positioning, and Escape/outside-click
-// dismissal all come from the primitive instead of hand-rolled clamping math
-// and a document-level click listener.
-import type { ReactNode } from 'react';
+// CardContextMenu.tsx — the right-click menu of the snippet list. One menu
+// for the whole list (a library can have a thousand rows), told by the click
+// itself which snippet it is about.
+import { useRef, useState, type ReactNode } from 'react';
 import * as ContextMenu from '@radix-ui/react-context-menu';
-import { Play, SquareTerminal, Copy, Pencil, CopyPlus, Trash2, Layers as LayersIcon } from 'lucide-react';
+import { Copy, CopyPlus, Layers, Pencil, Play, Star, Terminal, Trash2 } from 'lucide-react';
 import type { Snippet } from '@shared/types';
-import { runnableTextOf, extractPlaceholders } from '../../lib/utils';
-import { showToast } from '../../lib/toast';
-import { duplicateSnippet, togglePin } from '../../lib/snippetsStore';
+import { snippetPlaceholders } from '../../lib/utils';
+import { copyCommand, duplicateWithToast, openInTerminal, removeSnippet } from '../../lib/snippetCommands';
+import { togglePin } from '../../lib/snippetsStore';
+import { runFromCard } from '../../lib/cardActions';
 import { openModal } from '../../store/useEditorStore';
 import { openTemplateGenerator } from '../../store/useTemplateStore';
-import { runFromCard } from '../../lib/cardActions';
+import { state } from '../../../modules/state';
 
-interface CardContextMenuProps {
-  snippet: Snippet;
-  onDelete: () => void;
-  children: ReactNode;
+function Item({ icon, label, keys, danger, onSelect }: { icon: ReactNode; label: string; keys?: string; danger?: boolean; onSelect: () => void }) {
+  return (
+    <ContextMenu.Item className={danger ? 'context-menu-item danger' : 'context-menu-item'} onSelect={onSelect}>
+      {icon}
+      <span>{label}</span>
+      {keys && <span className="key" aria-hidden="true">{keys}</span>}
+    </ContextMenu.Item>
+  );
 }
 
-export function CardContextMenu({ snippet, onDelete, children }: CardContextMenuProps) {
+export function CardContextMenu({ children }: { children: ReactNode }) {
+  const [snippet, setSnippet] = useState<Snippet | null>(null);
+  const rowRef = useRef<HTMLElement | null>(null);
   return (
-    <ContextMenu.Root>
-      <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
+    // The menu can open some way off the click, to fit the window; the marked row says what it is for.
+    <ContextMenu.Root onOpenChange={(open) => rowRef.current?.toggleAttribute('data-menu', open)}>
+      <ContextMenu.Trigger
+        asChild
+        onContextMenuCapture={(e) => {
+          rowRef.current?.removeAttribute('data-menu');
+          rowRef.current = (e.target as Element).closest<HTMLElement>('.card');
+          const found = state.snippets.find((s) => s.id === rowRef.current?.dataset.snippetId) ?? null;
+          setSnippet(found);
+          if (!found) { // between the rows, on a heading: there is nothing to offer
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
+      >
+        {children}
+      </ContextMenu.Trigger>
       <ContextMenu.Portal>
-        <ContextMenu.Content className="context-menu">
-          <ContextMenu.Item className="context-menu-item" onSelect={() => void runFromCard(snippet)}>
-            <Play size={13} fill="currentColor" stroke="none" />
-            <span>Run</span>
-          </ContextMenu.Item>
-          <ContextMenu.Item
-            className="context-menu-item"
-            onSelect={async () => {
-              const res = await window.electronAPI.openTerminal({ command: runnableTextOf(snippet), cwd: snippet.cwd ?? undefined, shell: snippet.shell, ssh: snippet.ssh });
-              if (!res.ok) showToast(res.error || 'Could not open a terminal', 'error');
-            }}
-          >
-            <SquareTerminal size={12} />
-            <span>Open in terminal</span>
-          </ContextMenu.Item>
-          <ContextMenu.Item className="context-menu-item" onSelect={() => window.electronAPI.copyText(runnableTextOf(snippet))}>
-            <Copy size={13} />
-            <span>Copy command</span>
-          </ContextMenu.Item>
-          <ContextMenu.Item className="context-menu-item" onSelect={() => openModal(snippet)}>
-            <Pencil size={13} />
-            <span>Edit</span>
-          </ContextMenu.Item>
-          <ContextMenu.Item
-            className="context-menu-item"
-            onSelect={async () => {
-              const source = await duplicateSnippet(snippet.id);
-              if (source) showToast(`Duplicated "${source.name}"`);
-            }}
-          >
-            <CopyPlus size={13} />
-            <span>Duplicate</span>
-          </ContextMenu.Item>
-          <ContextMenu.Item className="context-menu-item" onSelect={() => togglePin(snippet.id)}>
-            <span>{snippet.pinned ? 'Unpin' : 'Pin to top'}</span>
-          </ContextMenu.Item>
-          {extractPlaceholders(runnableTextOf(snippet)).length > 0 && (
-            <ContextMenu.Item className="context-menu-item" onSelect={() => openTemplateGenerator(snippet)}>
-              <LayersIcon size={13} />
-              <span>Generate variants…</span>
-            </ContextMenu.Item>
+        <ContextMenu.Content className="context-menu" collisionPadding={8}>
+          {snippet && (
+            <>
+              <Item icon={<Play fill="currentColor" stroke="none" />} label="Run" keys="Enter" onSelect={() => void runFromCard(snippet)} />
+              <Item icon={<Terminal />} label="Open in terminal" onSelect={() => void openInTerminal(snippet)} />
+              <Item icon={<Copy />} label="Copy command" keys="Ctrl C" onSelect={() => void copyCommand(snippet)} />
+              <Item icon={<Pencil />} label="Edit" onSelect={() => openModal(snippet)} />
+              <Item icon={<CopyPlus />} label="Duplicate" keys="Ctrl D" onSelect={() => void duplicateWithToast(snippet)} />
+              <Item icon={<Star />} label={snippet.pinned ? 'Unpin' : 'Pin to top'} keys="Ctrl P" onSelect={() => void togglePin(snippet.id)} />
+              {snippetPlaceholders(snippet).length > 0 && <Item icon={<Layers />} label="Generate variants…" onSelect={() => openTemplateGenerator(snippet)} />}
+              <ContextMenu.Separator className="context-menu-sep" />
+              <Item icon={<Trash2 />} label="Delete" danger onSelect={() => void removeSnippet(snippet)} />
+            </>
           )}
-          <ContextMenu.Separator className="context-menu-sep" />
-          <ContextMenu.Item className="context-menu-item danger" onSelect={onDelete}>
-            <Trash2 size={13} />
-            <span>Delete</span>
-          </ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>

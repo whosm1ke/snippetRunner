@@ -7,6 +7,8 @@ import type { RunRecord } from '../src/lib/runRecord';
 
 export interface RunningProcessEntry {
   status: ProcessStatusValue;
+  /** What else to say next to the status: the exit code, which restart this is. */
+  note: string;
   outputBuffer: string;
   /** Counts Starts, so output of the current one is never added to a previous one's text. */
   start: number;
@@ -25,6 +27,7 @@ export const state = {
   snippets: [] as Snippet[],
   snippetsStatus: 'loading' as 'loading' | 'ready' | 'failed',
   snippetsError: '',
+  found: [] as Snippet[], // what the search matches, in any category; `filtered` is the part of it the list shows
   filtered: [] as Snippet[],
   selectedIndex: -1,
   dragging: false, // a card or batch row is being moved — with the mouse or the keyboard; arrows, Enter and Escape belong to that

@@ -30,8 +30,8 @@ function moveSelection(delta: number): void {
   if (count === 0) return;
   state.selectedIndex = (state.selectedIndex + delta + count) % count;
   bumpSnippetsVersion();
-  const card = dom.snippetList.querySelector(`.card[data-index="${state.selectedIndex}"]`);
-  card?.scrollIntoView({ block: 'nearest' });
+  // The next frame: only then is the row open, and as tall as it is going to be.
+  requestAnimationFrame(() => dom.snippetList.querySelector(`.card[data-index="${state.selectedIndex}"]`)?.scrollIntoView({ block: 'nearest' }));
 }
 
 // Before anything reacts to the key: by the time it reaches the listener

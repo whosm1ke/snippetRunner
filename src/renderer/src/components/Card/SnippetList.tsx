@@ -1,12 +1,7 @@
-// SnippetList.tsx — ported from modules/cards.js's render()/refresh() +
-// buildGroupHeader(). Mounted directly into index.html's existing
-// #snippetList element (a sibling of #emptyState and the footer's
-// #snippetCount — see this file's header comment on why those two are
-// still poked imperatively via modules/dom.js rather than owned by this
-// component's own render tree). Subscribes to modules/events.js's
-// snippets-changed/groups-changed once at module load, exactly like the
-// original — see modules/cards.js, now a re-export shim pointing here.
-import { useEffect, useState } from 'react';
+// SnippetList.tsx — the list of snippets: loading, empty and unreadable
+// states, category headings, drag reordering. Mounted into index.html's
+// #snippetList, which is what scrolls.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -19,125 +14,187 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Play } from 'lucide-react';
+import { Code, Play, Plus, RotateCcw, Search, Terminal, TriangleAlert, X } from 'lucide-react';
 import type { Snippet } from '@shared/types';
-import { tagIcon } from '../../lib/utils';
 import { Card } from './Card';
+import { CardContextMenu } from './CardContextMenu';
+import { EmptyState } from '../shared/EmptyState';
 import { useSnippetsVersion, bumpSnippetsVersion } from '../../store/useSnippetsVersion';
 import { dom } from '../../../modules/dom';
 import { state } from '../../../modules/state';
 import { onSnippetsChanged, onGroupsChanged } from '../../lib/events';
 import { applyFilter, isReorderable, loadSnippets, moveSnippet } from '../../lib/snippetsStore';
 import { openBatchConfig } from '../../store/useBatchStore';
+import { openModal } from '../../store/useEditorStore';
+import { openTerminalHistory } from '../../store/useTerminalHistoryStore';
+import { useUiStore } from '../../store/useUiStore';
 
-/** Recomputes state.filtered from the current search box value + filters, then redraws — the same contract modules/cards.js's refresh() had (many not-yet-ported modules call this by that name via the re-export shim). */
+/** Recomputes state.filtered from the current search text and filters, then redraws. */
 export function refresh(): void {
-  applyFilter(dom.searchInput!.value);
+  applyFilter(dom.searchInput.value);
+  dom.clearSearchBtn.hidden = dom.searchInput.value === '';
   bumpSnippetsVersion();
 }
 
 onSnippetsChanged(refresh);
 onGroupsChanged(refresh);
 
-dom.emptyStateRetry.addEventListener('click', () => void loadSnippets());
-
-/** What to say instead of the list when it is empty — "nothing matches" is wrong, and alarming, when the library couldn't be read. */
-function emptyMessage(): string {
-  if (state.snippetsStatus === 'failed') return `Your snippets could not be read. ${state.snippetsError}`;
-  if (state.snippets.length === 0) return 'No snippets yet. Press + (Ctrl+N) to add the first one.';
-  return 'No snippets match your search.';
+export function clearSearch(): void {
+  dom.searchInput.value = '';
+  dom.searchInput.focus();
+  refresh();
 }
 
-function GroupHeader({ tag, count }: { tag: string; count: number }) {
-  const items = (state.filtered as Snippet[]).filter((s) => s.tag.toLowerCase() === tag);
+function NothingToShow() {
+  if (state.snippetsStatus === 'failed') {
+    return (
+      <EmptyState icon={<TriangleAlert size={26} />} title="Can’t read your snippets right now" text={state.snippetsError}>
+        <button type="button" className="btn btn-primary" onClick={() => void loadSnippets()}><RotateCcw /><span>Try again</span></button>
+      </EmptyState>
+    );
+  }
+  if (state.snippets.length === 0) {
+    return (
+      <EmptyState icon={<Code size={26} />} title="Your library is empty" text="Save a command you run often, or bring some in from your terminal history.">
+        <button type="button" className="btn btn-outline" onClick={() => void openTerminalHistory()}><Terminal /><span>Import from history</span></button>
+        <button type="button" className="btn btn-primary" onClick={() => openModal(null)}><Plus /><span>New snippet</span></button>
+      </EmptyState>
+    );
+  }
+  const query = dom.searchInput.value.trim();
   return (
-    <div className="group-header">
-      <div className="group-header-title">
-        {tagIcon(tag)} {tag} · {count}
-      </div>
-      <button type="button" className="btn group-run-all" onClick={() => openBatchConfig(items)}>
-        <span><Play size={13} fill="currentColor" stroke="none" /></span>
-        <span>Run all</span>
-      </button>
+    <EmptyState
+      icon={<Search size={26} />}
+      title={`No snippets match “${query}”`}
+      text="Search looks at names, tags, commands, folders and notes. Check the spelling, or save this as a new snippet."
+    >
+      <button type="button" className="btn btn-outline" onClick={clearSearch}><X /><span>Clear search</span></button>
+      <button type="button" className="btn btn-primary" onClick={() => openModal(null)}><Plus /><span>New snippet</span></button>
+    </EmptyState>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="card-skeletons" role="status" aria-label="Loading snippets">
+      {Array.from({ length: 12 }, (_, i) => (
+        <div key={i} className={`rail-row${i === 0 ? ' rail-first' : ''}`}>
+          <span className="rail-node"><span className="status-dot" /></span>
+          <span className="card-skeleton" style={{ width: 60 + ((i * 37) % 80) }} />
+          <span className="card-skeleton thin" style={{ width: 90 + ((i * 71) % 240) }} />
+        </div>
+      ))}
     </div>
   );
+}
+
+function GroupHeader({ tag, items }: { tag: string; items: Snippet[] }) {
+  return (
+    <div className="group-header">
+      <strong>{tag}</strong>
+      <span className="field-hint">{items.length} snippet{items.length === 1 ? '' : 's'}</span>
+      <span className="spacer" />
+      <button type="button" className="btn group-run-all" onClick={() => openBatchConfig(items)}><Play fill="currentColor" stroke="none" /><span>Run all</span></button>
+    </div>
+  );
+}
+
+const ROW_HEIGHT = { compact: 32, comfortable: 38, spacious: 46 };
+const FIRST_ROWS = 60;
+
+/**
+ * How many rows to put on the page. A library can have a thousand snippets
+ * and only a dozen fit the window, so the rest is an empty space of the
+ * right height until it is scrolled to (or reached with the arrow keys).
+ */
+function useRowLimit(total: number, selectedIndex: number, listKey: string): number {
+  const [limit, setLimit] = useState(FIRST_ROWS);
+  const rowHeight = ROW_HEIGHT[useUiStore((s) => s.density)];
+  const keyRef = useRef(listKey);
+  if (keyRef.current !== listKey) { // another search or filter: start from the top again
+    keyRef.current = listKey;
+    if (limit !== FIRST_ROWS) setLimit(FIRST_ROWS);
+  }
+  useLayoutEffect(() => {
+    dom.snippetList.scrollTop = 0;
+  }, [listKey]);
+  useEffect(() => {
+    if (limit >= total) return;
+    const list = dom.snippetList;
+    const grow = () => {
+      const needed = Math.ceil((list.scrollTop + list.clientHeight * 2) / rowHeight);
+      setLimit((now) => (needed > now ? needed + FIRST_ROWS : now));
+    };
+    grow();
+    list.addEventListener('scroll', grow, { passive: true });
+    window.addEventListener('resize', grow);
+    return () => {
+      list.removeEventListener('scroll', grow);
+      window.removeEventListener('resize', grow);
+    };
+  }, [limit, total, rowHeight]);
+  return Math.min(total, Math.max(limit, selectedIndex + 20));
+}
+
+/** Selecting a row closes the one that was open. When that one is above, everything moves up — this scrolls along, so the row that was clicked stays under the pointer as far as there is room to scroll. */
+function useStayUnderPointer(): (index: number) => void {
+  const anchor = useRef<{ index: number; top: number } | null>(null);
+  const topOf = (index: number) => dom.snippetList.querySelector(`.card[data-index="${index}"]`)?.getBoundingClientRect().top;
+  useLayoutEffect(() => {
+    if (!anchor.current) return;
+    const top = topOf(anchor.current.index);
+    if (top !== undefined) dom.snippetList.scrollTop += top - anchor.current.top;
+    anchor.current = null;
+  });
+  return (index) => {
+    const top = topOf(index);
+    if (top !== undefined) anchor.current = { index, top };
+  };
 }
 
 export function SnippetList() {
   useSnippetsVersion(); // re-render on every bump; data is read fresh below
 
-  const snippets = state.snippets as Snippet[];
-  const filtered = state.filtered as Snippet[];
-  const reorderable = isReorderable(dom.searchInput!.value);
+  const filtered = state.filtered;
+  const query = dom.searchInput.value;
+  const reorderable = isReorderable(query);
+  const limit = useRowLimit(filtered.length, state.selectedIndex, `${query}\n${state.activeTag}\n${state.sortMode}\n${state.groupView}`);
+  const keepUnderPointer = useStayUnderPointer();
 
-  // PointerSensor's small activation distance keeps ordinary clicks (Run,
-  // pin, etc.) from being swallowed as micro-drags; KeyboardSensor is what
-  // makes the drag handle focusable-and-arrow-key-movable for free (the
-  // original native-HTML5-DnD handle had no keyboard path at all).
+  // The small distance keeps an ordinary click on the handle from counting
+  // as a drag; the keyboard sensor makes the handle work with the arrows.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
-
-  // Drives the "insertion line" indicator on whichever card is currently
-  // under the pointer — dnd-kit's own sliding-reflow animation communicates
-  // this too, but a visible edge highlight is a clearer, more explicit
-  // signal of exactly where the card will land (matches every other
-  // drag-and-drop surface in this app).
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
 
-  function handleDragStart(event: DragStartEvent) {
-    state.dragging = true;
-    setActiveId(String(event.active.id));
-  }
-  function handleDragOver(event: DragOverEvent) {
-    setOverId(event.over ? String(event.over.id) : null);
-  }
-  function handleDragCancel() {
+  function stopDragging() {
     state.dragging = false;
     setActiveId(null);
     setOverId(null);
   }
 
-  function handleDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    handleDragCancel();
-    if (over) void moveSnippet(String(active.id), String(over.id));
-  }
+  if (state.snippetsStatus === 'loading' && state.snippets.length === 0) return <Loading />;
+  if (filtered.length === 0) return <NothingToShow />;
 
-  useEffect(() => {
-    if (dom.snippetCount) {
-      dom.snippetCount.textContent = `${snippets.length} snippet${snippets.length === 1 ? '' : 's'}`;
+  const shown = filtered.slice(0, limit);
+  const sortableIds = reorderable ? shown.map((s) => s.id) : [];
+  // The order a batch would run in: the library's own, whatever the list shows.
+  const picked = state.selectMode ? state.snippets.filter((s) => state.selectedIds.has(s.id)).map((s) => s.id) : [];
+  const tagOf = (index: number) => (state.groupView ? filtered[index]?.tag.toLowerCase() : undefined);
+
+  const nodes: ReactNode[] = [];
+  shown.forEach((snippet, index) => {
+    const startsGroup = index === 0 || tagOf(index) !== tagOf(index - 1);
+    if (state.groupView && startsGroup) {
+      const tag = tagOf(index)!;
+      nodes.push(<GroupHeader key={`group-${tag}`} tag={tag} items={filtered.filter((s) => s.tag.toLowerCase() === tag)} />);
     }
-    dom.emptyState.hidden = filtered.length !== 0 || state.snippetsStatus === 'loading';
-    dom.emptyStateText.textContent = emptyMessage();
-    dom.emptyStateRetry.hidden = state.snippetsStatus !== 'failed';
-  });
-
-  if (filtered.length === 0) return null;
-
-  // `items` stays empty when not reorderable (grouped view always pushes
-  // GroupHeader nodes in between, per isReorderable()'s own !groupView
-  // requirement, so `nodes` is a pure Card list whenever this is non-empty).
-  const sortableIds = reorderable ? filtered.map((s) => s.id) : [];
-
-  let currentGroupTag: string | null = null;
-  const nodes: React.ReactNode[] = [];
-  filtered.forEach((snippet, index) => {
-    if (state.groupView && snippet.tag.toLowerCase() !== currentGroupTag) {
-      currentGroupTag = snippet.tag.toLowerCase();
-      const count = filtered.filter((s) => s.tag.toLowerCase() === currentGroupTag).length;
-      nodes.push(<GroupHeader key={`group-${currentGroupTag}`} tag={currentGroupTag} count={count} />);
-    }
-    // Which edge (if any) of THIS card should show the insertion line —
-    // "after" when dragging downward past it, "before" when dragging
-    // upward past it, based on the active/over card's relative position.
     let dropIndicator: 'before' | 'after' | null = null;
     if (overId === snippet.id && activeId && activeId !== snippet.id) {
-      const activeIdx = sortableIds.indexOf(activeId);
-      const overIdx = sortableIds.indexOf(overId);
-      dropIndicator = activeIdx < overIdx ? 'after' : 'before';
+      dropIndicator = sortableIds.indexOf(activeId) < index ? 'after' : 'before';
     }
     nodes.push(
       <Card
@@ -145,19 +202,26 @@ export function SnippetList() {
         snippet={snippet}
         index={index}
         reorderable={reorderable}
-        selected={index === state.selectedIndex}
-        selectMode={Boolean(state.selectMode)}
-        selectedForBatch={(state.selectedIds as Set<string>).has(snippet.id)}
         dropIndicator={dropIndicator}
+        selected={index === state.selectedIndex && !state.selectMode}
+        first={startsGroup}
+        last={index === filtered.length - 1 || tagOf(index) !== tagOf(index + 1)}
+        selectMode={state.selectMode}
+        batchPosition={picked.indexOf(snippet.id) + 1}
         onSelectForBatch={(id, checked) => {
-          const ids = state.selectedIds as Set<string>;
-          if (checked) ids.add(id);
-          else ids.delete(id);
+          if (checked) state.selectedIds.add(id);
+          else state.selectedIds.delete(id);
           document.dispatchEvent(new CustomEvent('batch-selection-changed'));
           bumpSnippetsVersion();
         }}
-        onSelectCard={(index) => {
-          state.selectedIndex = index;
+        onSelectCard={(i) => {
+          if (state.selectMode) {
+            document.querySelector<HTMLInputElement>(`.card[data-index="${i}"] .card-select-checkbox`)?.click();
+            return;
+          }
+          if (i === state.selectedIndex) return;
+          keepUnderPointer(i);
+          state.selectedIndex = i;
           bumpSnippetsVersion();
         }}
       />
@@ -168,13 +232,24 @@ export function SnippetList() {
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragOver={handleDragOver}
-      onDragCancel={handleDragCancel}
-      onDragEnd={handleDragEnd}
+      onDragStart={(e: DragStartEvent) => {
+        state.dragging = true;
+        setActiveId(String(e.active.id));
+      }}
+      onDragOver={(e: DragOverEvent) => setOverId(e.over ? String(e.over.id) : null)}
+      onDragCancel={stopDragging}
+      onDragEnd={({ active, over }: DragEndEvent) => {
+        stopDragging();
+        if (over) void moveSnippet(String(active.id), String(over.id));
+      }}
     >
       <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-        {nodes}
+        <CardContextMenu>
+          <div className="card-rows">
+            {nodes}
+            {limit < filtered.length && <div className="card-rows-rest" style={{ height: `calc(var(--h-row) * ${filtered.length - limit})` }} />}
+          </div>
+        </CardContextMenu>
       </SortableContext>
     </DndContext>
   );

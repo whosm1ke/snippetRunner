@@ -6,7 +6,7 @@
 // call site keeps one small signature.
 import { toast } from 'sonner';
 
-export type ToastType = 'info' | 'error';
+export type ToastType = 'info' | 'success' | 'error';
 
 export interface ToastExtras {
   /** A later toast with the same id replaces the earlier one instead of stacking under it. */
@@ -32,7 +32,8 @@ export function showToast(message: string, type: ToastType = 'info', actionLabel
   // mouse stayed on top of the window for good.
   const opts = { id, duration: Infinity, action };
   if (type === 'error') toast.error(message, opts);
-  else toast(message, opts);
+  else if (type === 'success') toast.success(message, opts);
+  else toast.info(message, opts);
   clearTimeout(timers.get(id));
   timers.set(id, setTimeout(() => dismissToast(id), duration));
 }

@@ -10,18 +10,18 @@ import type { Snippet } from '@shared/types';
 import { runnableTextOf } from '../../lib/utils';
 import { showToast } from '../../lib/toast';
 
-export function CopyAsDropdown({ snippet, children }: { snippet: Snippet; children: ReactNode }) {
+export function CopyAsDropdown({ snippet, onOpenChange, children }: { snippet: Snippet; onOpenChange?: (open: boolean) => void; children: ReactNode }) {
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger asChild>{children}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="copy-dropdown" align="start" sideOffset={4} collisionPadding={6}>
+        <DropdownMenu.Content className="copy-dropdown" align="start" sideOffset={4} collisionPadding={8}>
           <DropdownMenu.Item
             className="copy-dropdown-item"
             onSelect={async () => {
               const lang = snippet.shell === 'cmd' ? 'bat' : snippet.shell === 'powershell' ? 'powershell' : snippet.shell;
               await window.electronAPI.copyText('```' + lang + '\n' + runnableTextOf(snippet) + '\n```');
-              showToast('Copied as Markdown code block');
+              showToast('Copied as a Markdown code block', 'success');
             }}
           >
             Copy as Markdown
@@ -31,10 +31,10 @@ export function CopyAsDropdown({ snippet, children }: { snippet: Snippet; childr
             onSelect={async () => {
               const oneLiner = snippet.steps && snippet.steps.length ? snippet.steps.join(' ; ') : snippet.command;
               await window.electronAPI.copyText(oneLiner);
-              showToast('Copied as one-liner');
+              showToast('Copied as one line', 'success');
             }}
           >
-            Copy as one-liner
+            Copy as one line
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

@@ -9,6 +9,9 @@
 import { dom } from '../../modules/dom';
 import { openHistory } from '../store/useHistoryStore';
 import { useUiStore } from '../store/useUiStore';
+import { DEFAULT_ACCENT, accentText, onAccent } from './accent';
+
+const systemLight = window.matchMedia('(prefers-color-scheme: light)');
 
 export function applyAppearance(): void {
   const { theme, accentColor, density, blur, uiScale } = useUiStore.getState();
@@ -16,8 +19,12 @@ export function applyAppearance(): void {
   if (theme === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
 
-  if (accentColor) document.documentElement.style.setProperty('--accent', accentColor);
-  else document.documentElement.style.removeProperty('--accent');
+  const shown = theme === 'system' ? (systemLight.matches ? 'light' : 'dark') : theme;
+  const accent = accentColor || DEFAULT_ACCENT;
+  const root = document.documentElement.style;
+  root.setProperty('--accent', accent);
+  root.setProperty('--accent-text', accentText(accent, shown));
+  root.setProperty('--on-accent', onAccent(accent));
 
   document.documentElement.dataset.density = density;
   document.documentElement.style.setProperty('--app-shell-blur', `${blur}px`);
@@ -35,18 +42,14 @@ export function applyAppearance(): void {
   dom.appShell!.style.width = `${100 / s}%`;
   dom.appShell!.style.height = `${100 / s}vh`;
   dom.appShell!.style.transform = `scale(${s})`;
+  root.setProperty('--nav', `${36 * s}px`); // screens are outside .app-shell and end where its nav bar begins
 }
 
 // Re-applies automatically whenever theme/accent/density/blur/uiScale
 // change from anywhere (SettingsModal.tsx's controls) — callers no longer
 // need to remember to call applyAppearance() after every store write.
 useUiStore.subscribe(applyAppearance);
-
-export function updateSegmentedActive(container: Element, value: string): void {
-  container.querySelectorAll('.segmented-btn').forEach((btn) => {
-    btn.classList.toggle('active', (btn as HTMLElement).dataset.value === value);
-  });
-}
+systemLight.addEventListener('change', applyAppearance);
 
 /** Synthesizes a short success/failure beep — no audio asset files needed. */
 export function playTone(success: boolean): void {

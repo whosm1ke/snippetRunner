@@ -1,32 +1,39 @@
 // runRecord.ts — what one run of a snippet produced, as plain data: which
 // sections ran (the snippet itself, plus anything chained before/after it),
 // their output, and the status line. Building it is pure; runEngine.ts
-// fills it in as the run goes and runView.ts draws it into whichever card is
-// on screen at the moment.
+// fills it in as the run goes and Card/RunOutput.tsx draws it.
 import type { Snippet, RunResult, SequenceResult, DebugInfo } from '@shared/types';
 import type { OutputDiff } from './outputDiff';
 import { trimOutput } from './utils';
 
-export type RunStatus = 'running' | 'ok' | 'error';
+export type RunStatus = 'running' | 'ok' | 'error' | 'skipped';
 export type ChainRole = 'before' | 'after';
 
 export type OutputBlock =
-  | { kind: 'stdout' | 'stderr' | 'plain' | 'debug' | 'steps-skipped'; text: string }
-  | { kind: 'step'; number: number; code: number; stdout: string; stderr: string }
-  | { kind: 'assertion'; pass: boolean; text: string };
+  | { kind: 'stdout' | 'stderr' | 'plain' | 'debug'; text: string }
+  /** `code` is null for a step that was not run because an earlier one failed. */
+  | { kind: 'step'; number: number; command: string; code: number | null; stdout: string; stderr: string };
 
 export interface RunSection {
   role: ChainRole | null;
   name: string;
-  icon: string;
   status: RunStatus;
   blocks: OutputBlock[];
 }
 
-export interface RunRecord {
-  running: boolean;
+/** How a run ended, in the three places that say it. */
+export interface Verdict {
   status: RunStatus;
-  statusText: string;
+  /** One or two words: "Done", "Failed". */
+  text: string;
+  /** The rest of the sentence: "exit code 1 · 0.76 s". */
+  note: string;
+  /** For the end of the snippet's row in the list: "0.76 s", "exit 1". */
+  short: string;
+}
+
+export interface RunRecord extends Verdict {
+  running: boolean;
   /** True when the run involves a before/after chain — sections then get their own headings. Decided once, up front, so the panel doesn't change layout midway. */
   sectioned: boolean;
   sections: RunSection[];
@@ -35,14 +42,14 @@ export interface RunRecord {
   diff: (OutputDiff & { open: boolean }) | null;
   /** The user closed the output panel. */
   closed: boolean;
-  /** Bumped on every change, so runView.ts redraws a card's output only when it has to (redrawing drops the scroll position and any selected text). */
-  version: number;
+  /** The next time the output is drawn it scrolls into view — when the run starts, and again with the result if it is still in view then. */
+  reveal: boolean;
 }
 
 export function newRunRecord(snippet: Snippet): RunRecord {
   return {
-    running: true, status: 'running', statusText: 'Running…', sectioned: Boolean(snippet.runBefore || snippet.runAfterThis),
-    sections: [], copyText: '', diff: null, closed: false, version: 0,
+    running: true, status: 'running', text: 'Running…', note: '', short: 'running', sectioned: Boolean(snippet.runBefore || snippet.runAfterThis),
+    sections: [], copyText: '', diff: null, closed: false, reveal: true,
   };
 }
 
@@ -57,17 +64,16 @@ export function commandBlocks(result: RunResult): OutputBlock[] {
   return blocks.length ? blocks : [{ kind: 'plain', text: NO_OUTPUT }];
 }
 
-export function sequenceBlocks(result: SequenceResult, stepCount: number): OutputBlock[] {
-  const blocks: OutputBlock[] = result.steps.map((step, i) => ({ kind: 'step', number: i + 1, code: step.code, stdout: trimOutput(step.stdout), stderr: trimOutput(step.stderr) }));
-  const notRun = stepCount - result.steps.length;
-  if (notRun > 0) {
-    blocks.push({ kind: 'steps-skipped', text: `Stopped after step ${result.steps.length} failed — ${notRun} step(s) not run (Stop on step failure is on for this snippet).` });
-  }
-  return blocks;
+/** `steps` as they are written in the snippet: the ones that ran have their {{placeholders}} filled in, secrets included. */
+export function sequenceBlocks(result: SequenceResult, steps: string[]): OutputBlock[] {
+  return steps.map((command, i) => {
+    const ran = result.steps[i];
+    return { kind: 'step', number: i + 1, command, code: ran ? ran.code : null, stdout: trimOutput(ran?.stdout), stderr: trimOutput(ran?.stderr) };
+  });
 }
 
 export function debugBlock(info: DebugInfo): OutputBlock {
-  return { kind: 'debug', text: `→ ${info.file} ${(info.args || []).map((a) => JSON.stringify(a)).join(' ')}` };
+  return { kind: 'debug', text: `Developer mode: ${info.file} ${(info.args || []).map((a) => JSON.stringify(a)).join(' ')}` };
 }
 
 export interface AssertionResult {
@@ -79,23 +85,58 @@ export function checkExpectation(snippet: Pick<Snippet, 'expect'>, result: { cod
   if (!snippet.expect) return null;
   const { exitCode, outputContains } = snippet.expect;
   const reasons: string[] = [];
-  if (exitCode !== null && result.code !== exitCode) reasons.push(`exit code ${result.code} ≠ expected ${exitCode}`);
+  if (exitCode !== null && result.code !== exitCode) reasons.push(`exit ${result.code} instead of ${exitCode}`);
   if (outputContains) {
     const haystack = `${result.stdout || ''}\n${result.stderr || ''}`;
-    if (!haystack.includes(outputContains)) reasons.push(`output does not contain "${outputContains}"`);
+    if (!haystack.includes(outputContains)) reasons.push(`${reasons.length ? '' : `exit ${result.code}, but `}the output does not contain “${outputContains}”`);
   }
   return { pass: reasons.length === 0, reasons };
 }
 
-export function assertionBlock(assertion: AssertionResult): OutputBlock {
-  return { kind: 'assertion', pass: assertion.pass, text: assertion.pass ? 'Expectation met' : `Expectation failed — ${assertion.reasons.join('; ')}` };
+/** 0.29 s, 12.4 s, 3 min 5 s — precise while that means something. */
+export function formatDuration(ms: number): string {
+  if (ms < 10_000) return `${(ms / 1000).toFixed(2)} s`;
+  if (ms < 59_950) return `${(ms / 1000).toFixed(1)} s`;
+  const seconds = Math.round(ms / 1000);
+  return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
-/** The status line once the run is over. An exit code of 0 is not a success when the snippet itself says what success looks like and this wasn't it. */
-export function finalStatus({ code, isSequence, assertion }: { code: number; isSequence: boolean; assertion: AssertionResult | null }): { status: RunStatus; text: string } {
-  if (code !== 0) return { status: 'error', text: isSequence ? 'One or more steps failed' : `Exit code ${code}` };
-  if (assertion && !assertion.pass) return { status: 'error', text: 'Expectation failed' };
-  return { status: 'ok', text: isSequence ? 'All steps succeeded' : 'Success' };
+const STOPPED: Record<NonNullable<RunResult['stopReason']>, Omit<Verdict, 'status'>> = {
+  'time-limit': { text: 'Stopped after 10 minutes', note: 'one-time runs have a time limit', short: 'stopped' },
+  'output-limit': { text: 'Stopped after 5 MB of output', note: 'one-time runs have an output limit', short: 'stopped' },
+  'not-elevated': { text: 'Not run', note: 'Windows did not give it administrator rights', short: 'not run' },
+};
+
+interface Finished {
+  code: number;
+  durationMs: number;
+  expect: Snippet['expect'];
+  assertion: AssertionResult | null;
+  stopReason?: RunResult['stopReason'];
+  /** Present for a multi-step snippet: the exit code of each step, null for one that was not run. */
+  steps?: (number | null)[];
+}
+
+/** What to say once the run is over. An exit code of 0 is not a success when the snippet itself says what success looks like and this wasn't it — and any other code is not a failure when that is the one it expects. */
+export function verdict({ code, durationMs, expect, assertion, stopReason, steps }: Finished): Verdict {
+  const time = formatDuration(durationMs);
+  if (stopReason) return { status: 'error', ...STOPPED[stopReason] };
+  // An expectation about the output alone doesn't excuse a failing exit code.
+  const judged = assertion && (code === 0 || expect?.exitCode != null) ? assertion : null;
+  if (judged?.pass) {
+    const met = [expect?.exitCode != null && `exit ${code}`, expect?.outputContains && `output contains “${expect.outputContains}”`].filter(Boolean).join(' and ');
+    return { status: 'ok', text: 'Done', note: `${met}, as expected · ${time}`, short: time };
+  }
+  if (judged) return { status: 'error', text: 'Expectation failed', note: judged.reasons.join('; '), short: 'not as expected' };
+  if (steps) {
+    const failed = steps.findIndex((c) => c !== null && c !== 0);
+    const notRun = steps.filter((c) => c === null).length;
+    if (failed < 0) return { status: 'ok', text: 'Done', note: `${steps.length} step${steps.length === 1 ? '' : 's'} · ${time}`, short: time };
+    const rest = notRun === 0 ? 'the other steps ran' : notRun === 1 ? 'the last step was not run' : `the last ${notRun} steps were not run`;
+    return { status: 'error', text: `Failed at step ${failed + 1}`, note: failed === steps.length - 1 ? `exit code ${steps[failed]} · ${time}` : rest, short: `step ${failed + 1} failed` };
+  }
+  if (code !== 0) return { status: 'error', text: 'Failed', note: `exit code ${code} · ${time}`, short: `exit ${code}` };
+  return { status: 'ok', text: 'Done', note: `exit 0 · ${time}`, short: time };
 }
 
 /** stdout and stderr as one text: a failing command often prints both, and the reason is in stderr. */
@@ -107,10 +148,9 @@ function blockText(block: OutputBlock): string | null {
   switch (block.kind) {
     case 'stdout':
     case 'stderr':
-    case 'steps-skipped':
       return block.text;
     case 'step':
-      return `Step ${block.number}: ${joinedOutput(block.stdout, block.stderr) || NO_OUTPUT}`;
+      return block.code === null ? null : `Step ${block.number}: ${joinedOutput(block.stdout, block.stderr) || NO_OUTPUT}`;
     default:
       return null; // our own remarks, not output
   }

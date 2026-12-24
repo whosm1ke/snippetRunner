@@ -8,15 +8,9 @@ import { applyAppearance } from './src/lib/appearance';
 import { startMainSync } from './src/lib/mainSync';
 import { ReportedError } from './src/lib/errors';
 import { isAnySurfaceOpen } from './src/lib/surfaces';
-import { refresh } from './src/components/Card/SnippetList';
+import { clearSearch, refresh } from './src/components/Card/SnippetList';
 import { openHistory } from './src/store/useHistoryStore';
 import { openModal } from './src/store/useEditorStore';
-import { openGroups } from './src/store/useGroupsStore';
-import { openSettings } from './src/store/useSettingsStore';
-import { openPipelines } from './src/store/usePipelinesStore';
-import { openHealth } from './src/store/useHealthStore';
-import { openScheduleOverview } from './src/store/useScheduleStore';
-import { openTerminalHistory } from './src/store/useTerminalHistoryStore';
 import { showToast } from './src/lib/toast';
 import { bootstrapRunningProcesses } from './src/lib/processEngine';
 
@@ -52,24 +46,16 @@ window.addEventListener('unhandledrejection', (e) => {
 // module-load time (buttons, self-registered event-bus handlers).
 import './modules/batch';
 import './src/lib/keyboard';
+import './src/lib/tooltip';
 
 dom.searchInput.addEventListener('input', refresh);
-dom.historyBtn.addEventListener('click', openHistory);
+dom.clearSearchBtn.addEventListener('click', clearSearch);
 dom.addBtn.addEventListener('click', () => openModal(null));
-dom.groupsBtn.addEventListener('click', openGroups);
-// Not `openSettings` directly — addEventListener hands its handler the
-// click MouseEvent as the first argument, which openSettings() would
-// otherwise treat as its (optional) SettingsCategory parameter.
-dom.settingsBtn.addEventListener('click', () => openSettings());
-dom.pipelinesBtn.addEventListener('click', openPipelines);
-dom.healthBtn.addEventListener('click', openHealth);
-dom.scheduleBtn.addEventListener('click', openScheduleOverview);
-dom.terminalHistoryBtn.addEventListener('click', openTerminalHistory);
 
 dom.groupViewBtn.addEventListener('click', () => {
   state.groupView = !state.groupView;
   localStorage.setItem('snippetRunner.groupView', state.groupView ? '1' : '0');
-  dom.groupViewBtn.classList.toggle('active', state.groupView);
+  dom.groupViewBtn.ariaPressed = String(state.groupView);
   refresh();
 });
 
@@ -88,7 +74,7 @@ window.electronAPI.onWindowShown(() => {
 window.electronAPI.onOpenHistoryRequest(() => openHistory());
 
 // --- Initial bootstrap ---
-dom.groupViewBtn.classList.toggle('active', state.groupView);
+dom.groupViewBtn.ariaPressed = String(state.groupView);
 applyAppearance();
 
 void startMainSync().then(() => dom.searchInput.focus());

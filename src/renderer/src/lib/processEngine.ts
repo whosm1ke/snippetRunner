@@ -1,24 +1,18 @@
 // processEngine.ts — start/stop/restart for background-process snippets
 // (see shell/process-manager.ts on the main side) and the live streaming of
-// their output into a card. Ported from modules/process-engine.js — the
-// document.querySelector + state.runningProcesses buffer pattern is kept
-// deliberately unchanged (not rewritten into React state) per the
-// migration plan: state.runningProcesses[snippetId] stays the source of
-// truth, and output chunks patch the *currently rendered* card's DOM
-// directly (a live query, not a captured ref) so a chunk arriving while
-// the card isn't mounted (filtered out, mid-rebuild) isn't lost — the next
-// syncCardBackgroundUI() call (Card.tsx calls it on every render for a
-// background snippet) picks up the buffer. Rewriting this into per-chunk
-// setState would risk exactly the re-render storm this design avoids for
-// a chatty process like `tail -f` or a dev server.
+// their output into the page. state.runningProcesses[snippetId] is the
+// source of truth. A change of status redraws the list like any other
+// change; output does not: a chatty process (`tail -f`, a dev server) would
+// redraw everything for every line, so its text goes straight into the
+// panels that ProcessOutput.tsx has attached.
 import type { Snippet, ProcessStatusValue, ProcessOutputEvent, ProcessStatusEvent } from '@shared/types';
-import { iconSvg } from './icons';
 import { showToast } from './toast';
 import { errorText } from './errors';
 import { playTone, maybeNotify } from './appearance';
 import { resolveSnippet } from './utils';
 import { bumpSnippetsVersion } from '../store/useSnippetsVersion';
 import { state, type RunningProcessEntry } from '../../modules/state';
+import type { RunState } from '../components/shared/StateIcon';
 
 // Cap how much output we keep per background snippet — a `tail -f` or dev
 // server can log forever; without a cap this would grow without bound for
@@ -28,28 +22,16 @@ const MAX_BUFFER_CHARS = 200_000;
 // a busy process doesn't rewrite the whole text for every new line.
 const MAX_PANEL_CHARS = MAX_BUFFER_CHARS * 1.25;
 
-export const STATUS_LABEL: Record<ProcessStatusValue, string> = {
-  idle: 'Idle',
-  starting: 'Starting…',
-  running: 'Running',
-  stopped: 'Stopped',
-  exited: 'Exited (0)',
-  crashed: 'Crashed',
-  restarting: 'Crashed — restarting…',
-  'restart-limit': 'Crash-looped — gave up',
-  error: 'Error',
-};
-
-const STATUS_DOT_CLASS: Record<ProcessStatusValue, string> = {
-  starting: 'running',
-  running: 'running',
-  restarting: 'running',
-  exited: 'ok',
-  stopped: '',
-  idle: '',
-  crashed: 'error',
-  error: 'error',
-  'restart-limit': 'error',
+export const STATUS_VIEW: Record<ProcessStatusValue, { state: RunState; text: string; note: string; short: string }> = {
+  idle: { state: 'idle', text: 'Not running', note: '', short: '' },
+  starting: { state: 'running', text: 'Starting…', note: '', short: 'starting' },
+  running: { state: 'running', text: 'Running', note: 'live output', short: 'running' },
+  stopped: { state: 'idle', text: 'Stopped', note: '', short: 'stopped' },
+  exited: { state: 'ok', text: 'Ended', note: 'exit 0', short: 'ended' },
+  crashed: { state: 'error', text: 'Crashed', note: '', short: 'crashed' },
+  restarting: { state: 'warning', text: 'Crashed, restarting', note: '', short: 'restarting' },
+  'restart-limit': { state: 'error', text: 'Crashed too often', note: 'not restarted any more', short: 'crashed' },
+  error: { state: 'error', text: 'Could not start', note: '', short: 'not started' },
 };
 
 export function isRunningStatus(status: ProcessStatusValue | undefined): boolean {
@@ -66,7 +48,7 @@ export function showsProcess(snippet: Snippet): boolean {
 }
 
 function ensureEntry(snippetId: string): RunningProcessEntry {
-  return (state.runningProcesses[snippetId] ??= { status: 'idle', outputBuffer: '', start: 0, received: 0, outputClosed: false, pid: null });
+  return (state.runningProcesses[snippetId] ??= { status: 'idle', note: '', outputBuffer: '', start: 0, received: 0, outputClosed: false, pid: null });
 }
 
 function clearOutput(entry: RunningProcessEntry): void {
@@ -76,17 +58,12 @@ function clearOutput(entry: RunningProcessEntry): void {
   entry.outputClosed = false;
 }
 
-function findCard(snippetId: string): HTMLElement | null {
-  return document.querySelector(`.card[data-snippet-id="${CSS.escape(snippetId)}"]`);
-}
-
 const drawn = new WeakMap<HTMLElement, { entry: RunningProcessEntry; start: number; received: number }>();
 
 /** Brings an output panel up to date with `entry`: adds just the new text when it can, so reading, scrolling back and selecting in it keep working while more arrives. */
 function drawOutput(body: HTMLElement, entry: RunningProcessEntry): void {
   const last = drawn.get(body);
-  // `shows` tells apart this module's text from a one-shot run's (runView.ts) in the same panel.
-  const continues = body.dataset.shows === 'process' && last?.entry === entry && last.start === entry.start;
+  const continues = last?.entry === entry && last.start === entry.start;
   const missing = entry.received - (continues ? last.received : 0);
   if (continues && missing === 0) return;
 
@@ -98,32 +75,19 @@ function drawOutput(body: HTMLElement, entry: RunningProcessEntry): void {
   } else {
     body.textContent = entry.outputBuffer;
   }
-  body.dataset.shows = 'process';
   drawn.set(body, { entry, start: entry.start, received: entry.received });
   if (atEnd) body.scrollTop = body.scrollHeight;
 }
 
-/** Patches an already-rendered card's Start/Stop label, Restart's disabled state, and the output header/body to match state.runningProcesses[snippetId]. No-ops if the card isn't currently rendered; state is still updated by the caller either way, so the next real render picks it up. */
-export function syncCardBackgroundUI(card: HTMLElement | null, snippetId: string): void {
-  if (!card) return;
-  const entry = ensureEntry(snippetId);
-  const running = isRunningStatus(entry.status);
+const panels = new Map<string, HTMLElement>();
 
-  const startStopBtn = card.querySelector<HTMLButtonElement>('.bg-startstop-btn');
-  if (startStopBtn) {
-    startStopBtn.className = `btn btn-small ${running ? 'btn-danger' : 'btn-primary'} bg-startstop-btn`;
-    startStopBtn.innerHTML = running ? `${iconSvg('stop')}<span>Stop</span>` : `${iconSvg('play')}<span>Start</span>`;
-  }
-  const restartBtn = card.querySelector<HTMLButtonElement>('.bg-restart-btn');
-  if (restartBtn) restartBtn.disabled = !running;
-
-  const output = card.querySelector<HTMLElement>('.card-output');
-  if (!output) return;
-  output.querySelector('.status-dot')!.className = `status-dot ${STATUS_DOT_CLASS[entry.status] || ''}`;
-  output.querySelector('.status-text')!.textContent = STATUS_LABEL[entry.status] || entry.status;
-  output.querySelector<HTMLElement>('.copy-output-btn')!.hidden = !entry.outputBuffer;
-  output.hidden = entry.outputClosed || (entry.status === 'idle' && !entry.outputBuffer);
-  if (!output.hidden) drawOutput(output.querySelector<HTMLElement>('.card-output-body')!, entry);
+/** Fills `body` with the output of this snippet's process, now and as more arrives, until the returned function is called. */
+export function attachOutput(snippetId: string, body: HTMLElement): () => void {
+  panels.set(snippetId, body);
+  drawOutput(body, ensureEntry(snippetId));
+  return () => {
+    if (panels.get(snippetId) === body) panels.delete(snippetId);
+  };
 }
 
 const redrawQueue = new Set<string>();
@@ -134,7 +98,10 @@ function queueRedraw(snippetId: string): void {
     requestAnimationFrame(() => {
       const ids = [...redrawQueue];
       redrawQueue.clear();
-      ids.forEach((id) => syncCardBackgroundUI(findCard(id), id));
+      ids.forEach((id) => {
+        const body = panels.get(id);
+        if (body) drawOutput(body, ensureEntry(id));
+      });
     });
   }
   redrawQueue.add(snippetId);
@@ -142,8 +109,10 @@ function queueRedraw(snippetId: string): void {
 
 function onProcessOutput({ snippetId, chunk }: ProcessOutputEvent): void {
   const entry = ensureEntry(snippetId);
+  const first = entry.received === 0;
   entry.outputBuffer = (entry.outputBuffer + chunk).slice(-MAX_BUFFER_CHARS);
   entry.received += chunk.length;
+  if (first) bumpSnippetsVersion(); // now there is something to copy
   queueRedraw(snippetId);
 }
 
@@ -156,7 +125,7 @@ function onProcessStatus(data: ProcessStatusEvent): void {
   // first one's log instead of starting clean.
   if (status === 'starting' && !entry._restarting) clearOutput(entry);
   entry._restarting = status === 'restarting';
-  setStatus(snippetId, status);
+  setStatus(snippetId, status, status === 'restarting' ? `attempt ${data.attempt} of ${data.max}` : status === 'crashed' ? `exit code ${data.code}` : '');
 
   const snippet = state.snippets.find((s) => s.id === snippetId);
   const name = snippet ? snippet.name : snippetId;
@@ -185,13 +154,11 @@ function onProcessStatus(data: ProcessStatusEvent): void {
   }
 }
 
-function setStatus(snippetId: string, status: ProcessStatusValue): void {
+function setStatus(snippetId: string, status: ProcessStatusValue, note = ''): void {
   const entry = ensureEntry(snippetId);
-  const wasRunning = isRunningStatus(entry.status);
   entry.status = status;
-  syncCardBackgroundUI(findCard(snippetId), snippetId);
-  // Card.tsx chooses between Run and Start/Stop by whether a process is alive.
-  if (wasRunning !== isRunningStatus(status)) bumpSnippetsVersion();
+  entry.note = note;
+  bumpSnippetsVersion();
 }
 
 window.electronAPI.onProcessOutput(onProcessOutput);
@@ -218,7 +185,8 @@ export async function startBackground(snippet: Snippet, values: Record<string, s
     .startProcess({ snippetId: snippet.id, command, cwd, shell, env, stdin, ssh, autoRestart })
     .catch((err) => ({ ok: false, error: errorText(err) }));
   if (res.ok) return;
-  setStatus(snippet.id, (await liveStatus(snippet.id)) ?? 'error');
+  const live = await liveStatus(snippet.id);
+  setStatus(snippet.id, live ?? 'error', live ? '' : res.error);
   showToast(res.error || 'Could not start the process', 'error');
 }
 

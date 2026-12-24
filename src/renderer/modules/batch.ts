@@ -12,8 +12,11 @@ import { onSnippetsChanged } from '../src/lib/events';
 import { openBatchConfig } from '../src/store/useBatchStore';
 
 function updateBatchBar(): void {
-  dom.batchBar.hidden = !state.selectMode || state.selectedIds.size === 0;
-  dom.batchCount.textContent = `${state.selectedIds.size} selected`;
+  const count = state.selectedIds.size;
+  dom.batchBar.hidden = !state.selectMode;
+  dom.home.toggleAttribute('data-selecting', state.selectMode);
+  dom.batchCount.textContent = count === 0 ? 'Choose snippets to run together' : `${count} selected`;
+  dom.batchClearBtn.disabled = dom.batchRunBtn.disabled = count === 0;
 }
 document.addEventListener('batch-selection-changed', updateBatchBar);
 
@@ -27,7 +30,7 @@ onSnippetsChanged(() => {
 
 dom.selectModeBtn.addEventListener('click', () => {
   state.selectMode = !state.selectMode;
-  dom.selectModeBtn.classList.toggle('active', state.selectMode);
+  dom.selectModeBtn.ariaPressed = String(state.selectMode);
   if (!state.selectMode) state.selectedIds.clear();
   updateBatchBar();
   refresh();

@@ -10,6 +10,7 @@ import { SnippetList } from './components/Card/SnippetList';
 import { TagFilters } from './components/TagFilters';
 import { FavoritesBar } from './components/FavoritesBar';
 import { SortModeSelect } from './components/SortModeSelect';
+import { NavBar } from './components/NavBar';
 
 function mount(id: string, node: React.ReactNode): void {
   const container = document.getElementById(id);
@@ -25,4 +26,5 @@ export function mountLegacyReplacements(): void {
   mount('tagFilters', <TagFilters />);
   mount('favoritesBar', <FavoritesBar />);
   mount('sortModeSelect', <SortModeSelect />);
+  mount('navBar', <NavBar />);
 }

@@ -1,40 +1,46 @@
-// TagFilters.tsx — ported from modules/tags.js. Mounted into index.html's
-// existing #tagFilters element. Reads modules/state.js directly and
-// redraws on the same version signal SnippetList uses (a tag-click
-// mutates state.activeTag then calls refresh(), same contract as before).
-import type { Snippet } from '@shared/types';
-import { tagIcon } from '../lib/utils';
+// TagFilters.tsx — the categories, with how many snippets of each there are
+// among those the search found. Mounted into index.html's #tagFilters.
+import { useEffect } from 'react';
 import { useSnippetsVersion } from '../store/useSnippetsVersion';
 import { state } from '../../modules/state';
+import { dom } from '../../modules/dom';
+import { wheelSideways } from '../lib/wheelSideways';
 import { refresh } from './Card/SnippetList';
 
 export function TagFilters() {
   useSnippetsVersion();
+  useEffect(() => wheelSideways(dom.tagFilters), []);
 
-  const snippets = state.snippets as Snippet[];
   const counts = new Map<string, number>();
-  snippets.forEach((s) => {
+  for (const s of state.found) {
     const key = s.tag.toLowerCase();
     counts.set(key, (counts.get(key) || 0) + 1);
-  });
+  }
+  // The active one stays even when the search finds nothing in it: otherwise there would be nothing to switch it off with.
+  if (state.activeTag && !counts.has(state.activeTag)) counts.set(state.activeTag, 0);
 
-  function selectTag(tagKey: string | null) {
-    state.activeTag = state.activeTag === tagKey ? null : tagKey;
-    refresh();
+  function chip(tag: string | null, label: string, count: number) {
+    const active = state.activeTag === tag;
+    return (
+      <button
+        type="button"
+        key={label}
+        className={active ? 'tag-chip active' : 'tag-chip'}
+        aria-pressed={active}
+        onClick={() => {
+          state.activeTag = active ? null : tag;
+          refresh();
+        }}
+      >
+        {label} <span className="chip-count">{state.snippetsStatus === 'ready' ? count : ''}</span>
+      </button>
+    );
   }
 
   return (
     <>
-      <button type="button" className={'tag-chip' + (state.activeTag === null ? ' active' : '')} onClick={() => selectTag(null)}>
-        All <span className="chip-count">{snippets.length}</span>
-      </button>
-      {Array.from(counts.keys())
-        .sort()
-        .map((tag) => (
-          <button type="button" key={tag} className={'tag-chip' + (state.activeTag === tag ? ' active' : '')} onClick={() => selectTag(tag)}>
-            {tagIcon(tag)} {tag} <span className="chip-count">{counts.get(tag)}</span>
-          </button>
-        ))}
+      {chip(null, 'All', state.found.length)}
+      {[...counts.keys()].sort().map((tag) => chip(tag, tag, counts.get(tag)!))}
     </>
   );
 }

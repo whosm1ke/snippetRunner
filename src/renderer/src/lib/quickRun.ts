@@ -30,5 +30,5 @@ export async function quickRunSnippet(snippet: Snippet): Promise<void> {
   const outcome = await runSnippet(snippet);
   if (!outcome) return;
   if (outcome.success) showToast(`"${snippet.name}" finished successfully`);
-  else showToast(`"${snippet.name}" failed: ${outcome.statusText}. Its output is on the snippet's card.`, 'error');
+  else showToast(`"${snippet.name}" — ${outcome.summary}. Its output is in the list.`, 'error');
 }

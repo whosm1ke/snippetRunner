@@ -15,7 +15,7 @@ const snip = (id: string, o: Partial<Snippet> = {}): Snippet =>
 let engine: typeof import('./runEngine');
 let state: typeof import('../../modules/state').state;
 beforeAll(async () => {
-  vi.stubGlobal('window', { electronAPI: api });
+  vi.stubGlobal('window', { electronAPI: api, matchMedia: () => ({ matches: false, addEventListener: () => {} }) });
   vi.stubGlobal('localStorage', { getItem: () => null });
   vi.stubGlobal('document', { getElementById: () => null, querySelector: () => null, hasFocus: () => true });
   vi.stubGlobal('CSS', { escape: (s: string) => s });
@@ -35,7 +35,7 @@ describe('runSnippet', () => {
     const run = engine.runSnippet(a);
     expect(state.runs.a).toMatchObject({ running: true, status: 'running' });
     await run;
-    expect(state.runs.a).toMatchObject({ running: false, status: 'ok', statusText: 'Success', copyText: 'out a' });
+    expect(state.runs.a).toMatchObject({ running: false, status: 'ok', text: 'Done', copyText: 'out a' });
     expect(a.runCount).toBe(1);
   });
   it('does not start again while it is running', async () => {
@@ -51,6 +51,14 @@ describe('runSnippet', () => {
     state.snippets.splice(0, Infinity, ...list);
     await engine.runSnippet(list[1]);
     expect(state.runs.build.sections.map((s) => [s.role, s.name])).toEqual([['before', 'login'], [null, 'build'], ['after', 'deploy']]);
+    expect(state.runs.build.note).toBe('3 snippets ran in a chain');
+  });
+  it('says when what runs after it failed, without calling the run itself a failure', async () => {
+    api.runCommand.mockImplementation(async ({ command }) => ({ code: command === 'smoke' ? 1 : 0, stdout: '', stderr: '' }));
+    const list = [snip('deploy', { runAfterThis: 'smoke' }), snip('smoke')];
+    state.snippets.splice(0, Infinity, ...list);
+    await engine.runSnippet(list[0]);
+    expect(state.runs.deploy).toMatchObject({ status: 'ok', note: expect.stringContaining('but “smoke” failed') });
   });
   it('does not run a snippet whose "run before" failed', async () => {
     api.runCommand.mockResolvedValue({ code: 1, stdout: '', stderr: 'no' });
@@ -58,6 +66,6 @@ describe('runSnippet', () => {
     state.snippets.splice(0, Infinity, ...list);
     await engine.runSnippet(list[1]);
     expect(api.runCommand).toHaveBeenCalledTimes(1);
-    expect(state.runs.build).toMatchObject({ status: 'error', statusText: 'Not run' });
+    expect(state.runs.build).toMatchObject({ status: 'error', text: 'Not run' });
   });
 });

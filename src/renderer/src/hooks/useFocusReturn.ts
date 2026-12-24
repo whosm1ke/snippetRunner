@@ -4,7 +4,7 @@
 // lost, and a digit runs a snippet.
 import { useEffect, useRef } from 'react';
 import { dom } from '../../modules/dom';
-import { isAnySurfaceOpen } from '../lib/surfaces';
+import { isAnyScreenOpen, isAnySurfaceOpen } from '../lib/surfaces';
 import { useBatchStore } from '../store/useBatchStore';
 import { useCommandPaletteStore } from '../store/useCommandPaletteStore';
 import { useDetailsStore } from '../store/useDetailsStore';
@@ -28,6 +28,7 @@ export function useFocusReturn(): void {
 
   const wasOpen = useRef(false);
   useEffect(() => {
+    dom.home.inert = isAnyScreenOpen(); // Tab must not walk through a list nobody can see
     const open = isAnySurfaceOpen();
     // A dialog gives the focus back to the button that opened it (dialogFocus.ts); this is for when that is gone too.
     if (wasOpen.current && !open && (!document.activeElement || document.activeElement === document.body)) dom.searchInput.focus();

@@ -13,6 +13,7 @@
 // (rather than behind whatever's already there) is simpler and more robust
 // than teaching Details which specific screen to close.
 import { closeHealth } from '../store/useHealthStore';
+import { closeHistory } from '../store/useHistoryStore';
 import { closeScheduleOverview } from '../store/useScheduleStore';
 import { closeSettings } from '../store/useSettingsStore';
 import { closeTerminalHistory } from '../store/useTerminalHistoryStore';
@@ -26,6 +27,7 @@ export function closeAllScreens(): void {
   // comment for why that distinction matters.
   markScreenToScreenNav();
   closeHealth();
+  closeHistory();
   closeScheduleOverview();
   closeSettings();
   closeTerminalHistory();

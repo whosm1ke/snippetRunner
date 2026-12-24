@@ -1,436 +1,198 @@
-// Card.tsx — one snippet card: header badges, command/steps body, actions,
-// output panel. Everything but the output panel is ordinary React; that one
-// is drawn into real DOM nodes by runView.ts (a one-shot run) or
-// processEngine.ts (a background process), from state that outlives the
-// card — see the layout effect below. So nothing in here may hold a result,
-// and class names those two files look up must stay.
-import { useLayoutEffect, useRef, useState } from 'react';
+// Card.tsx — one snippet in the list: a row on the rail with its state,
+// name and command. The selected one opens in place to show the whole
+// command and its actions; output and the form for {{placeholder}} values
+// appear under any row, selected or not.
+//
+// Nothing in here may hold a run's result or a half-filled form: a search or
+// tag filter removes the row, and all of it has to be there when it returns.
+// They live in modules/state.ts and lib/paramForms.ts.
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Lock, Clock, SquareTerminal, Layers, Folder, Info, Star, Play, RotateCcw, Check, Copy, ChevronDown, Pencil, CopyPlus, Trash2, X, BookMarked } from 'lucide-react';
-import type { Snippet, Group } from '@shared/types';
-import { tagIcon, snippetIcon, tagColors, buildCardMetaText, snippetPlaceholders, runnableTextOf } from '../../lib/utils';
-import { showToast } from '../../lib/toast';
+import { BookMarked, Clock, GripVertical, Layers, NotebookText, Shield, SquareTerminal } from 'lucide-react';
+import type { Snippet } from '@shared/types';
+import { cardSubtitle, runnableTextOf, snippetPlaceholders } from '../../lib/utils';
+import { CardActions, HoverActions } from './CardActions';
 import { ParamForm } from './ParamForm';
+import { ProcessOutput } from './ProcessOutput';
+import { RunOutput } from './RunOutput';
+import { StateIcon, type RunState } from '../shared/StateIcon';
 import { state } from '../../../modules/state';
-import { togglePin, duplicateSnippet, deleteSnippet, undoDelete } from '../../lib/snippetsStore';
-import { syncCardRunUI } from '../../lib/runView';
-import { runFromCard, runWithValues } from '../../lib/cardActions';
+import { runWithValues } from '../../lib/cardActions';
 import { closeParamForm, paramFormOf } from '../../lib/paramForms';
-import { CardContextMenu } from './CardContextMenu';
-import { CopyAsDropdown } from './CopyAsDropdown';
-import { openModal } from '../../store/useEditorStore';
-import { openDetails } from '../../store/useDetailsStore';
+import { lastRunOf } from '../../lib/lastRuns';
+import { STATUS_VIEW, showsProcess } from '../../lib/processEngine';
 import { groupsForSnippet } from '../../store/useGroupsStore';
 import { useUiStore } from '../../store/useUiStore';
-import {
-  stopBackground,
-  restartBackground,
-  syncCardBackgroundUI,
-  isProcessRunning,
-  showsProcess,
-} from '../../lib/processEngine';
 
 interface CardProps {
   snippet: Snippet;
   index: number;
-  reorderable: boolean;
   selected: boolean;
+  /** First and last on its stretch of the rail. */
+  first: boolean;
+  last: boolean;
   selectMode: boolean;
-  selectedForBatch: boolean;
-  /** Which edge (if any) should show the drag-and-drop insertion line — see SnippetList.tsx's own comment on how this is derived. */
-  dropIndicator: 'before' | 'after' | null;
+  /** Its place in the batch being put together, from 1; 0 if it isn't in it. */
+  batchPosition: number;
   onSelectForBatch: (id: string, selected: boolean) => void;
   onSelectCard: (index: number) => void;
 }
 
-export function Card({ snippet, index, reorderable, selected, selectMode, selectedForBatch, dropIndicator, onSelectForBatch, onSelectCard }: CardProps) {
-  const cardRef = useRef<HTMLDivElement>(null);
-  const startStopBtnRef = useRef<HTMLButtonElement>(null);
-  const restartBtnRef = useRef<HTMLButtonElement>(null);
-  const copyBtnRef = useRef<HTMLButtonElement>(null);
-  const copyCaretBtnRef = useRef<HTMLButtonElement>(null);
-  const [notesOpen, setNotesOpen] = useState(false);
-  const [copyLabel, setCopyLabel] = useState(false);
-  const [copyOutputCopied, setCopyOutputCopied] = useState(false);
+interface DragParts {
+  handle?: ReactNode;
+  rootRef?: Ref<HTMLDivElement>;
+  style?: CSSProperties;
+  className?: string;
+}
 
-  const colors = tagColors(snippet.tag);
-  const memberGroups: Group[] = groupsForSnippet(snippet.id);
-  const metaText = buildCardMetaText(snippet);
+/** What the icon on the rail and the end of the row say about this snippet's latest run. */
+function lastResult(snippet: Snippet, fromProcess: boolean): { state: RunState; short: string; label?: string } {
+  const process = state.runningProcesses[snippet.id];
+  if (fromProcess && process && process.status !== 'idle') return STATUS_VIEW[process.status];
+  const run = state.runs[snippet.id];
+  if (run && !fromProcess) return { state: run.status, short: run.short };
+  const last = lastRunOf(snippet);
+  return last ? { state: last.ok ? 'ok' : 'error', short: last.short, label: last.ok ? 'Last run succeeded' : 'Last run failed' } : { state: 'idle', short: '' };
+}
 
-  // Manual-reorder drag (@dnd-kit/sortable) — `disabled` rather than not
-  // calling the hook at all, since hooks can't be called conditionally;
-  // disabled just makes `listeners` inert and `isDragging` permanently
-  // false. `setNodeRef` measures/positions the row itself; `listeners` are
-  // spread only onto the small drag-handle span below (not the whole card),
-  // matching the original's handle-only drag source.
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: snippet.id,
-    disabled: !reorderable,
-  });
+function Badge({ tip, children }: { tip: string; children: ReactNode }) {
+  return <span className="card-badge" role="img" aria-label={tip} data-tip={tip}>{children}</span>;
+}
 
-  // dnd-kit measures and moves in window pixels, but this card sits inside
-  // the scaled .app-shell, where a translate of 100px covers 100px × scale.
-  const uiScale = useUiStore((s) => s.uiScale) / 100;
-  const dragTransform = transform && { ...transform, x: transform.x / uiScale, y: transform.y / uiScale };
-
-  const isProcessCard = showsProcess(snippet);
-  // After "Run as a background process" was switched off, the stopped
-  // process's output stays until the first ordinary run replaces it.
-  const outputFromProcess = isProcessCard || (!state.runs[snippet.id] && Boolean(state.runningProcesses[snippet.id]?.outputBuffer));
-
-  // Fills this card in with whatever is already known about its snippet's
-  // run or process. On every render, since a card that a filter had removed
-  // comes back empty; both calls do nothing when the card is up to date.
-  // Layout effect, so a returning card is never seen without its output.
-  useLayoutEffect(() => {
-    if (outputFromProcess) syncCardBackgroundUI(cardRef.current, snippet.id);
-    else syncCardRunUI(cardRef.current, snippet.id);
-  });
-
-  const paramForm = paramFormOf(snippet.id);
-  const paramNames = paramForm ? snippetPlaceholders(snippet) : [];
-
-  function closeOutput() {
-    const record = outputFromProcess ? null : state.runs[snippet.id];
-    if (record) record.closed = true;
-    else if (state.runningProcesses[snippet.id]) state.runningProcesses[snippet.id].outputClosed = true;
-    const output = cardRef.current?.querySelector<HTMLElement>('.card-output');
-    if (output) output.hidden = true;
-  }
-
-  // Shared by the Delete button and the context menu's Delete item — kept
-  // event-argument-free so both call sites (a click handler and Radix's
-  // onSelect) can pass it directly.
-  async function doDelete() {
-    // A background snippet's still-live process has no card left to
-    // control once the card itself is gone — stop it first so deleting
-    // the snippet can never leave an orphaned, now-uncontrollable process
-    // running behind the scenes.
-    if (isProcessRunning(snippet.id)) await stopBackground(snippet);
-    const result = await deleteSnippet(snippet.id);
-    if (result) {
-      showToast(`Deleted "${result.removed.name}"`, 'info', 'Undo', () => undoDelete(result.removed, result.index));
-    }
-  }
-
-  function handleDelete(e: React.MouseEvent) {
-    e.stopPropagation();
-    void doDelete();
-  }
-
+function Badges({ snippet }: { snippet: Snippet }) {
+  const groups = groupsForSnippet(snippet.id);
+  const names = groups.map((g) => g.name || '(untitled group)').join(', ');
   return (
-    <CardContextMenu snippet={snippet} onDelete={doDelete}>
-    <div
-      ref={(el) => { cardRef.current = el; setNodeRef(el); }}
-      className={
-        'card' +
-        (selected ? ' selected' : '') +
-        (isDragging ? ' dragging' : '') +
-        (dropIndicator === 'before' ? ' drag-over-top' : dropIndicator === 'after' ? ' drag-over-bottom' : '')
-      }
-      style={{ transform: CSS.Transform.toString(dragTransform), transition }}
-      data-index={index}
-      data-snippet-id={snippet.id}
-      onClick={() => onSelectCard(index)}
-      onContextMenu={() => onSelectCard(index)}
-    >
-      <div className="card-header">
-        {selectMode ? (
-          <input
-            type="checkbox"
-            className="card-select-checkbox"
-            checked={selectedForBatch}
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => onSelectForBatch(snippet.id, e.target.checked)}
-          />
-        ) : reorderable ? (
-          <span
-            className="drag-handle"
-            title="Drag to reorder"
-            {...attributes}
-            {...listeners}
-            dangerouslySetInnerHTML={{
-              __html:
-                '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><circle cx="8" cy="6" r="1.6"/><circle cx="16" cy="6" r="1.6"/><circle cx="8" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/><circle cx="8" cy="18" r="1.6"/><circle cx="16" cy="18" r="1.6"/></svg>',
-            }}
-          />
-        ) : index < 9 ? (
-          <div className="card-quick-num">{index + 1}</div>
-        ) : null}
+    <>
+      {snippet.schedule?.enabled && <Badge tip="Runs on a schedule"><Clock /></Badge>}
+      {snippet.elevated && <Badge tip="Runs as administrator"><Shield /></Badge>}
+      {snippet.background && <Badge tip={snippet.autoRestart ? 'Background process, restarted if it crashes' : 'Background process'}><SquareTerminal /></Badge>}
+      {snippet.externalSource && <Badge tip={`From a subscribed library: ${snippet.externalSource}`}><BookMarked /></Badge>}
+      {groups.length > 0 && <Badge tip={groups.length === 1 ? `In group ${names}${groups[0].description ? `: ${groups[0].description}` : ''}` : `In groups: ${names}`}><Layers /></Badge>}
+    </>
+  );
+}
 
-        <div className="card-avatar" style={{ background: colors.bg }}>
-          {snippetIcon(snippet)}
-        </div>
-
-        <div className="card-title-group">
-          <div className="card-title-row">
-            <div className="card-title">{snippet.name}</div>
-            {snippet.elevated && (
-              <span className="admin-badge" title="Runs as Administrator (UAC prompt)"><Lock size={12} /></span>
-            )}
-            {snippet.schedule?.enabled && (
-              <span className="schedule-badge" title="Runs automatically on a schedule"><Clock size={11} /></span>
-            )}
-            {snippet.background && (
-              <span
-                className="background-badge"
-                title={
-                  snippet.autoRestart
-                    ? 'Background process (Start/Stop) — restarts automatically if it crashes'
-                    : 'Background process (Start/Stop instead of run-once)'
-                }
-              >
-                <SquareTerminal size={12} />
-              </span>
-            )}
-            {snippet.externalSource && (
-              <span className="library-badge" title={`From a subscribed library: ${snippet.externalSource}`}>
-                <BookMarked size={12} />
-              </span>
-            )}
-            {memberGroups.length > 0 && (
-              <span
-                className="groups-badge"
-                title={
-                  memberGroups.length === 1
-                    ? `In group: ${memberGroups[0].name || '(untitled group)'}${memberGroups[0].description ? ` — ${memberGroups[0].description}` : ''}`
-                    : `In groups: ${memberGroups.map((g) => g.name || '(untitled group)').join(', ')}`
-                }
-              >
-                <Layers size={12} />
-              </span>
-            )}
-          </div>
-          {metaText && <div className="card-meta">{metaText}</div>}
-        </div>
-
-        <div className="card-tag" style={{ background: colors.bg, color: colors.fg }}>
-          {snippet.tag}
-        </div>
-
-        {snippet.cwd && (
-          <button
-            type="button"
-            className="open-folder-btn"
-            title={`Open ${snippet.cwd} in File Explorer`}
-            onClick={async (e) => {
-              e.stopPropagation();
-              const res = await window.electronAPI.openPath(snippet.cwd!);
-              if (!res.ok) showToast(res.error || 'Could not open that folder', 'error');
-            }}
-          >
-            <Folder size={12} />
-          </button>
-        )}
-        <button
-          type="button"
-          className="terminal-btn"
-          title="Open in a real, interactive terminal window"
-          onClick={async (e) => {
-            e.stopPropagation();
-            const res = await window.electronAPI.openTerminal({ command: runnableTextOf(snippet), cwd: snippet.cwd ?? undefined, shell: snippet.shell, ssh: snippet.ssh });
-            if (!res.ok) showToast(res.error || 'Could not open a terminal', 'error');
-          }}
-        >
-          <SquareTerminal size={12} />
-        </button>
-        <button
-          type="button"
-          className="details-btn"
-          title="Details (dependencies, schedule, stats)"
-          onClick={(e) => {
-            e.stopPropagation();
-            openDetails(snippet);
-          }}
-        >
-          <Info size={11} />
-        </button>
-        <button
-          type="button"
-          className={'pin-btn' + (snippet.pinned ? ' pinned' : '')}
-          title={snippet.pinned ? 'Unpin' : 'Pin to top'}
-          onClick={async (e) => {
-            e.stopPropagation();
-            await togglePin(snippet.id);
-          }}
-        >
-          <Star size={15} fill={snippet.pinned ? 'currentColor' : 'none'} />
-        </button>
-      </div>
-
-      {snippet.steps && snippet.steps.length ? (
-        <div className="card-steps">
-          {snippet.steps.map((step, i) => (
-            <div className="card-step" key={i}>
-              <span className="card-step-num">{i + 1}.</span>
-              <span className="card-step-text">{step}</span>
-            </div>
-          ))}
-        </div>
+function CardBody({ snippet }: { snippet: Snippet }) {
+  const [notesOpen, setNotesOpen] = useState(false);
+  return (
+    <div className="card-body">
+      {snippet.steps?.length ? (
+        <ol className="card-command card-steps">
+          {snippet.steps.map((step, i) => <li key={i}>{step}</li>)}
+        </ol>
       ) : (
         <div className="card-command">{snippet.command}</div>
       )}
-
+      <CardActions snippet={snippet} />
       {snippet.notes && (
-        <>
-          <button
-            type="button"
-            className="notes-toggle"
-            onClick={(e) => {
-              e.stopPropagation();
-              setNotesOpen((v) => !v);
-            }}
-          >
-            <Info size={11} />
-            <span>Notes</span>
-          </button>
-          <div className="card-notes" hidden={!notesOpen}>
-            {snippet.notes}
-          </div>
-        </>
+        <div className="card-notes">
+          <button type="button" className="btn notes-toggle" aria-expanded={notesOpen} onClick={() => setNotesOpen((v) => !v)}><NotebookText /><span>Notes</span></button>
+          {notesOpen && <p>{snippet.notes}</p>}
+        </div>
       )}
+    </div>
+  );
+}
 
-      <div className="card-actions">
-        {isProcessCard ? (
-          <>
-            <button ref={startStopBtnRef} type="button" className="btn btn-small btn-primary bg-startstop-btn" onClick={(e) => { e.stopPropagation(); void (isProcessRunning(snippet.id) ? stopBackground(snippet) : runFromCard(snippet)); }}>
-              {/* Overwritten imperatively by processEngine.ts's syncCardBackgroundUI as soon as this snippet's live status is known (see the layout effect above) — this is just the pre-sync initial paint. */}
-              <Play size={13} fill="currentColor" stroke="none" />
-              <span>Start</span>
-            </button>
-            <button
-              ref={restartBtnRef}
-              type="button"
-              className="btn btn-small bg-restart-btn"
-              title="Restart"
-              disabled
-              onClick={(e) => {
-                e.stopPropagation();
-                restartBackground(snippet);
-              }}
-            >
-              <RotateCcw size={12} />
-            </button>
-          </>
+function CardRow({ snippet, index, selected, first, last, selectMode, batchPosition, onSelectForBatch, onSelectCard, handle, rootRef, style, className }: CardProps & DragParts) {
+  const [hovered, setHovered] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const lineRef = useRef<HTMLDivElement>(null);
+  // A row that slides under a resting pointer, because the one above it was
+  // deleted, gets no pointer event.
+  useEffect(() => {
+    const under = Boolean(lineRef.current?.closest('.card')?.matches(':hover'));
+    if (under !== hovered) setHovered(under);
+  });
+
+  const process = state.runningProcesses[snippet.id];
+  const run = state.runs[snippet.id];
+  // After "Run in the background" was switched off, the stopped process's
+  // output stays until the first ordinary run replaces it.
+  const fromProcess = showsProcess(snippet) || (!run && Boolean(process?.outputBuffer));
+  const result = lastResult(snippet, fromProcess);
+  const showProcess = fromProcess && process && !process.outputClosed && (process.status !== 'idle' || Boolean(process.outputBuffer));
+
+  const form = paramFormOf(snippet.id);
+  const names = form ? snippetPlaceholders(snippet) : [];
+
+  return (
+    <div
+      ref={rootRef}
+      className={['card rail-row', selected && 'selected', first && 'rail-first', last && 'rail-last', batchPosition > 0 && 'picked', className].filter(Boolean).join(' ')}
+      style={style}
+      data-index={index}
+      data-snippet-id={snippet.id}
+      onClick={() => onSelectCard(index)}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+    >
+      <div className="rail-node">
+        {selectMode ? (
+          <input type="checkbox" className="card-select-checkbox" aria-label={`Select ${snippet.name}`} checked={batchPosition > 0} onClick={(e) => e.stopPropagation()} onChange={(e) => onSelectForBatch(snippet.id, e.target.checked)} />
         ) : (
-          <button type="button" className="btn btn-primary card-run-btn" onClick={(e) => { e.stopPropagation(); void runFromCard(snippet); }}>
-            <Play size={13} fill="currentColor" stroke="none" />
-            <span>Run</span>
-          </button>
+          <StateIcon state={result.state} label={result.label} />
         )}
-
-        <div className="copy-split">
-          <button
-            ref={copyBtnRef}
-            type="button"
-            className="btn"
-            onClick={async (e) => {
-              e.stopPropagation();
-              await window.electronAPI.copyText(runnableTextOf(snippet));
-              setCopyLabel(true);
-              setTimeout(() => setCopyLabel(false), 1200);
-            }}
-          >
-            {copyLabel ? (
-              <>
-                <Check size={13} />
-                <span>Copied!</span>
-              </>
-            ) : (
-              <>
-                <Copy size={13} />
-                <span>Copy</span>
-              </>
-            )}
-          </button>
-          <CopyAsDropdown snippet={snippet}>
-            <button
-              ref={copyCaretBtnRef}
-              type="button"
-              className="copy-caret-btn"
-              title="Copy as…"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <ChevronDown size={11} />
-            </button>
-          </CopyAsDropdown>
-        </div>
-
-        <button type="button" className="btn" onClick={(e) => { e.stopPropagation(); openModal(snippet); }}>
-          <Pencil size={13} />
-          <span>Edit</span>
-        </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={async (e) => {
-            e.stopPropagation();
-            const source = await duplicateSnippet(snippet.id);
-            if (source) showToast(`Duplicated "${source.name}"`);
-          }}
-        >
-          <CopyPlus size={13} />
-          <span>Duplicate</span>
-        </button>
-        <div className="btn-spacer" />
-        <button type="button" className="btn btn-danger" onClick={handleDelete}>
-          <Trash2 size={13} />
-          <span>Delete</span>
-        </button>
+        {handle}
       </div>
-
-      {paramForm && paramNames.length > 0 && (
-        <ParamForm
-          names={paramNames}
-          initialValues={paramForm.values}
-          onValuesChange={(values) => { paramForm.values = values; }}
-          focusRequested={paramForm.focus}
-          onFocused={() => { paramForm.focus = false; }}
-          onCancel={() => closeParamForm(snippet.id)}
-          onRun={(values) => runWithValues(snippet, values)}
-        />
-      )}
-
-      {/* The header and everything in the body are written by runView.ts/processEngine.ts — keep .card-output-body free of React children. */}
-      <div className="card-output" hidden>
-        <div className="card-output-header">
-          <span>
-            <span className="status-dot" />
-            <span className="status-text">Idle</span>
-          </span>
-          <div className="card-output-header-actions">
-            <button
-              type="button"
-              className="copy-output-btn"
-              title="Copy output"
-              hidden
-              onClick={async (e) => {
-                e.stopPropagation();
-                const text = outputFromProcess ? state.runningProcesses[snippet.id]?.outputBuffer : state.runs[snippet.id]?.copyText;
-                await window.electronAPI.copyText(text || '');
-                setCopyOutputCopied(true);
-                setTimeout(() => setCopyOutputCopied(false), 1000);
-              }}
-            >
-              {copyOutputCopied ? <Check size={13} /> : <Copy size={13} />}
-            </button>
-            <button
-              type="button"
-              className="close-output-btn"
-              title="Close output"
-              onClick={(e) => {
-                e.stopPropagation();
-                closeOutput();
-              }}
-            >
-              <X size={11} />
-            </button>
-          </div>
+      <div className="rail-main">
+        <div className="card-line" ref={lineRef}>
+          {snippet.icon && <span className="card-icon" aria-hidden="true">{snippet.icon}</span>}
+          <span className="card-title cut" data-tip-cut="">{snippet.name}</span>
+          {selected ? <span className="card-meta cut" data-tip-cut="">{cardSubtitle(snippet)}</span> : null}
+          <Badges snippet={snippet} />
+          {selected ? <span className="spacer" /> : <span className="card-command-inline mono cut">{runnableTextOf(snippet).replace(/\s*\r?\n\s*/g, ' ; ')}</span>}
+          <span className={`card-result ${result.state}`}>{result.short}</span>
+          {selectMode ? batchPosition > 0 && <kbd aria-label={`Runs number ${batchPosition}`}>{batchPosition}</kbd> : index < 9 && <kbd className="card-quick-num" aria-hidden="true">{index + 1}</kbd>}
+          {(hovered || menuOpen) && !selected && !selectMode && !state.dragging && <HoverActions snippet={snippet} onMenu={setMenuOpen} />}
         </div>
-        <div className="card-output-body" />
+        {selected && !selectMode && <CardBody snippet={snippet} />}
+        {!selectMode && form && names.length > 0 && (
+          <ParamForm
+            names={names}
+            initialValues={form.values}
+            onValuesChange={(values) => { form.values = values; }}
+            focusRequested={form.focus}
+            onFocused={() => {
+              form.focus = false;
+              lineRef.current?.parentElement?.querySelector('.param-form')?.scrollIntoView({ block: 'nearest' });
+            }}
+            onCancel={() => closeParamForm(snippet.id)}
+            onRun={(values) => runWithValues(snippet, values)}
+          />
+        )}
+        {!selectMode && (showProcess ? <ProcessOutput snippet={snippet} entry={process} /> : run && !fromProcess && !run.closed && <RunOutput record={run} />)}
       </div>
     </div>
-    </CardContextMenu>
   );
+}
+
+/** Which edge of this row, if any, shows where a dragged one will land. */
+type DropIndicator = 'before' | 'after' | null;
+
+function SortableCard({ dropIndicator, ...props }: CardProps & { dropIndicator: DropIndicator }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: props.snippet.id });
+  // dnd-kit measures and moves in window pixels, but the row sits inside
+  // the scaled .app-shell, where a translate of 100px covers 100px × scale.
+  const scale = useUiStore((s) => s.uiScale) / 100;
+  return (
+    <CardRow
+      {...props}
+      rootRef={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform && { ...transform, x: transform.x / scale, y: transform.y / scale }), transition }}
+      className={[isDragging && 'dragging', dropIndicator && `drop-${dropIndicator}`].filter(Boolean).join(' ')}
+      handle={
+        // In the Tab order for the selected row only: otherwise leaving the list with the keyboard takes one Tab per snippet.
+        <span className="drag-handle" {...attributes} {...listeners} tabIndex={props.selected ? 0 : -1} aria-label={`Move ${props.snippet.name}`} data-tip="Drag to reorder" onClick={(e) => e.stopPropagation()}>
+          <GripVertical />
+        </span>
+      }
+    />
+  );
+}
+
+export function Card({ reorderable, dropIndicator, ...props }: CardProps & { reorderable: boolean; dropIndicator: DropIndicator }) {
+  return reorderable ? <SortableCard {...props} dropIndicator={dropIndicator} /> : <CardRow {...props} />;
 }
