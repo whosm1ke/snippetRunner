@@ -96,11 +96,13 @@ interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'name' 
   rows?: number;
   /** id of an error that isn't this field's own but has to be fixed here. */
   blamedFor?: string;
+  /** Next to the input, as high as it is. */
+  button?: ReactNode;
   /** The caller draws the message, where there is more room for it. */
   errorElsewhere?: boolean;
 }
 
-export function Field({ name, id, label, width = 'field', mono, rows, blamedFor, errorElsewhere, ...input }: FieldProps) {
+export function Field({ name, id, label, width = 'field', mono, rows, blamedFor, button, errorElsewhere, ...input }: FieldProps) {
   const { register } = useFormContext<FormValues>();
   const message = useErrorOf()(name);
   const common = {
@@ -112,10 +114,11 @@ export function Field({ name, id, label, width = 'field', mono, rows, blamedFor,
     'aria-describedby': message ? `${id}-error` : blamedFor,
     autoComplete: 'off',
   };
+  const control = rows ? <textarea {...(common as object)} rows={rows} /> : <input type="text" {...common} />;
   return (
     <div className={width}>
       {label && <label className="field-label" htmlFor={id}>{label}</label>}
-      {rows ? <textarea {...(common as object)} rows={rows} /> : <input type="text" {...common} />}
+      {button ? <div className="field-with-button">{control}{button}</div> : control}
       {!errorElsewhere && <FieldError id={id} message={message} />}
     </div>
   );

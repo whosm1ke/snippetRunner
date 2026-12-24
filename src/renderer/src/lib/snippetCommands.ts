@@ -3,7 +3,7 @@
 // it. Shared, so the two can't come to differ.
 import type { Snippet } from '@shared/types';
 import { isProcessRunning, stopBackground } from './processEngine';
-import { deleteSnippet, duplicateSnippet, undoDelete } from './snippetsStore';
+import { deleteSnippet, duplicateSnippet, setFolder, undoDelete } from './snippetsStore';
 import { showToast } from './toast';
 import { runnableTextOf } from './utils';
 
@@ -19,6 +19,14 @@ export async function openInTerminal(snippet: Snippet): Promise<void> {
 export async function openWorkingFolder(snippet: Snippet): Promise<void> {
   const res = await window.electronAPI.openPath(snippet.cwd!);
   if (!res.ok) showToast(res.error || 'Could not open that folder', 'error');
+}
+
+/** Asks for the folder the snippet should run in, and keeps it. */
+export async function chooseFolder(snippet: Snippet): Promise<void> {
+  const picked = await window.electronAPI.pickRunFolder(snippet.cwd ?? undefined);
+  if (!picked.ok) return;
+  await setFolder(snippet.id, picked.path!);
+  showToast(`“${snippet.name}” runs in ${picked.path} from now on`, 'success');
 }
 
 export async function duplicateWithToast(snippet: Snippet): Promise<void> {

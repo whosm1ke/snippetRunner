@@ -620,6 +620,22 @@ svg.lucide[width="26"] {
   color: var(--ink-2);
 }
 
+.run-folder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 8px;
+  color: var(--ink-2);
+}
+
+.run-folder > span:first-child {
+  min-width: 0;
+}
+
+.run-folder .btn {
+  flex: none;
+}
+
 .card-output-body {
   max-height: 220px;
   overflow-y: auto;

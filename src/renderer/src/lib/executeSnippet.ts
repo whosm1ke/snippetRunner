@@ -33,10 +33,11 @@ export async function executeSnippet(snippet: Snippet, { debug = false }: { debu
 }
 
 /** One result for a whole run, single command or sequence — what expectations, captures and pipeline conditions look at. */
-export function overallResult(exec: ExecResult): { code: number; stdout: string; stderr: string } {
+export function overallResult(exec: ExecResult): { code: number; stdout: string; stderr: string; folder?: string } {
   if (!exec.isSequence) return exec.raw;
   return {
     code: exec.raw.overallCode,
+    folder: exec.raw.steps[0]?.folder,
     stdout: exec.raw.steps.map((s) => s.stdout).join('\n'),
     stderr: exec.raw.steps.map((s) => s.stderr).filter(Boolean).join('\n'),
   };

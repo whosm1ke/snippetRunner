@@ -33,7 +33,7 @@ export function findOverlongField(raw: unknown): string | null {
     ...(steps.length === 0 ? [['The command', s.command, SNIPPET_LIMITS.command] as [string, unknown, number]] : []),
     ...steps.map((step, i): [string, unknown, number] => [`Step ${i + 1}`, step, SNIPPET_LIMITS.command]),
     ['The stdin text', s.stdin, SNIPPET_LIMITS.stdin],
-    ['The working directory', s.cwd, SNIPPET_LIMITS.cwd],
+    ['The folder it runs in', s.cwd, SNIPPET_LIMITS.cwd],
     ['The notes text', s.notes, SNIPPET_LIMITS.notes],
     ...env.flatMap((e): [string, unknown, number][] => [
       ['An environment variable name', e.key, SNIPPET_LIMITS.envKey],

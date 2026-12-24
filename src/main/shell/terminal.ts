@@ -16,7 +16,7 @@
 import { spawn } from 'node:child_process';
 import { psQuote } from '../ps-quote';
 import { cmdArgs, cmdWithText } from './cmd-line';
-import { NO_SSH_HOST, remoteCommand, shellNotFoundMessage, workingDirectoryProblem } from './exec';
+import { NO_SSH_HOST, remoteCommand, shellNotFoundMessage, folderProblem, startFolder } from './exec';
 import { findShell, SHELL_CANDIDATES } from './find-shell';
 import type { ShellType, OkResult, OpenTerminalPayload, SshConfig } from '@shared/types';
 
@@ -67,7 +67,8 @@ function windowFor(shellType: ShellType, command: string, cwd: string | null | u
 }
 
 export function openTerminal({ command = '', cwd = null, shell: shellType = 'powershell', ssh = null }: Omit<OpenTerminalPayload, 'cwd'> & { cwd?: string | null } = {}): Promise<OkResult> {
-  const problem = shellType === 'ssh' ? null : workingDirectoryProblem(cwd);
+  const folder = shellType === 'ssh' ? undefined : startFolder(cwd);
+  const problem = folder === undefined ? null : folderProblem(folder);
   if (problem) return Promise.resolve({ ok: false, error: problem });
   const window = windowFor(shellType, command, cwd, ssh);
   if ('error' in window) return Promise.resolve({ ok: false, error: window.error });
@@ -75,7 +76,7 @@ export function openTerminal({ command = '', cwd = null, shell: shellType = 'pow
   return new Promise((resolve) => {
     try {
       const child = spawn('cmd.exe', window.args, {
-        cwd: shellType === 'ssh' ? undefined : cwd || undefined,
+        cwd: folder,
         env: { ...process.env, ...window.env },
         detached: true,
         stdio: 'ignore',

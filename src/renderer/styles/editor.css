@@ -319,6 +319,16 @@
   flex: 1;
 }
 
+.field-with-button {
+  display: flex;
+  gap: 6px;
+}
+
+.field-with-button .btn {
+  flex: none;
+  height: var(--h-field);
+}
+
 .field-row > :not(.field) {
   flex: none;
 }

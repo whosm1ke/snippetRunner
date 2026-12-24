@@ -1,6 +1,7 @@
 // editorFormSections.tsx — the sections of the snippet editor, top to bottom.
 // Each one watches only the fields it draws by, so typing a command doesn't
 // redraw the rest of the form.
+import { useEffect, useState } from 'react';
 import { Controller, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { Plus } from 'lucide-react';
 import type { ScheduleConfig, ScheduleType, ShellType, Snippet } from '@shared/types';
@@ -93,6 +94,27 @@ function StepRows() {
   );
 }
 
+function FolderField() {
+  const { control, getValues, setValue } = useFormContext<FormValues>();
+  const remote = useWatch({ control, name: 'shell' }) === 'ssh'; // a folder of the other computer: nothing here can show it
+  const [home, setHome] = useState('');
+  useEffect(() => void window.electronAPI.getHomeFolder().then(setHome), []);
+  async function browse() {
+    const picked = await window.electronAPI.pickRunFolder(getValues('cwd').trim() || undefined);
+    if (picked.ok) setValue('cwd', picked.path!, { shouldValidate: true });
+  }
+  return (
+    <Field
+      name="cwd"
+      id="newCwd"
+      label="Folder it runs in"
+      mono
+      placeholder={remote ? 'the one you log in to' : `${home}, your home folder`}
+      button={!remote && <button type="button" className="btn btn-outline" onClick={() => void browse()}>Browse…</button>}
+    />
+  );
+}
+
 export function CommandSection() {
   const { control, setValue } = useFormContext<FormValues>();
   const fields = useCommandFields();
@@ -108,7 +130,7 @@ export function CommandSection() {
         </p>
       )}
       <div className="field-row">
-        <Field name="cwd" id="newCwd" label="Working directory" mono />
+        <FolderField />
         <div className="field-side">
           <label className="field-label" htmlFor="newShell">Shell</label>
           <Controller

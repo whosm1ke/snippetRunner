@@ -105,7 +105,7 @@ function DetailsView({ snippet }: { snippet: Snippet }) {
         <span className="field-hint cut" data-tip-cut="">{snippet.tag} · {SHELL_LABELS[snippet.shell] || snippet.shell}</span>
       </div>
       <div className="modal-scroll details-body">
-        {snippet.cwd && <Row label="Working directory"><span className="mono">{snippet.cwd}</span></Row>}
+        {snippet.cwd && <Row label="Folder it runs in"><span className="mono">{snippet.cwd}</span></Row>}
         {snippet.elevated && <Row label="Runs as">Administrator, Windows asks for permission on every run</Row>}
         {steps && steps.length > 0 && <Row label="Steps">{steps.length}, {snippet.stopOnStepError ? 'stops if one fails' : 'all of them run even if one fails'}</Row>}
         {env && env.length > 0 && <Row label="Environment variables"><span className="mono">{env.map((e) => e.key).join(', ')}</span></Row>}

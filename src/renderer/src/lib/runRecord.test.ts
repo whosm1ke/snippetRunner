@@ -73,6 +73,11 @@ describe('verdict', () => {
     expect(of(1, null, '', { steps: [1, 0] })).toMatchObject({ text: 'Failed at step 1', note: 'the other steps ran' });
     expect(of(0, null, '', { steps: [0, 0, 0] })).toMatchObject({ status: 'ok', note: '3 steps · 0.29 s' });
   });
+  it('says after a failure where it ran', () => {
+    expect(of(128, null, '', { folder: 'C:\\Users\\me' }).note).toBe('exit code 128 · 0.29 s · in C:\\Users\\me');
+    expect(of(1, null, '', { steps: [1, null], folder: 'C:\\site' }).note).toBe('the last step was not run · in C:\\site');
+    expect(of(0, null, '', { folder: 'C:\\Users\\me' }).note).toBe('exit 0 · 0.29 s');
+  });
   it('tells a run the app stopped from one that failed', () => {
     expect(of(1, null, '', { stopReason: 'time-limit' })).toMatchObject({ status: 'error', text: 'Stopped after 10 minutes' });
     expect(of(1, null, '', { stopReason: 'not-elevated' })).toMatchObject({ text: 'Not run' });

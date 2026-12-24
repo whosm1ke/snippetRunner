@@ -74,7 +74,7 @@ const PARTS: [string, FieldPath<FormValues>[]][] = [
   ['the tag', ['tag']],
   ['the command', ['command']],
   ['the steps', ['multiStep', 'steps', 'stopOnStepError']],
-  ['the working directory', ['cwd']],
+  ['the folder it runs in', ['cwd']],
   ['the shell', ['shell']],
   ['the server', ['sshHost', 'sshPort', 'sshUsername', 'sshIdentityFile']],
   ['how it runs', ['background', 'autoRestart', 'elevated']],

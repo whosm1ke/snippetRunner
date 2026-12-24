@@ -186,6 +186,12 @@ export async function togglePin(id: string): Promise<void> {
   await persistSnippets();
 }
 
+export async function setFolder(id: string, folder: string): Promise<void> {
+  const target = state.snippets.find((s) => s.id === id);
+  if (target) target.cwd = folder;
+  await persistSnippets({ silent: true });
+}
+
 /** Moves a snippet to where another one is in the manual order (drag & drop). Works on the raw list, not the visible one, which in manual mode still shows pinned snippets first. */
 export async function moveSnippet(id: string, targetId: string): Promise<void> {
   const from = state.snippets.findIndex((s) => s.id === id);

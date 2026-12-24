@@ -98,6 +98,11 @@ export interface ElectronAPI {
   /** Windows can't offer files and folders in one native dialog, so the caller says which one it wants. */
   pickWatchPath(defaultPath?: string, kind?: 'file' | 'folder'): Promise<{ ok: boolean; path?: string }>;
 
+  /** Where a snippet runs that has no folder of its own. */
+  getHomeFolder(): Promise<string>;
+  /** Asks for the folder a snippet should run in, starting from the one it has `now`. */
+  pickRunFolder(now?: string): Promise<{ ok: boolean; path?: string }>;
+
   openPath(targetPath: string): Promise<OkResult>;
   pathExists(targetPath: string): Promise<boolean>;
 

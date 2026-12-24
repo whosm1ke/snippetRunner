@@ -94,14 +94,17 @@ async function runChainMember(snippet: Snippet, ctx: ChainContext, role: ChainRo
   section.blocks = exec.isSequence ? sequenceBlocks(exec.raw, (written ?? []).slice(0, exec.stepCount)) : commandBlocks(exec.raw);
   if (!exec.isSequence && devMode && exec.raw.debugInfo) section.blocks.push(debugBlock(exec.raw.debugInfo));
   const assertion = checkExpectation(snippet, result);
+  const stopReason = exec.isSequence ? exec.raw.steps.at(-1)?.stopReason : exec.raw.stopReason;
   const outcome = verdict({
     code: result.code,
     durationMs,
     expect: snippet.expect,
     assertion,
-    stopReason: exec.isSequence ? exec.raw.steps.at(-1)?.stopReason : exec.raw.stopReason,
+    stopReason,
     steps: exec.isSequence ? Array.from({ length: exec.stepCount }, (_, i) => exec.raw.steps[i]?.code ?? null) : undefined,
+    folder: result.folder,
   });
+  if (role === null) ctx.record.offerFolder = outcome.status === 'error' && result.code !== 0 && !stopReason && result.folder !== undefined && !snippet.cwd;
   section.status = outcome.status;
   bumpSnippetsVersion();
 

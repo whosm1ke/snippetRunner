@@ -19,7 +19,7 @@
 // boundary, not an oversight.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { layerEnv } from '../env-utils';
-import { buildInvocation, NO_SSH_HOST, shellNotFoundMessage, workingDirectoryProblem } from './exec';
+import { buildInvocation, NO_SSH_HOST, shellNotFoundMessage, folderProblem, startFolder } from './exec';
 import { resolveCandidates } from './find-shell';
 import { killTree } from './kill-tree';
 import { pushToWindow as send } from '../window-push';
@@ -81,7 +81,7 @@ function reportStartFailure(record: ProcessRecord, message: string): void {
 function spawnChild(record: ProcessRecord): void {
   const { command, cwd, shellType, env, stdin, ssh } = record.options;
   const remote = shellType === 'ssh';
-  const problem = remote ? (ssh?.host ? null : NO_SSH_HOST) : workingDirectoryProblem(cwd);
+  const problem = remote ? (ssh?.host ? null : NO_SSH_HOST) : folderProblem(startFolder(cwd));
   if (problem) {
     reportStartFailure(record, problem);
     return;
@@ -100,7 +100,7 @@ function spawnChild(record: ProcessRecord): void {
     let child: ChildProcess;
     try {
       child = spawn(file, args, {
-        cwd: remote ? undefined : cwd || undefined,
+        cwd: remote ? undefined : startFolder(cwd),
         env: layerEnv({ ...process.env, ...shellEnv }, env),
         windowsHide: true,
         windowsVerbatimArguments: verbatim,

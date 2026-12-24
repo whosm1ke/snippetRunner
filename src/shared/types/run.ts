@@ -32,6 +32,8 @@ export interface RunResult {
   code: number;
   /** Why the app itself ended the run, or Windows never started it. `stderr` says it in words; this is for showing it as something other than an ordinary failure. */
   stopReason?: 'time-limit' | 'output-limit' | 'not-elevated';
+  /** Where it ran on this computer; absent for SSH and for what could not be started. */
+  folder?: string;
   debugInfo?: DebugInfo;
 }
 

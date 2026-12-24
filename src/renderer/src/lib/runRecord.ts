@@ -41,6 +41,8 @@ export interface RunRecord extends Verdict {
   /** What "Copy output" copies. */
   copyText: string;
   diff: (OutputDiff & { open: boolean }) | null;
+  /** It failed in the home folder, only because nobody chose one for it: the likeliest reason, so the output offers to choose. */
+  offerFolder: boolean;
   /** The user closed the output panel. */
   closed: boolean;
   /** The next time the output is drawn it scrolls into view — when the run starts, and again with the result if it is still in view then. */
@@ -50,7 +52,7 @@ export interface RunRecord extends Verdict {
 export function newRunRecord(snippet: Snippet): RunRecord {
   return {
     running: true, status: 'running', text: 'Running…', note: '', short: 'running', sectioned: Boolean(snippet.runBefore || snippet.runAfterThis),
-    sections: [], copyText: '', diff: null, closed: false, reveal: true,
+    sections: [], copyText: '', diff: null, offerFolder: false, closed: false, reveal: true,
   };
 }
 
@@ -108,11 +110,14 @@ interface Finished {
   stopReason?: RunResult['stopReason'];
   /** Present for a multi-step snippet: the exit code of each step, null for one that was not run. */
   steps?: (number | null)[];
+  /** Where it ran on this computer. Said after a failure: a command that is right in one folder fails in another. */
+  folder?: string;
 }
 
 /** What to say once the run is over. An exit code of 0 is not a success when the snippet itself says what success looks like and this wasn't it — and any other code is not a failure when that is the one it expects. */
-export function verdict({ code, durationMs, expect, assertion, stopReason, steps }: Finished): Verdict {
+export function verdict({ code, durationMs, expect, assertion, stopReason, steps, folder }: Finished): Verdict {
   const time = formatDuration(durationMs);
+  const where = folder ? ` · in ${folder}` : '';
   if (stopReason) return { status: 'error', ...STOPPED[stopReason] };
   // An expectation about the output alone doesn't excuse a failing exit code.
   const judged = assertion && (code === 0 || expect?.exitCode != null) ? assertion : null;
@@ -126,9 +131,9 @@ export function verdict({ code, durationMs, expect, assertion, stopReason, steps
     const notRun = steps.filter((c) => c === null).length;
     if (failed < 0) return { status: 'ok', text: 'Done', note: `${steps.length} step${steps.length === 1 ? '' : 's'} · ${time}`, short: time };
     const rest = notRun === 0 ? 'the other steps ran' : notRun === 1 ? 'the last step was not run' : `the last ${notRun} steps were not run`;
-    return { status: 'error', text: `Failed at step ${failed + 1}`, note: failed === steps.length - 1 ? `exit code ${steps[failed]} · ${time}` : rest, short: `step ${failed + 1} failed` };
+    return { status: 'error', text: `Failed at step ${failed + 1}`, note: (failed === steps.length - 1 ? `exit code ${steps[failed]} · ${time}` : rest) + where, short: `step ${failed + 1} failed` };
   }
-  if (code !== 0) return { status: 'error', text: 'Failed', note: `exit code ${code} · ${time}`, short: `exit ${code}` };
+  if (code !== 0) return { status: 'error', text: 'Failed', note: `exit code ${code} · ${time}${where}`, short: `exit ${code}` };
   return { status: 'ok', text: 'Done', note: `exit 0 · ${time}`, short: time };
 }
 

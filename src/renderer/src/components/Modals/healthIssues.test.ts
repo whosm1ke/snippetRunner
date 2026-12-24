@@ -52,7 +52,7 @@ describe('findIssues', () => {
     const history = [{ ...run(2), snippetId: 'fails' }, { ...run(0), snippetId: 'fails' }, { ...run(0), snippetId: 'fine' }, { ...run(1), snippetId: 'fine' }];
     const found = findIssues(snippets, history, new Set(['C:\\gone']));
     expect(found.map((f) => f.snippet.id)).toEqual(['moved', 'fails']);
-    expect(found[0]).toMatchObject({ state: 'warning', texts: ['The working directory no longer exists: C:\\gone', 'The snippet that should run next was deleted'] });
+    expect(found[0]).toMatchObject({ state: 'warning', texts: ['The folder it runs in no longer exists: C:\\gone', 'The snippet that should run next was deleted'] });
     expect(found[1].state).toBe('error');
     expect(found[1].texts).toEqual([expect.stringMatching(/with exit code 2$/)]);
   });

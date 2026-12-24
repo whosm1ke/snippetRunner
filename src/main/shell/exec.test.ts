@@ -96,7 +96,13 @@ describe('runShellCommand', () => {
   it('explains a missing working directory instead of blaming the shell', async () => {
     const result = await runShellCommand('1', { shell: 'node', cwd: path.join(os.tmpdir(), 'no-such-folder-here') });
     expect(result.code).toBe(1);
-    expect(result.stderr).toMatch(/^The working directory doesn't exist: .*no-such-folder-here/);
+    expect(result.stderr).toMatch(/^The folder it runs in doesn't exist: .*no-such-folder-here/);
+  });
+
+  it('runs in the home folder, not in the folder of the app, and says where it ran', async () => {
+    const where = 'process.stdout.write(process.cwd())';
+    expect(await runShellCommand(where, { shell: 'node' })).toMatchObject({ stdout: os.homedir(), folder: os.homedir() });
+    expect(await runShellCommand(where, { shell: 'node', cwd: os.tmpdir() })).toMatchObject({ folder: os.tmpdir() });
   });
 
   it('names what it tried when a shell is not installed, and does not run anything twice', async () => {
@@ -115,7 +121,7 @@ describe('runShellCommand', () => {
   });
 
   it('returns only what the command itself printed when it fails', async () => {
-    expect(await runShellCommand('process.exit(3)', { shell: 'node' })).toEqual({ stdout: '', stderr: '', code: 3 });
+    expect(await runShellCommand('process.exit(3)', { shell: 'node' })).toEqual({ stdout: '', stderr: '', code: 3, folder: os.homedir() });
   });
 
   it('stops a run at the time limit, says so, and takes what it started down with it', async () => {

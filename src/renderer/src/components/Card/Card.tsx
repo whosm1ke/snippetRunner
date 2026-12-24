@@ -153,7 +153,7 @@ function CardRow({ snippet, index, selected, first, last, selectMode, batchPosit
             onRun={(values) => runWithValues(snippet, values)}
           />
         )}
-        {!selectMode && (showProcess ? <ProcessOutput snippet={snippet} entry={process} /> : run && !fromProcess && !run.closed && <RunOutput record={run} />)}
+        {!selectMode && (showProcess ? <ProcessOutput snippet={snippet} entry={process} /> : run && !fromProcess && !run.closed && <RunOutput snippet={snippet} record={run} />)}
       </div>
     </div>
   );

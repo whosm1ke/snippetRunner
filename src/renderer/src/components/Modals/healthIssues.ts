@@ -57,7 +57,7 @@ export function findIssues(snippets: Snippet[], history: HistoryEntry[], missing
       const folder = localFolderToCheck(snippet);
       const last = lastRuns.get(snippet.id);
       const broken = [
-        folder && missingFolders.has(folder) && `The working directory no longer exists: ${folder}`,
+        folder && missingFolders.has(folder) && `The folder it runs in no longer exists: ${folder}`,
         snippet.runBefore && !ids.has(snippet.runBefore) && 'The snippet that should run first was deleted',
         snippet.runAfterThis && !ids.has(snippet.runAfterThis) && 'The snippet that should run next was deleted',
       ].filter((text): text is string => Boolean(text));

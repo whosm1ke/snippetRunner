@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { getMainWindow, hideWindow, showWindow, suppressNextBlurHide } from './window';
 import { registerHotkey, getCurrentHotkey } from './hotkey';
 import { launchesAtLogin, setLaunchAtLogin } from './loginItem';
-import { runShellCommand } from './shell/exec';
+import { runShellCommand, startFolder } from './shell/exec';
 import { openTerminal } from './shell/terminal';
 import * as processManager from './shell/process-manager';
 import { readShellHistorySources } from './shell/history-import';
@@ -260,7 +260,7 @@ export function registerIpcHandlers(): void {
     return pipelinesStore.savePipelinesFromWindow(pipelines);
   });
 
-  // Backs the Health panel's "missing working directory" check — a plain
+  // Backs the Health panel's "missing folder" check — a plain
   // fs.existsSync, but the renderer has no fs access of its own (sandboxed,
   // no Node integration), so even this one-line check needs a round trip.
   ipcMain.handle('path-exists', async (_event: IpcMainInvokeEvent, targetPath: string) => {
@@ -302,6 +302,18 @@ export function registerIpcHandlers(): void {
     });
     if (canceled || !filePaths[0]) return { ok: false };
     return { ok: true, path: filePaths[0] };
+  });
+
+  ipcMain.handle('get-home-folder', async () => startFolder(null));
+
+  ipcMain.handle('pick-run-folder', async (_event: IpcMainInvokeEvent, now?: string) => {
+    suppressNextBlurHide();
+    const { canceled, filePaths } = await dialog.showOpenDialog(getMainWindow()!, {
+      title: 'Choose the folder it runs in',
+      properties: ['openDirectory'],
+      defaultPath: startFolder(now),
+    });
+    return canceled || !filePaths[0] ? { ok: false } : { ok: true, path: filePaths[0] };
   });
 
   ipcMain.handle('get-shell-history', async () => {

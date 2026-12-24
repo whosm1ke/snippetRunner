@@ -1,11 +1,13 @@
 // RunOutput.tsx — the result of a snippet's latest one-shot run, under its
 // row. Everything it shows is in the record (lib/runRecord.ts), which
 // outlives the row: a filter can remove the row while the command runs.
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, FolderOpen } from 'lucide-react';
+import type { Snippet } from '@shared/types';
 import { StateIcon } from '../shared/StateIcon';
 import { OutputPanel } from './OutputPanel';
 import { prettyMaybeJson } from '../../lib/prettyJson';
 import type { OutputBlock, RunRecord, RunSection } from '../../lib/runRecord';
+import { chooseFolder } from '../../lib/snippetCommands';
 import { bumpSnippetsVersion } from '../../store/useSnippetsVersion';
 
 function Block({ block }: { block: OutputBlock }) {
@@ -55,7 +57,7 @@ function Diff({ diff }: { diff: NonNullable<RunRecord['diff']> }) {
   );
 }
 
-export function RunOutput({ record }: { record: RunRecord }) {
+export function RunOutput({ snippet, record }: { snippet: Snippet; record: RunRecord }) {
   const { diff } = record;
   return (
     <OutputPanel
@@ -79,6 +81,12 @@ export function RunOutput({ record }: { record: RunRecord }) {
         </button>
       )}
     >
+      {record.offerFolder && !snippet.cwd && (
+        <div className="run-folder">
+          <span>It ran in your home folder. If it belongs to a project, choose the project’s folder.</span>
+          <button type="button" className="btn btn-outline" onClick={() => void chooseFolder(snippet)}><FolderOpen /><span>Choose folder…</span></button>
+        </div>
+      )}
       {record.sections.length > 0 && (
         <div className="card-output-body" tabIndex={0} role="region" aria-label="Output">
           {diff?.open && <Diff diff={diff} />}

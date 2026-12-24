@@ -128,10 +128,16 @@ const electronAPI = {
   /** Opens a native file/folder picker for a watch trigger's path. */
   pickWatchPath: (defaultPath, kind) => ipcRenderer.invoke('pick-watch-path', defaultPath, kind),
 
+  /** The user's home folder: where a snippet runs that has no folder of its own. */
+  getHomeFolder: () => ipcRenderer.invoke('get-home-folder'),
+
+  /** Opens a native folder picker for the folder a snippet runs in. */
+  pickRunFolder: (now) => ipcRenderer.invoke('pick-run-folder', now),
+
   /** Opens a filesystem path in the OS file explorer. */
   openPath: (targetPath) => ipcRenderer.invoke('open-path', targetPath),
 
-  /** Checks whether a filesystem path exists — used by the Health panel to flag a snippet's missing working directory. */
+  /** Checks whether a filesystem path exists — used by the Health panel to flag that the folder of a snippet is gone. */
   pathExists: (targetPath) => ipcRenderer.invoke('path-exists', targetPath),
 
   /** Reads the external HTTP trigger's config (enabled/port/token) plus whether the server is actually listening right now. */

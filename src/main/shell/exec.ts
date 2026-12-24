@@ -8,6 +8,7 @@
 // dangerous" check anywhere in this file, or anywhere in the app — running a
 // command is entirely the caller's responsibility.
 import fs from 'node:fs';
+import os from 'node:os';
 import { layerEnv } from '../env-utils';
 import { cmdWithText } from './cmd-line';
 import { runElevated } from './elevated';
@@ -70,13 +71,17 @@ export function shellNotFoundMessage(shellType: ShellType, candidates: string[])
   return `Could not find a "${shellType}" executable. Tried: ${candidates.join(', ')}`;
 }
 
+/** The folder a snippet runs in. Without one of its own that is the user's home folder, like in a new terminal — not wherever the app was started from, which is its own folder under Program Files. */
+export function startFolder(cwd: string | null | undefined): string {
+  return cwd || os.homedir();
+}
+
 /** Why a process can't be started in `cwd`, or null if it can. Windows reports a missing folder as "file not found" for the program itself, which sends people looking for a missing PowerShell. */
-export function workingDirectoryProblem(cwd: string | null | undefined): string | null {
-  if (!cwd) return null;
+export function folderProblem(cwd: string): string | null {
   try {
-    return fs.statSync(cwd).isDirectory() ? null : `The working directory is a file, not a folder: ${cwd}`;
+    return fs.statSync(cwd).isDirectory() ? null : `The folder it runs in is a file: ${cwd}. Change it in the snippet's editor.`;
   } catch {
-    return `The working directory doesn't exist: ${cwd}. Change it in the snippet's editor, or create the folder.`;
+    return `The folder it runs in doesn't exist: ${cwd}. Change it in the snippet's editor, or create the folder.`;
   }
 }
 
@@ -102,8 +107,9 @@ export async function runShellCommand(command: string, options: RunShellCommandO
 
   if (typeof command !== 'string' || command.trim().length === 0) return failed('Empty command.');
   if (shellType === 'ssh' && (!ssh || !ssh.host)) return failed(NO_SSH_HOST);
-  const cwdProblem = shellType === 'ssh' ? null : workingDirectoryProblem(cwd);
-  if (cwdProblem) return failed(cwdProblem);
+  const folder = shellType === 'ssh' ? undefined : startFolder(cwd); // for ssh, `cwd` is part of the remote command
+  const problem = folder === undefined ? null : folderProblem(folder);
+  if (problem) return failed(problem);
 
   if (elevated) {
     // Run as Administrator is only wired up for PowerShell today — the
@@ -111,16 +117,15 @@ export async function runShellCommand(command: string, options: RunShellCommandO
     // it for another shell's syntax would misinterpret the command. Fail
     // clearly instead of guessing.
     if (shellType !== 'powershell') return failed('Run as Administrator is currently only supported for PowerShell commands.');
-    const result = await runElevated({ command, cwd, env, stdin }, { env: { ...process.env }, timeLimitMs });
+    const result = await runElevated({ command, cwd: folder, env, stdin }, { env: { ...process.env }, timeLimitMs });
+    result.folder = folder;
     if (debug) result.debugInfo = { file: 'powershell.exe (elevated wrapper)', args: ['-Command', '<elevation script>'] };
     return result;
   }
 
   const invocation = buildInvocation(shellType === 'powershell' ? withRealExitCode(command) : command, shellType, ssh, cwd || null);
   const processOptions = {
-    // For ssh, `cwd` is folded into the remote command text by
-    // buildInvocation() above.
-    cwd: shellType === 'ssh' ? undefined : cwd || undefined,
+    cwd: folder,
     env: layerEnv({ ...process.env, ...invocation.env }, env),
     stdin,
     verbatim: invocation.verbatim,
@@ -130,8 +135,7 @@ export async function runShellCommand(command: string, options: RunShellCommandO
     // eslint-disable-next-line no-await-in-loop
     const { notFound, ...result } = await runProcess(file, invocation.args, processOptions);
     if (notFound) continue;
-    if (debug) (result as RunResult).debugInfo = { file, args: invocation.verbatim ? ['/c', command] : invocation.args };
-    return result;
+    return { ...result, folder, ...(debug && { debugInfo: { file, args: invocation.verbatim ? ['/c', command] : invocation.args } }) };
   }
   return failed(shellNotFoundMessage(shellType, invocation.candidates), 127);
 }

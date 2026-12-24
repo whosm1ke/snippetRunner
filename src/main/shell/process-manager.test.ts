@@ -35,7 +35,7 @@ afterAll(() => setWindowSender(null));
 describe('background processes', () => {
   it('can be started again after a start that failed', async () => {
     start('1', { cwd: `${os.tmpdir()}/no-such-folder-here` });
-    expect(events.at(-1)).toMatchObject({ status: 'error', message: expect.stringContaining("The working directory doesn't exist") });
+    expect(events.at(-1)).toMatchObject({ status: 'error', message: expect.stringContaining("The folder it runs in doesn't exist") });
     expect(start(FOREVER)).toEqual({ ok: true });
     await until(() => expect(statuses()).toContain('running'));
   });
