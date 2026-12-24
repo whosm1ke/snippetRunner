@@ -115,7 +115,8 @@ function CardRow({ snippet, index, selected, first, last, selectMode, batchPosit
       data-index={index}
       data-snippet-id={snippet.id}
       onClick={() => onSelectCard(index)}
-      onPointerEnter={() => setHovered(true)}
+      // Move, not enter: when a dialog closes over a resting pointer, the row under it gets no "enter".
+      onPointerMove={() => { if (!hovered) setHovered(true); }}
       onPointerLeave={() => setHovered(false)}
     >
       <div className="rail-node">
