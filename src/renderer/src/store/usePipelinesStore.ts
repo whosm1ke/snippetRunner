@@ -11,6 +11,7 @@ import type { Pipeline } from '@shared/types';
 import { reopenScreen, type ScreenReturnTarget } from '../lib/screenReturn';
 import { errorText, ReportedError } from '../lib/errors';
 import { showToast } from '../lib/toast';
+import { hideDetailsForNavigation } from './useDetailsStore';
 
 interface PipelinesState {
   open: boolean;
@@ -80,6 +81,10 @@ export async function openPipelineEditorById(pipelineId: string): Promise<void> 
 
 /** Same as openPipelineEditorById, but for a link that should come from — and return to — some other screen (Details' "used in pipeline" link, the Schedule screen's own Edit button, …): closing this editor jumps straight back to `returnTo` instead of landing on the plain pipelines list. */
 export async function openPipelineEditorByIdFrom(pipelineId: string, returnTo: ScreenReturnTarget): Promise<void> {
+  // `returnTo` is what brings the user back. Details also remembers that it
+  // was left for an editor and reopens when *any* editor closes — here that
+  // would be the first "Edit snippet…" opened from this pipeline's own steps.
+  hideDetailsForNavigation(null);
   const pipelines = await readPipelines();
   useStore.setState({ open: true, view: 'editor', editingId: pipelineId, pipelines, returnTo });
 }
