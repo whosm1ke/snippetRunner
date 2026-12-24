@@ -94,3 +94,13 @@ export function gateText(onContinue: PipelineNode[], onAbort: PipelineNode[]): s
   const otherwise = onAbort.length ? `Abort goes on to ${names(onAbort)}.` : 'Abort ends it here.';
   return `The pipeline is paused. ${follows} ${otherwise}`;
 }
+
+/** For the question before the editor is closed: what would be lost. */
+export function unsavedPipelineText({ isNew, name, nodes, edges }: { isNew: boolean; name: string; nodes: PipelineNode[]; edges: PipelineEdge[] }): string {
+  const called = name.trim() ? `“${name.trim()}”` : 'This pipeline';
+  if (!isNew) return `${called} has changes that are not saved yet.`;
+  if (nodes.length === 0) return `${called} is not saved yet.`;
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+  const parts = [count(nodes.length, 'step'), edges.length > 0 && count(edges.length, 'connection')].filter(Boolean);
+  return `${called} has ${parts.join(' and ')} that ${nodes.length + edges.length === 1 ? 'is' : 'are'} not saved yet.`;
+}

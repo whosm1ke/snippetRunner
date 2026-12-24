@@ -8,11 +8,12 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Clock, ListTree, Play, Trash2 } from 'lucide-react';
 import type { NodeKind, Pipeline, PipelineEdge, PipelineNode } from '@shared/types';
 import { newId, pipelineReferenceCreatesCycle } from '../../../lib/utils';
-import { NO_NAME } from '../../../lib/pipelineText';
+import { NO_NAME, unsavedPipelineText } from '../../../lib/pipelineText';
 import { clearRunState } from '../../../lib/pipelineRunState';
 import { showToast } from '../../../lib/toast';
 import { freeNodePosition, layoutPipelineNodes } from '../../../lib/pipelineLayout';
-import { usePipelinesStore, backFromPipelineEditor, savePipelinesList, savedPipelines } from '../../../store/usePipelinesStore';
+import { usePipelinesStore, backFromPipelineEditor, backFromPipelineEditorNow, discardPipelineChanges, keepEditingPipeline, pipelineGuard, savePipelinesList, savedPipelines } from '../../../store/usePipelinesStore';
+import { DiscardChangesDialog } from '../../shared/ConfirmDialog';
 import { FieldError } from '../../shared/FieldError';
 import { IconButton } from '../../shared/IconButton';
 import { InfoHint } from '../../shared/InfoHint';
@@ -49,7 +50,7 @@ function newNode(kind: NodeKind, nodes: PipelineNode[], target: Partial<Pipeline
 }
 
 export function PipelineEditor({ editingId }: { editingId: string | null }) {
-  const { pipelines } = usePipelinesStore();
+  const { pipelines, confirmDiscard } = usePipelinesStore();
   const { runPipeline, valuesDialog } = useValuesForRun();
   const saveOnce = useSaveOnce();
   const [saved] = useState(() => pipelines.find((p) => p.id === editingId));
@@ -60,6 +61,10 @@ export function PipelineEditor({ editingId }: { editingId: string | null }) {
   const [edges, setEdges] = useState<PipelineEdge[]>(saved?.edges ?? []);
   const [schedule, setSchedule] = useState<ScheduleFields>(() => scheduleFieldsFrom(saved?.schedule));
   const [maxConcurrency, setMaxConcurrency] = useState(saved?.maxConcurrency ?? 0);
+
+  const work = JSON.stringify({ name, description, nodes, edges, schedule, maxConcurrency });
+  const [workAtStart] = useState(work);
+  useEffect(() => pipelineGuard.watch(() => work !== workAtStart), [work, workAtStart]);
 
   const [selection, setSelection] = useState<Selection>(null);
   const [picker, setPicker] = useState<SnippetPickerState | null>(null);
@@ -128,7 +133,7 @@ export function PipelineEditor({ editingId }: { editingId: string | null }) {
     };
     await savePipelinesList(existing ? latest.map((p) => (p.id === id ? pipeline : p)) : [...latest, pipeline]);
     showToast(`Saved pipeline “${pipeline.name}”`);
-    backFromPipelineEditor();
+    backFromPipelineEditorNow();
   }
 
   async function remove() {
@@ -137,7 +142,7 @@ export function PipelineEditor({ editingId }: { editingId: string | null }) {
     if (!removed) return;
     await savePipelinesList(latest.filter((p) => p !== removed));
     showToast(`Deleted pipeline “${removed.name || NO_NAME.pipeline}”`);
-    backFromPipelineEditor();
+    backFromPipelineEditorNow();
   }
 
   const canvas = (
@@ -192,6 +197,7 @@ export function PipelineEditor({ editingId }: { editingId: string | null }) {
       </div>
       {picker && <SnippetPickerMenu picker={picker} onClose={() => setPicker(null)} />}
       {valuesDialog}
+      {confirmDiscard && <DiscardChangesDialog text={unsavedPipelineText({ isNew: !saved, name, nodes, edges })} onDiscard={discardPipelineChanges} onKeep={keepEditingPipeline} />}
     </>
   );
 }

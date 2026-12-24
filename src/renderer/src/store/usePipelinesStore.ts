@@ -7,6 +7,7 @@ import type { Pipeline } from '@shared/types';
 import { reopenScreen, type ScreenReturnTarget } from '../lib/screenReturn';
 import { errorText, ReportedError } from '../lib/errors';
 import { showToast } from '../lib/toast';
+import { createCloseGuard } from './closeGuard';
 import { hideDetailsForNavigation } from './useDetailsStore';
 
 interface PipelinesState {
@@ -19,6 +20,7 @@ interface PipelinesState {
   // Edit button, …), so closing it jumps straight back there instead of the
   // plain pipelines list (lib/screenReturn.ts).
   returnTo: ScreenReturnTarget | null;
+  confirmDiscard: boolean; // asked to leave the editor with unsaved changes — PipelineEditor.tsx shows the question
 }
 
 const useStore = create<PipelinesState>(() => ({
@@ -27,7 +29,30 @@ const useStore = create<PipelinesState>(() => ({
   editingId: null,
   pipelines: [],
   returnTo: null,
+  confirmDiscard: false,
 }));
+
+export const pipelineGuard = createCloseGuard();
+let afterDiscard: () => void = () => {};
+
+/** Asks first if `leave` would lose what was drawn. */
+function leaveEditor(leave: () => void): void {
+  if (!pipelineGuard.hasUnsavedEdits()) {
+    leave();
+    return;
+  }
+  afterDiscard = leave;
+  useStore.setState({ confirmDiscard: true });
+}
+
+export function keepEditingPipeline(): void {
+  useStore.setState({ confirmDiscard: false });
+}
+
+export function discardPipelineChanges(): void {
+  useStore.setState({ confirmDiscard: false });
+  afterDiscard();
+}
 
 export function usePipelinesStore(): PipelinesState {
   return useStore();
@@ -63,16 +88,25 @@ export async function openPipelineEditorByIdFrom(pipelineId: string, returnTo: S
   useStore.setState({ open: true, view: 'editor', editingId: pipelineId, pipelines, returnTo });
 }
 
-/** The editor's own Back button: the plain pipelines list, unless this editor was opened via openPipelineEditorByIdFrom(), in which case it closes straight through to that screen instead. */
-export function backFromPipelineEditor(): void {
-  if (useStore.getState().returnTo) closePipelines();
+/** Back without asking, for after a save or delete: to the pipelines list, or to the screen openPipelineEditorByIdFrom() was called from. */
+export function backFromPipelineEditorNow(): void {
+  if (useStore.getState().returnTo) closeNow();
   else useStore.setState({ view: 'list', editingId: null });
 }
 
-export function closePipelines(): void {
+/** The editor's own Back button. */
+export function backFromPipelineEditor(): void {
+  leaveEditor(backFromPipelineEditorNow);
+}
+
+function closeNow(): void {
   const { returnTo } = useStore.getState();
   useStore.setState({ open: false, returnTo: null });
   reopenScreen(returnTo);
+}
+
+export function closePipelines(): void {
+  leaveEditor(closeNow);
 }
 
 /** The list as last read or saved, for code outside React. */
