@@ -29,6 +29,7 @@ import {
   setRowDone,
   setRowSkipped,
   runOne,
+  captureFrom,
 } from '../store/useBatchStore';
 import { state } from '../../modules/state';
 
@@ -60,8 +61,8 @@ interface RunOptions {
   visitedPipelineIds?: Set<string>;
   /** True for a recursive sub-pipeline call — suppresses opening/resetting the shared results modal (the top-level call already owns it) and the "nothing to run" toast (the parent row already shows the sub-pipeline failed to produce anything). */
   isSubRun?: boolean;
-  /** Values collected once up front (PipelinesModal.tsx's param-gate, via lib/utils.ts's collectPipelinePlaceholders) for every `{{placeholder}}` used anywhere in this pipeline — substituted into a 'step' node's command/steps instead of skipping it outright. A name with no matching value still skips that one step. */
-  values?: Record<string, string> | null;
+  /** Values collected once up front (PipelinesModal.tsx's param-gate, via lib/utils.ts's collectPipelinePlaceholders) for every `{{placeholder}}` used anywhere in this pipeline — substituted into a 'step' node's command/steps instead of skipping it outright. A name with no matching value still skips that one step. A sub-pipeline gets its parent's own object: values captured from a step's output are added to it, for every step after that one. */
+  values?: Record<string, string>;
 }
 
 /**
@@ -87,6 +88,8 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
     resetRows();
     clearRunClasses();
   }
+
+  const values = opts.isSubRun && opts.values ? opts.values : { ...opts.values };
 
   async function runNode(node: PipelineNode): Promise<NodeOutcome> {
     setNodeRunClass(node.id, 'pf-run-active');
@@ -128,7 +131,7 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
       visited.add(sub.id);
       const rowId = addLabelRow(`▸ ${sub.name || '(untitled pipeline)'}`);
       setRowRunning(rowId);
-      const subStats = await runPipelineGraph(sub.nodes, sub.edges, { maxConcurrency: sub.maxConcurrency, visitedPipelineIds: visited, isSubRun: true, values: opts.values });
+      const subStats = await runPipelineGraph(sub.nodes, sub.edges, { maxConcurrency: sub.maxConcurrency, visitedPipelineIds: visited, isSubRun: true, values });
       const result: RunResult = { code: subStats && subStats.success ? 0 : 1, stdout: '', stderr: '' };
       setRowDone(rowId, result);
       return { kind: 'ran', result };
@@ -162,18 +165,19 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
       for (const member of members) {
         const rowId = addRow(member);
         const placeholderNames = extractPlaceholders(runnableTextOf(member));
-        const hasAllValues = placeholderNames.every((n) => opts.values && n in opts.values);
+        const hasAllValues = placeholderNames.every((n) => n in values);
         if (placeholderNames.length > 0 && !hasAllValues) {
           setRowSkipped(rowId);
           continue;
         }
         const runnable: Snippet = placeholderNames.length > 0
-          ? { ...member, command: substituteAll(member.command, opts.values), steps: member.steps ? member.steps.map((s) => substituteAll(s, opts.values)) : null }
+          ? { ...member, command: substituteAll(member.command, values), steps: member.steps ? member.steps.map((s) => substituteAll(s, values)) : null }
           : member;
         setRowRunning(rowId);
         // eslint-disable-next-line no-await-in-loop
         const result = await runOne(runnable);
         setRowDone(rowId, result);
+        Object.assign(values, await captureFrom(member, result));
         anyRan = true;
         if (result.code !== 0) allOk = false;
         const target = snippets.find((s) => s.id === member.id);
@@ -200,18 +204,19 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
     const snippet = snippets.find((s) => s.id === node.snippetId)!;
     const rowId = addRow(snippet);
     const placeholderNames = extractPlaceholders(runnableTextOf(snippet));
-    const hasAllValues = placeholderNames.every((n) => opts.values && n in opts.values);
+    const hasAllValues = placeholderNames.every((n) => n in values);
     if (placeholderNames.length > 0 && !hasAllValues) {
       setRowSkipped(rowId);
       return { kind: 'skipped' };
     }
     const runnable: Snippet = placeholderNames.length > 0
-      ? { ...snippet, command: substituteAll(snippet.command, opts.values), steps: snippet.steps ? snippet.steps.map((s) => substituteAll(s, opts.values)) : null }
+      ? { ...snippet, command: substituteAll(snippet.command, values), steps: snippet.steps ? snippet.steps.map((s) => substituteAll(s, values)) : null }
       : snippet;
     setRowRunning(rowId);
     const attempt = () => runOne(runnable);
     const result = node.retries > 0 ? await withRetries(attempt, (r) => r.code === 0, node.retries, node.retryDelaySeconds) : await attempt();
     setRowDone(rowId, result);
+    Object.assign(values, await captureFrom(snippet, result));
     const target = snippets.find((s) => s.id === snippet.id);
     if (target) {
       target.runCount = (target.runCount || 0) + 1;

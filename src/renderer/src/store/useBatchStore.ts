@@ -10,6 +10,7 @@ import type { Snippet, RunResult } from '@shared/types';
 import { prettyMaybeJson } from '../lib/prettyJson';
 import { newId, runnableTextOf, extractPlaceholders, substituteAll } from '../lib/utils';
 import { executeSnippet, overallResult } from '../lib/executeSnippet';
+import { applyCaptures } from '../lib/variables';
 import { emitBatchModalClosed } from '../lib/events';
 import { state as legacyState } from '../../modules/state';
 
@@ -164,6 +165,11 @@ export async function runOne(snippet: Snippet): Promise<RunResult> {
   return overallResult(await executeSnippet(snippet));
 }
 
+/** Saves the values a finished run captures from its output. Returns them, for whatever comes later in the same batch or pipeline. */
+export function captureFrom(snippet: Snippet, result: RunResult): Promise<Record<string, string>> {
+  return applyCaptures(snippet, `${result.stdout}\n${result.stderr}`);
+}
+
 /** Substitutes every `{{name}}` in `snippet`'s command/steps against `values` — same shape as pipelineEngine.ts's own per-run substitution, just for a plain snippet rather than a pipeline step. */
 function withValuesApplied(snippet: Snippet, values: Record<string, string>): Snippet {
   return {
@@ -184,7 +190,8 @@ function withValuesApplied(snippet: Snippet, values: Record<string, string>): Sn
  * `values` (from BatchModal.tsx's own param-gate, collected once up front —
  * see collectPlaceholders() in lib/utils.ts) resolves a parameterized
  * snippet's `{{name}}`s before it runs; a name this run has no value for
- * still skips that one snippet outright, same as before `values` existed.
+ * still skips that one snippet outright, same as before `values` existed. A
+ * value captured from an earlier snippet's output replaces the one typed in.
  */
 export async function runBatchList(
   list: Snippet[],
@@ -194,22 +201,17 @@ export async function runBatchList(
   resetRows();
 
   const rows = list.map((snippet) => ({ snippet, id: addRow(snippet) }));
+  const known = { ...values };
 
-  function resolve(snippet: Snippet): Snippet | null {
-    const names = extractPlaceholders(runnableTextOf(snippet));
-    if (names.length === 0) return snippet;
-    if (!values || names.some((n) => !values[n])) return null;
-    return withValuesApplied(snippet, values);
-  }
+  const canRun = (snippet: Snippet) => extractPlaceholders(runnableTextOf(snippet)).every((n) => known[n]);
+  const runnable = rows.filter((r) => canRun(r.snippet));
+  rows.filter((r) => !canRun(r.snippet)).forEach(({ id }) => setRowSkipped(id));
 
-  const resolved = rows.map((r) => ({ ...r, resolved: resolve(r.snippet) }));
-  const runnable = resolved.filter((r): r is typeof r & { resolved: Snippet } => r.resolved !== null);
-  resolved.filter((r) => r.resolved === null).forEach(({ id }) => setRowSkipped(id));
-
-  async function runAndMark({ snippet, resolved, id }: { snippet: Snippet; resolved: Snippet; id: string }): Promise<boolean> {
+  async function runAndMark({ snippet, id }: { snippet: Snippet; id: string }): Promise<boolean> {
     setRowRunning(id);
-    const result = await runOne(resolved);
+    const result = await runOne(withValuesApplied(snippet, known));
     const success = setRowDone(id, result);
+    Object.assign(known, await captureFrom(snippet, result));
     const snippets = legacyState.snippets as Snippet[];
     const target = snippets.find((x) => x.id === snippet.id);
     if (target) {

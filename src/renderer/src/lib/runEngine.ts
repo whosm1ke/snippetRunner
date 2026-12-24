@@ -12,13 +12,13 @@
 // into real DOM elements Card.tsx hands it via refs, exactly as the
 // original rendered into elements cards.js handed it.
 import { diffLines } from 'diff';
-import type { Snippet, RunResult, SequenceResult, DebugInfo, Variable } from '@shared/types';
-import { extractCaptures } from '@shared/captures';
+import type { Snippet, RunResult, SequenceResult, DebugInfo } from '@shared/types';
 import { iconSvg } from './icons';
 import { prettyMaybeJson } from './prettyJson';
-import { runnableTextOf, extractPlaceholders, buildCardMetaText, snippetIcon, newId } from './utils';
+import { runnableTextOf, extractPlaceholders, buildCardMetaText, snippetIcon } from './utils';
 import { playTone, maybeNotify } from './appearance';
 import { persistSnippets } from './snippetsStore';
+import { applyCaptures } from './variables';
 import { showToast } from './toast';
 import { useUiStore } from '../store/useUiStore';
 import { state } from '../../modules/state';
@@ -46,20 +46,6 @@ function patchCardMeta(cardEl: HTMLElement | null, snippet: Snippet): void {
     titleGroup.appendChild(meta);
   }
   meta.textContent = text;
-}
-
-/** Applies `snippet.captures` (if any) against this run's combined output — the renderer-side equivalent of unattendedRun.ts's own applyCaptures, for a manually-triggered run. A captured value never touches a variable's `secret` flag either way (preserved on update, false on create). */
-async function applyCaptures(snippet: Snippet, combinedText: string): Promise<void> {
-  if (!snippet.captures) return;
-  const captured = extractCaptures(snippet.captures, combinedText);
-  if (captured.length === 0) return;
-  const variables = state.variables as Variable[];
-  for (const { name, value } of captured) {
-    const existing = variables.find((v) => v.name === name);
-    if (existing) existing.value = value;
-    else variables.push({ id: newId('var'), name, value, secret: false, computed: null });
-  }
-  state.variables = await window.electronAPI.saveVariables(variables);
 }
 
 async function recordRun(snippet: Snippet, cardEl: HTMLElement | null = null): Promise<void> {
