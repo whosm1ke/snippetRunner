@@ -522,7 +522,7 @@ function WatchTriggerRow({ trigger, snippets, onChange, onRemove }: { trigger: W
           <span className="watch-trigger-path" title={trigger.path}>{trigger.path || '(no path chosen)'}</span>
         </label>
         <div className="watch-trigger-fields">
-          <SnippetPickerField value={trigger.snippetId} onChange={(snippetId) => onChange({ snippetId })} snippets={snippets} />
+          <SnippetPickerField value={trigger.snippetId} onChange={(snippetId) => onChange({ snippetId })} snippets={snippets} label="Snippet to run" />
           {placeholderNames.length > 0 && (
             <div className="watch-trigger-params">
               <div className="watch-trigger-params-label">

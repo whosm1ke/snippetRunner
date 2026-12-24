@@ -39,7 +39,7 @@ function ComputedPanel({ variable, index }: { variable: Variable; index: number 
   return (
     <div className="variable-computed-panel">
       <label className="field-label">Source snippet</label>
-      <SnippetPickerField value={computed?.snippetId || ''} onChange={(snippetId) => update({ snippetId })} snippets={snippets} />
+      <SnippetPickerField value={computed?.snippetId || ''} onChange={(snippetId) => update({ snippetId })} snippets={snippets} label="Source snippet" />
       {computed?.snippetId && (
         <>
           <label className="field-label">Refresh</label>

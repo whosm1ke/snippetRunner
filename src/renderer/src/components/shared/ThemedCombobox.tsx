@@ -41,9 +41,12 @@ interface ThemedComboboxProps {
   placeholder?: string;
   emptyLabel?: string;
   className?: string;
+  /** Marks the field as wrong; `describedBy` is the id of the message that says why. */
+  invalid?: boolean;
+  describedBy?: string;
 }
 
-export function ThemedCombobox({ id, value, onChange, options, placeholder, emptyLabel = 'No matches', className }: ThemedComboboxProps) {
+export function ThemedCombobox({ id, value, onChange, options, placeholder, emptyLabel = 'No matches', className, invalid = false, describedBy }: ThemedComboboxProps) {
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(-1); // -1: nothing, Enter leaves the typed text alone
   const listRef = useRef<HTMLDivElement>(null);
@@ -89,7 +92,9 @@ export function ThemedCombobox({ id, value, onChange, options, placeholder, empt
       <input
         type="text"
         id={id}
-        className="field-input"
+        className={'field-input' + (invalid ? ' field-invalid' : '')}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         placeholder={placeholder}
         autoComplete="off"
         role="combobox"

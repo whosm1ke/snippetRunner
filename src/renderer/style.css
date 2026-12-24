@@ -1759,7 +1759,8 @@ kbd {
    replaces what used to be toast-only validation feedback for a handful of
    fields (name, command/steps, expect exit code, schedule interval). */
 .field-input.field-invalid,
-.field-textarea.field-invalid {
+.field-textarea.field-invalid,
+.step-row-input.field-invalid {
   border-color: var(--danger);
 }
 

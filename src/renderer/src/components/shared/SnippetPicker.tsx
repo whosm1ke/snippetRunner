@@ -267,14 +267,19 @@ interface SnippetPickerFieldProps {
   value: string; // a snippet id, or '' for none picked yet
   onChange: (snippetId: string) => void;
   snippets: Snippet[];
+  /** What the picked snippet is for — the button's own text only says which one it is. */
+  label: string;
   placeholder?: string;
   emptyLabel?: string;
   /** Shows a small clear (×) button next to Change… whenever a value is picked — for a field where "nothing picked" is itself a valid, meaningful state (EditorModal's optional run-before/run-after) rather than something the field always needs filled in (a file-watch trigger's target, a computed variable's source). Omit for the latter. */
   clearable?: boolean;
+  /** Marks the field as wrong; `describedBy` is the id of the message that says why. */
+  invalid?: boolean;
+  describedBy?: string;
 }
 
 /** A self-contained "pick exactly one snippet" field: a button showing the current pick (or a placeholder), opening the same searchable/taggable menu on click. Owns its own anchor/open state, so a call site just needs `value`/`onChange`. */
-export function SnippetPickerField({ value, onChange, snippets, placeholder = 'Pick a snippet…', emptyLabel = 'No snippets yet', clearable = false }: SnippetPickerFieldProps) {
+export function SnippetPickerField({ value, onChange, snippets, label, placeholder = 'Pick a snippet…', emptyLabel = 'No snippets yet', clearable = false, invalid = false, describedBy }: SnippetPickerFieldProps) {
   const [picker, setPicker] = useState<SnippetPickerState | null>(null);
   const current = snippets.find((s) => s.id === value);
 
@@ -283,13 +288,16 @@ export function SnippetPickerField({ value, onChange, snippets, placeholder = 'P
       <button
         type="button"
         className="btn btn-small snippet-picker-field-btn"
+        aria-label={`${label}: ${current ? current.name : placeholder}`}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? describedBy : undefined}
         onClick={(e) => setPicker({ anchor: e.currentTarget.getBoundingClientRect(), items: snippetPickerItems(snippets), emptyLabel, onPick: onChange })}
       >
         <span className="snippet-picker-field-value">{current ? <>{snippetIcon(current)} {current.name}</> : placeholder}</span>
         <Pencil size={12} />
       </button>
       {clearable && current && (
-        <button type="button" className="btn btn-ghost snippet-picker-field-clear" title="Clear" onClick={() => onChange('')}>
+        <button type="button" className="btn btn-ghost snippet-picker-field-clear" title="Clear" aria-label={`${label}: clear`} onClick={() => onChange('')}>
           ×
         </button>
       )}
