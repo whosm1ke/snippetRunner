@@ -1,69 +1,50 @@
 // DataPage.tsx — Settings → Data: autostart, global variables, export and import.
 import { useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import { emitSnippetsChanged } from '../../../lib/events';
 import { showToast } from '../../../lib/toast';
 import { openVariables } from '../../../store/useVariablesStore';
 import { state } from '../../../../modules/state';
+import { Setting, Toggle } from './Setting';
+
+async function exportSnippets(): Promise<void> {
+  const res = await window.electronAPI.exportSnippets();
+  if (res.ok) showToast(`Exported to ${res.filePath}`, 'success');
+  else if (res.error) showToast(`Not exported: ${res.error}`, 'error');
+}
+
+async function importSnippets(): Promise<void> {
+  const res = await window.electronAPI.importSnippets();
+  if (res.ok) {
+    state.snippets = res.snippets;
+    emitSnippetsChanged();
+    showToast(`Imported ${res.importedCount} snippet${res.importedCount === 1 ? '' : 's'}`, 'success');
+  } else if (res.error) {
+    showToast(`Not imported: ${res.error}`, 'error');
+  }
+}
 
 export function DataPage() {
-  const [launchOnStartup, setLaunchOnStartup] = useState(false);
+  const [autostart, setAutostart] = useState(false);
+  useEffect(() => { void window.electronAPI.getLaunchOnStartup().then(setAutostart); }, []);
 
-  useEffect(() => {
-    window.electronAPI.getLaunchOnStartup().then(setLaunchOnStartup);
-  }, []);
+  async function changeAutostart(on: boolean) {
+    const enabled = await window.electronAPI.setLaunchOnStartup(on);
+    setAutostart(enabled);
+    showToast(enabled ? 'Snippet Runner will start with Windows' : 'Snippet Runner will not start with Windows any more');
+  }
 
   return (
-    <div className="settings-section">
-      <div className="settings-section-title">Data</div>
-
-      <label className="checkbox-row" htmlFor="launchOnStartupToggle">
-        <input
-          type="checkbox"
-          id="launchOnStartupToggle"
-          checked={launchOnStartup}
-          onChange={async (e) => {
-            const enabled = await window.electronAPI.setLaunchOnStartup(e.target.checked);
-            setLaunchOnStartup(enabled);
-            showToast(enabled ? 'Will launch at Windows startup' : 'Removed from Windows startup');
-          }}
-        />
-        <span>Launch Snippet Runner at Windows startup</span>
-      </label>
-
-      <div className="modal-actions modal-actions-left">
-        <button type="button" className="btn" onClick={openVariables}>
-          Manage variables…
-        </button>
-        <button
-          type="button"
-          id="exportBtn"
-          className="btn"
-          onClick={async () => {
-            const res = await window.electronAPI.exportSnippets();
-            if (res.ok) showToast(`Exported to ${res.filePath}`);
-            else if (res.error) showToast(res.error, 'error');
-          }}
-        >
-          Export snippets…
-        </button>
-        <button
-          type="button"
-          id="importBtn"
-          className="btn"
-          onClick={async () => {
-            const res = await window.electronAPI.importSnippets();
-            if (res.ok) {
-              state.snippets = res.snippets;
-              emitSnippetsChanged();
-              showToast(`Imported ${res.importedCount} snippet(s)`);
-            } else if (res.error) {
-              showToast(res.error, 'error');
-            }
-          }}
-        >
-          Import snippets…
-        </button>
-      </div>
-    </div>
+    <>
+      <Toggle id="launchOnStartupToggle" checked={autostart} onChange={(on) => void changeAutostart(on)} note="hidden in the tray">Start with Windows</Toggle>
+      <hr />
+      <Setting name="Variables" note="Values reused in {{placeholders}}">
+        <button type="button" className="btn btn-outline" onClick={openVariables}>Manage variables…</button>
+      </Setting>
+      <Setting name="Your library" note="Import adds, it never replaces">
+        <button type="button" id="exportBtn" className="btn btn-outline" onClick={() => void exportSnippets()}><ArrowUp /><span>Export…</span></button>
+        <button type="button" id="importBtn" className="btn btn-outline" onClick={() => void importSnippets()}><ArrowDown /><span>Import…</span></button>
+      </Setting>
+    </>
   );
 }

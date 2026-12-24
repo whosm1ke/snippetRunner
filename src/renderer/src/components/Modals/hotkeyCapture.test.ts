@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { captureHotkey, hotkeyLabel, type KeyPress } from './hotkeyCapture';
+import { captureHotkey, hotkeyKeys, hotkeyLabel, type KeyPress } from './hotkeyCapture';
 
 const press = (key: string, code: string, mods = ''): KeyPress => ({ key, code, ctrlKey: mods.includes('C'), altKey: mods.includes('A'), shiftKey: mods.includes('S'), metaKey: mods.includes('W') });
 const accelerator = (p: KeyPress) => {
@@ -43,5 +43,7 @@ describe('hotkeyLabel', () => {
     expect(hotkeyLabel('Control+Shift+Space')).toBe('Ctrl+Shift+Space');
     expect(hotkeyLabel('Super+num5')).toBe('Win+Num 5');
     expect(hotkeyLabel('Alt+PageUp')).toBe('Alt+Page Up');
+    expect(hotkeyKeys('Control+numadd')).toEqual(['Ctrl', 'Num +']);
+    expect(hotkeyLabel('')).toBe('');
   });
 });

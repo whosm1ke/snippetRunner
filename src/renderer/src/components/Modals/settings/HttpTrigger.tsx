@@ -1,26 +1,35 @@
-// HttpTrigger.tsx — Settings → Automation: the local HTTP server other programs start snippets through.
+// HttpTrigger.tsx — Settings → Automation: the local HTTP server through
+// which other programs start snippets (main/triggerServer.ts). What a
+// request can carry is explained in Help, "HTTP triggers".
 import { useEffect, useState } from 'react';
-import { Check, Copy, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type { TriggerConfig } from '@shared/types';
 import { FieldError } from '../../shared/FieldError';
-import { InfoHint } from '../../shared/InfoHint';
+import { IconButton } from '../../shared/IconButton';
+import { errorText } from '../../../lib/errors';
 import { showToast } from '../../../lib/toast';
+import { CopyButton } from './CopyButton';
+import { Toggle } from './Setting';
+
+type Config = TriggerConfig & { running: boolean };
 
 export function HttpTrigger() {
-  const [config, setConfig] = useState<(TriggerConfig & { running: boolean }) | null>(null);
+  const [config, setConfig] = useState<Config | null>(null);
+  const [cantRead, setCantRead] = useState<string | null>(null);
   const [portInput, setPortInput] = useState('');
   const [portProblem, setPortProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [tokenCopied, setTokenCopied] = useState(false);
-  const [urlCopied, setUrlCopied] = useState(false);
 
   useEffect(() => {
-    window.electronAPI.getTriggerConfig().then((c) => { setConfig(c); setPortInput(String(c.port)); });
+    window.electronAPI.getTriggerConfig().then(
+      (c) => { setConfig(c); setPortInput(String(c.port)); },
+      (err) => setCantRead(errorText(err)),
+    );
   }, []);
 
-  if (!config) return null;
+  if (!config) return <FieldError id="triggerConfig" message={cantRead} />;
 
-  async function apply(patch: { enabled?: boolean; port?: number }) {
+  async function apply(patch: { enabled?: boolean; port?: number }): Promise<Config> {
     setBusy(true);
     try {
       let next = await window.electronAPI.setTriggerConfig(patch);
@@ -37,12 +46,6 @@ export function HttpTrigger() {
     }
   }
 
-  async function toggle(enabled: boolean) {
-    const next = await apply({ enabled });
-    if (!next.enabled) showToast('Trigger server stopped');
-    else if (next.running) showToast(`Trigger server listening on 127.0.0.1:${next.port}`);
-  }
-
   async function savePort() {
     const port = Number(portInput);
     if (!Number.isInteger(port) || port < 1024 || port > 65535) {
@@ -52,98 +55,63 @@ export function HttpTrigger() {
     setPortProblem(null);
     const next = await apply({ port });
     setPortInput(String(next.port));
-    if (!next.enabled) showToast(`Port ${next.port} saved — it is used once you enable the trigger server`);
-    else if (next.running) showToast(`Trigger server now on 127.0.0.1:${next.port}`);
+    if (!next.enabled) showToast(`Port ${next.port} saved. It is used once you let other programs start snippets.`);
+    else if (next.running) showToast(`Listening on port ${next.port}`, 'success');
   }
 
-  const notRunning = config.enabled && !config.running;
-  const portMessage =
-    portProblem ?? (notRunning ? `The trigger server is not running: port ${config.port} could not be opened, most likely because another program uses it. Enter another port and click Save.` : null);
-  const exampleUrl = `http://127.0.0.1:${config.port}/run/<snippetId>?token=${config.token}`;
+  async function newToken() {
+    setConfig(await window.electronAPI.regenerateTriggerToken());
+    showToast('The old token stopped working. Put the new one wherever it was used.');
+  }
+
+  const failed = config.enabled && !config.running && !busy;
+  const problem = portProblem ?? (failed ? `Port ${config.port} could not be opened, most likely because another program uses it. Enter another port and click Save.` : null);
+  const url = `http://127.0.0.1:${config.port}/run/<snippetId>?token=${config.token}`;
 
   return (
-    <div className="settings-section">
-      <div className="settings-section-title">
-        Triggers <InfoHint text="Run a snippet — or a whole saved Group — from outside the launcher with a local HTTP call. Loopback-only; never reachable over the network. See Settings → Help → &quot;HTTP triggers&quot; for the full request/response shapes." />
-      </div>
-
-      <label className="checkbox-row" htmlFor="triggerEnabledToggle">
-        <input id="triggerEnabledToggle" type="checkbox" checked={config.enabled} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
-        <span>
-          Enable the trigger server{' '}
-          {config.enabled && !busy && <span className="field-hint">({config.running ? 'running' : 'not running — see the port below'})</span>}
+    <section className="settings-group" aria-label="HTTP trigger">
+      <div className="settings-line">
+        <Toggle id="triggerEnabledToggle" checked={config.enabled} disabled={busy} onChange={(enabled) => void apply({ enabled })}>Let other programs start snippets</Toggle>
+        <span className={config.running ? 'trigger-state' : 'trigger-state failed'} role="status">
+          {config.enabled && !busy && <><span className={config.running ? 'status-dot ok' : 'status-dot error'} aria-hidden="true" />{config.running ? 'listening' : 'not listening'}</>}
         </span>
-      </label>
-
-      <label className="field-label" htmlFor="triggerPortInput">Port</label>
-      <div className="hotkey-row">
-        <input
-          id="triggerPortInput"
-          type="number"
-          className={'field-input hotkey-input' + (portMessage ? ' field-invalid' : '')}
-          min={1024}
-          max={65535}
-          aria-invalid={portMessage ? true : undefined}
-          aria-describedby={portMessage ? 'triggerPortInput-error' : undefined}
-          value={portInput}
-          onChange={(e) => { setPortInput(e.target.value); setPortProblem(null); }}
-        />
-        <button type="button" className="btn btn-small" disabled={busy} onClick={savePort}>
-          Save
-        </button>
-      </div>
-      <FieldError id="triggerPortInput" message={portMessage} />
-
-      <label className="field-label">Token</label>
-      <div className="hotkey-row">
-        <input type="text" className="field-input hotkey-input" readOnly aria-label="Trigger token" value={config.token} />
-        <button
-          type="button"
-          className="btn btn-small"
-          title="Copy token"
-          onClick={async () => {
-            await window.electronAPI.copyText(config.token);
-            setTokenCopied(true);
-            setTimeout(() => setTokenCopied(false), 1200);
-          }}
-        >
-          {tokenCopied ? <Check size={13} /> : <Copy size={13} />}
-        </button>
-        <button
-          type="button"
-          className="btn btn-small"
-          title="Generate a new token (invalidates the old one immediately)"
-          onClick={async () => {
-            const next = await window.electronAPI.regenerateTriggerToken();
-            setConfig(next);
-            showToast('New trigger token generated — update anything using the old one');
-          }}
-        >
-          <RefreshCw size={13} />
-        </button>
       </div>
 
-      <label className="field-label">Example</label>
-      <div className="hotkey-row">
-        <input type="text" className="field-input hotkey-input" readOnly aria-label="Example trigger URL" value={exampleUrl} />
-        <button
-          type="button"
-          className="btn btn-small"
-          title="Copy example URL"
-          onClick={async () => {
-            await window.electronAPI.copyText(exampleUrl);
-            setUrlCopied(true);
-            setTimeout(() => setUrlCopied(false), 1200);
-          }}
-        >
-          {urlCopied ? <Check size={13} /> : <Copy size={13} />}
-        </button>
+      <div>
+        <div className="trigger-fields">
+          <div className="trigger-port">
+            <label className="field-label" htmlFor="triggerPortInput">Port</label>
+            <input
+              id="triggerPortInput"
+              type="number"
+              min={1024}
+              max={65535}
+              className="field-input"
+              aria-invalid={problem ? true : undefined}
+              aria-describedby={problem ? 'triggerPortInput-error' : undefined}
+              value={portInput}
+              onChange={(e) => { setPortInput(e.target.value); setPortProblem(null); }}
+            />
+          </div>
+          <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void savePort()}>Save</button>
+          <div className="trigger-token">
+            <label className="field-label" htmlFor="triggerToken">Token</label>
+            <input id="triggerToken" type="text" className="field-input mono" readOnly value={config.token} />
+          </div>
+          <CopyButton label="Copy token" text={config.token} />
+          <IconButton label="New token" hint="New token. The old one stops working at once." onClick={() => void newToken()}><RefreshCw /></IconButton>
+        </div>
+        <FieldError id="triggerPortInput" message={problem} />
       </div>
-      <p className="field-hint">
-        <code>POST</code> that URL with a real snippet id in place of <code>&lt;snippetId&gt;</code> (copy it from the snippet's Details
-        panel), or <code>POST .../run-group/&lt;groupId&gt;</code> to trigger a whole saved Group instead — see Settings → Help →
-        "HTTP triggers" for the full request/response shapes (query params, JSON body, group runs).
-      </p>
-    </div>
+
+      <div>
+        <span className="field-label" id="triggerAddressLabel">Address</span>
+        <div className="settings-line">
+          <span className="trigger-address mono cut" aria-labelledby="triggerAddressLabel" data-tip-cut="">POST {url}</span>
+          <CopyButton label="Copy address" text={url} />
+        </div>
+        <p className="field-hint">Only this computer can reach it. The snippet ID is in Details; Help says how to send values and how to run a group.</p>
+      </div>
+    </section>
   );
 }

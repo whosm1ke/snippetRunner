@@ -1,106 +1,100 @@
-// FileTriggers.tsx — Settings → Automation: snippets that run when a file or folder changes.
+// FileTriggers.tsx — Settings → Automation: snippets that run when a file or
+// folder changes (main/fileWatcher.ts).
 import { useEffect, useState } from 'react';
-import { FolderOpen, Trash2 } from 'lucide-react';
+import { Folder, Plus, Trash2 } from 'lucide-react';
 import type { Snippet, WatchTrigger } from '@shared/types';
 import { snippetPlaceholders } from '@shared/placeholders';
-import { FieldError } from '../../shared/FieldError';
 import { FileOrFolderMenu } from '../../shared/FileOrFolderMenu';
-import { InfoHint } from '../../shared/InfoHint';
+import { IconButton } from '../../shared/IconButton';
 import { SnippetPickerField } from '../../shared/SnippetPicker';
+import { errorText } from '../../../lib/errors';
 import { showToast } from '../../../lib/toast';
 import { newId } from '../../../lib/utils';
+import { useSnippetsVersion } from '../../../store/useSnippetsVersion';
 import { state } from '../../../../modules/state';
+import { CantRead } from '../CantRead';
 
-function WatchTriggerRow({ trigger, missing, snippets, onChange, onRemove }: { trigger: WatchTrigger; missing: boolean; snippets: Snippet[]; onChange: (patch: Partial<WatchTrigger>) => void; onRemove: () => void }) {
-  const targetSnippet = snippets.find((s) => s.id === trigger.snippetId);
-  const placeholderNames = targetSnippet ? snippetPlaceholders(targetSnippet) : [];
+async function pickPath(kind: 'file' | 'folder', current?: string): Promise<string | null> {
+  const res = await window.electronAPI.pickWatchPath(current, kind);
+  return (res.ok && res.path) || null;
+}
 
-  function setParamValue(name: string, value: string) {
-    const next = { ...(trigger.paramValues || {}) };
+/** Which of `paths` aren't there. A watch on one of those fails without the user seeing it. */
+function useMissing(paths: string[]): string[] {
+  const [missing, setMissing] = useState<string[]>([]);
+  const joined = Array.from(new Set(paths.filter(Boolean))).join('\n');
+  useEffect(() => {
+    let cancelled = false;
+    async function check() {
+      const all = joined.split('\n').filter(Boolean);
+      const exists = await Promise.all(all.map((p) => window.electronAPI.pathExists(p)));
+      if (!cancelled) setMissing(all.filter((_, i) => !exists[i]));
+    }
+    void check();
+    window.addEventListener('focus', check); // you go and restore the folder in Explorer, and come back
+    return () => { cancelled = true; window.removeEventListener('focus', check); };
+  }, [joined]);
+  return missing;
+}
+
+function Row({ trigger, missing, snippets, onChange, onRemove }: { trigger: WatchTrigger; missing: boolean; snippets: Snippet[]; onChange: (patch: Partial<WatchTrigger>) => void; onRemove: () => void }) {
+  const target = snippets.find((s) => s.id === trigger.snippetId);
+  const names = target ? snippetPlaceholders(target) : [];
+  const path = trigger.path || '(no path chosen)';
+
+  function setValue(name: string, value: string) {
+    const next = { ...trigger.paramValues };
     if (value) next[name] = value;
     else delete next[name];
     onChange({ paramValues: Object.keys(next).length > 0 ? next : null });
   }
 
   return (
-    <div className="group-row watch-trigger-row">
-      <div className="group-row-info">
-        <label className="checkbox-row">
-          <input type="checkbox" checked={trigger.enabled} onChange={(e) => onChange({ enabled: e.target.checked })} />
-          <span className="watch-trigger-path" title={trigger.path}>{trigger.path || '(no path chosen)'}</span>
-        </label>
-        <FieldError id={`watch-${trigger.id}`} message={missing ? 'This path does not exist any more, so nothing is being watched. Choose it again with the folder button.' : null} />
-        <div className="watch-trigger-fields">
-          <SnippetPickerField value={trigger.snippetId} onChange={(snippetId) => onChange({ snippetId })} snippets={snippets} label="Snippet to run" />
-          {placeholderNames.length > 0 && (
-            <div className="watch-trigger-params">
-              <div className="watch-trigger-params-label">
-                Fixed values
-                <InfoHint text="Optional, per-placeholder — checked before falling back to a saved global variable of the same name." size={11} />
-              </div>
-              {placeholderNames.map((name) => (
-                <div className="watch-trigger-param-row" key={name}>
-                  <span className="watch-trigger-param-name">{`{{${name}}}`}</span>
-                  <input
-                    type="text"
-                    className="field-input"
-                    aria-label={`Fixed value for ${name}`}
-                    placeholder="uses a global variable if left blank"
-                    value={trigger.paramValues?.[name] || ''}
-                    onChange={(e) => setParamValue(name, e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-      <FileOrFolderMenu
-        onPick={async (kind) => {
-          const res = await window.electronAPI.pickWatchPath(trigger.path || undefined, kind);
-          if (res.ok && res.path) onChange({ path: res.path });
-        }}
-      >
-        <button type="button" className="btn btn-small" title="Choose a file or folder">
-          <FolderOpen size={12} />
-        </button>
+    <div className="watch-row" role="group" aria-label={`When ${path} changes`}>
+      <label className="checkbox-row watch-path">
+        <input type="checkbox" checked={trigger.enabled} onChange={(e) => onChange({ enabled: e.target.checked })} />
+        <span className="mono cut" data-tip-cut="">{path}</span>
+      </label>
+      {missing && (
+        <span className="watch-missing" data-tip="Nothing is watched: this path does not exist any more. Choose it again with the folder button.">
+          <span className="status-dot warning" aria-hidden="true" />not found
+          <span className="visually-hidden">: this path does not exist any more, so nothing is watched</span>
+        </span>
+      )}
+      <div className="watch-target"><SnippetPickerField value={trigger.snippetId} onChange={(snippetId) => onChange({ snippetId })} snippets={snippets} label="Snippet to run" /></div>
+      <FileOrFolderMenu onPick={async (kind) => { const picked = await pickPath(kind, trigger.path || undefined); if (picked) onChange({ path: picked }); }}>
+        <IconButton label="Choose another path"><Folder /></IconButton>
       </FileOrFolderMenu>
-      <button type="button" className="btn btn-small btn-danger" title="Remove this trigger" onClick={onRemove}>
-        <Trash2 size={12} />
-      </button>
+      <IconButton label="Remove" className="icon-btn-danger" onClick={onRemove}><Trash2 /></IconButton>
+      {names.length > 0 && (
+        <div className="watch-values">
+          {names.map((name) => (
+            <label key={name}>
+              <span className="field-label">Value for {name}</span>
+              <input type="text" className="field-input" placeholder="From the variable with this name" value={trigger.paramValues?.[name] || ''} onChange={(e) => setValue(name, e.target.value)} />
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 export function FileTriggers() {
+  useSnippetsVersion();
   const [triggers, setTriggers] = useState<WatchTrigger[]>([]);
-  const [unreadable, setUnreadable] = useState(false); // adding one now would replace the ones in the file
+  const [cantRead, setCantRead] = useState<string | null>(null); // adding one now would replace the ones in the file
+  const missing = useMissing(triggers.map((t) => t.path));
 
-  useEffect(() => {
-    window.electronAPI.getWatchTriggers().then(setTriggers, (err) => {
+  function load() {
+    window.electronAPI.getWatchTriggers().then((saved) => { setTriggers(saved); setCantRead(null); }, (err) => {
       console.error('Reading file-watch triggers failed:', err);
-      setUnreadable(true);
+      setCantRead(errorText(err));
     });
-  }, []);
+  }
+  useEffect(load, []);
 
-  // A watch on a path that isn't there fails without the user seeing it.
-  // Checked again when the window gets focus: you go and restore the folder
-  // in Explorer, and come back.
-  const paths = triggers.map((t) => t.path).join('\n');
-  const [missingPaths, setMissingPaths] = useState<string[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    async function check() {
-      const all = Array.from(new Set(paths.split('\n').filter(Boolean)));
-      const exists = await Promise.all(all.map((p) => window.electronAPI.pathExists(p)));
-      if (!cancelled) setMissingPaths(all.filter((_, i) => !exists[i]));
-    }
-    void check();
-    window.addEventListener('focus', check);
-    return () => { cancelled = true; window.removeEventListener('focus', check); };
-  }, [paths]);
-
-  async function persist(next: WatchTrigger[]) {
+  async function save(next: WatchTrigger[]) {
     setTriggers(next);
     try {
       await window.electronAPI.saveWatchTriggers(next);
@@ -111,36 +105,24 @@ export function FileTriggers() {
   }
 
   return (
-    <div className="settings-section">
-      <div className="settings-section-title">
-        File-watch triggers <InfoHint text="Run a snippet automatically whenever a chosen file or folder changes — a rebuild-on-save, for example. See Settings → Help → &quot;File-watch triggers&quot; for debounce and placeholder-value details." />
+    <section aria-label="Run when a file changes">
+      <div className="settings-line">
+        <strong className="spacer">Run when a file changes</strong>
+        <FileOrFolderMenu onPick={async (kind) => { const path = await pickPath(kind); if (path) await save([...triggers, { id: newId('watch'), path, snippetId: '', debounceMs: 800, enabled: true, paramValues: null }]); }}>
+          <button type="button" className="btn" disabled={cantRead !== null}><Plus /><span>Watch a folder or file…</span></button>
+        </FileOrFolderMenu>
       </div>
-      {triggers.length > 0 && (
-        <div className="groups-list" style={{ marginBottom: 8 }}>
-          {triggers.map((t) => (
-            <WatchTriggerRow
-              key={t.id}
-              trigger={t}
-              missing={missingPaths.includes(t.path)}
-              snippets={state.snippets as Snippet[]}
-              onChange={(patch) => persist(triggers.map((x) => (x.id === t.id ? { ...x, ...patch } : x)))}
-              onRemove={() => persist(triggers.filter((x) => x.id !== t.id))}
-            />
-          ))}
-        </div>
-      )}
-      <FileOrFolderMenu
-        onPick={async (kind) => {
-          const res = await window.electronAPI.pickWatchPath(undefined, kind);
-          if (!res.ok || !res.path) return;
-          await persist([...triggers, { id: newId('watch'), path: res.path, snippetId: '', debounceMs: 800, enabled: true, paramValues: null }]);
-        }}
-      >
-        <button type="button" className="btn btn-small" disabled={unreadable}>
-          + Add file-watch trigger
-        </button>
-      </FileOrFolderMenu>
-      <FieldError id="watchTriggers" message={unreadable ? 'Your triggers could not be read: the file is in use by another program or access is denied. Open this tab again to retry.' : null} />
-    </div>
+      {cantRead !== null && <CantRead what="what is watched" text={cantRead} onRetry={load} />}
+      {triggers.map((t) => (
+        <Row
+          key={t.id}
+          trigger={t}
+          missing={missing.includes(t.path)}
+          snippets={state.snippets}
+          onChange={(patch) => void save(triggers.map((x) => (x.id === t.id ? { ...x, ...patch } : x)))}
+          onRemove={() => void save(triggers.filter((x) => x.id !== t.id))}
+        />
+      ))}
+    </section>
   );
 }

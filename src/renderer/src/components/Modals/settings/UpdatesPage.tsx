@@ -1,65 +1,60 @@
-// UpdatesPage.tsx — Settings → Updates: checking, downloading and installing are three separate clicks.
+// UpdatesPage.tsx — Settings → Updates: checking, downloading and installing
+// are three separate clicks, nothing goes further by itself.
 import { useEffect, useState } from 'react';
+import { ArrowDown, RotateCcw } from 'lucide-react';
+import type { UpdateStatusEvent } from '@shared/types';
 import { useSettingsStore } from '../../../store/useSettingsStore';
+
+function statusText({ status, version, message }: UpdateStatusEvent): string {
+  switch (status) {
+    case 'checking': return 'Checking…';
+    case 'not-available': return 'This is the newest version.';
+    case 'available': return `Version ${version} is available.`;
+    case 'downloading': return 'Downloading the new version.';
+    case 'downloaded': return `Version ${version} is ready to install.`;
+    case 'error': return `The check or the download failed: ${message}`;
+    case 'unsupported': return message ?? '';
+    default: return '';
+  }
+}
 
 export function UpdatesPage() {
   const { updateStatus } = useSettingsStore();
-  const [version, setVersion] = useState('—');
+  const [version, setVersion] = useState('');
+  useEffect(() => { void window.electronAPI.getAppVersion().then(setVersion); }, []);
 
-  useEffect(() => {
-    window.electronAPI.getAppVersion().then(setVersion);
-  }, []);
-
-  const { status: kind, message, version: updateVersion, percent } = updateStatus;
-  const statusText =
-    {
-      idle: '',
-      checking: 'Checking…',
-      'not-available': "You're up to date.",
-      available: `Update available — v${updateVersion}`,
-      downloading: `Downloading… ${percent}%`,
-      downloaded: `Update ready — v${updateVersion}. Restart to install.`,
-      error: `Update check failed: ${message}`,
-      unsupported: message,
-    }[kind] || '';
+  const { status, percent = 0 } = updateStatus;
+  const hasUpdate = status === 'available' || status === 'downloaded';
+  const progress = status === 'downloaded' ? 100 : percent;
 
   return (
-    <div className="settings-section">
-      <div className="settings-section-title">Updates</div>
-      <p className="field-hint">
-        Version <span>{version}</span>
-      </p>
-      <div className="update-row">
+    <>
+      <div role="status">
+        <h3 className="settings-title">Version {version}</h3>
+        <p className={status === 'error' ? 'update-status failed' : 'update-status'}>{statusText(updateStatus)}</p>
+      </div>
+      {(status === 'downloading' || status === 'downloaded') && (
+        <div>
+          <div className="update-progress" role="progressbar" aria-label="Download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+            <div style={{ width: `${progress}%` }} />
+          </div>
+          <p className="field-hint">{status === 'downloaded' ? 'Downloaded' : `${progress}%`}</p>
+        </div>
+      )}
+      <div className="settings-buttons">
+        {status === 'available' && <button type="button" id="downloadUpdateBtn" className="btn btn-primary" onClick={() => void window.electronAPI.downloadUpdate()}><ArrowDown /><span>Download</span></button>}
+        {status === 'downloaded' && <button type="button" id="restartUpdateBtn" className="btn btn-primary" onClick={() => void window.electronAPI.quitAndInstall()}><RotateCcw /><span>Restart and install</span></button>}
         <button
           type="button"
           id="checkUpdateBtn"
-          className="btn btn-small"
-          disabled={kind === 'checking' || kind === 'downloading' || kind === 'unsupported'}
-          onClick={() => window.electronAPI.checkForUpdates()}
+          className={hasUpdate || status === 'downloading' ? 'btn' : 'btn btn-primary'}
+          disabled={status === 'checking' || status === 'downloading' || status === 'unsupported'}
+          onClick={() => void window.electronAPI.checkForUpdates()}
         >
-          Check for updates
+          {status === 'idle' || status === 'unsupported' ? 'Check for updates' : 'Check again'}
         </button>
-        <span className="field-hint">{statusText}</span>
       </div>
-      {kind === 'downloading' && (
-        <div className="update-progress-row">
-          <div className="update-progress-bar">
-            <div className="update-progress-fill" style={{ width: `${percent}%` }} />
-          </div>
-        </div>
-      )}
-      <div className="modal-actions modal-actions-left">
-        {kind === 'available' && (
-          <button type="button" id="downloadUpdateBtn" className="btn btn-primary btn-small" onClick={() => window.electronAPI.downloadUpdate()}>
-            Download update
-          </button>
-        )}
-        {kind === 'downloaded' && (
-          <button type="button" id="restartUpdateBtn" className="btn btn-primary btn-small" onClick={() => window.electronAPI.quitAndInstall()}>
-            Restart &amp; install
-          </button>
-        )}
-      </div>
-    </div>
+      <p className="field-hint">Nothing is downloaded or installed until you press a button.</p>
+    </>
   );
 }
