@@ -13,35 +13,14 @@ import { useScheduleOverviewStore, closeScheduleOverview } from '../../store/use
 import { openModal } from '../../store/useEditorStore';
 import { openPipelineEditorByIdFrom } from '../../store/usePipelinesStore';
 import { openGroupEditor } from '../../store/useGroupsStore';
-import { openBatchConfig } from '../../store/useBatchStore';
 import { closeAllScreens } from '../../lib/screens';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
-import { useSnippetsVersion, bumpSnippetsVersion } from '../../store/useSnippetsVersion';
-import { showToast } from '../../lib/toast';
+import { useSnippetsVersion } from '../../store/useSnippetsVersion';
 import { state } from '../../../modules/state';
 import { InfoHint } from '../shared/InfoHint';
+import { runGroup } from './runGroup';
 
 type Tab = 'snippets' | 'pipelines' | 'groups';
-
-/** Same "resolve members, bump the group's own counters, hand off to the batch runner" shape GroupsModal.tsx's own runGroup() uses — small enough to duplicate here rather than export/import across two independent screens for one call site. */
-function runGroupNow(group: Group) {
-  const list = group.snippetIds.map((id) => (state.snippets as Snippet[]).find((s) => s.id === id)).filter((s): s is Snippet => Boolean(s));
-  if (list.length === 0) {
-    showToast('This group has no snippets left to run — edit it first', 'error');
-    return;
-  }
-  const groups = state.groups as Group[];
-  const g = groups.find((x) => x.id === group.id);
-  if (g) {
-    g.runCount += 1;
-    g.lastRunAt = new Date().toISOString();
-    void (async () => {
-      state.groups = await window.electronAPI.saveGroups(state.groups as Group[]);
-      bumpSnippetsVersion();
-    })();
-  }
-  openBatchConfig(list);
-}
 
 function RowShell({ icon, name, badge, next, actions }: { icon: React.ReactNode; name: string; badge: React.ReactNode; next: React.ReactNode; actions: React.ReactNode }) {
   return (
@@ -88,6 +67,8 @@ export function ScheduleModal() {
   useEffect(() => {
     if (!open) return;
     void window.electronAPI.getPipelines().then(setPipelines);
+    // A scheduled run while this screen is open moves "Next" on.
+    return window.electronAPI.onPipelinesChanged(setPipelines);
   }, [open]);
 
   const skipAnim = useScreenOpenAnimation(open);
@@ -202,7 +183,7 @@ export function ScheduleModal() {
                         <Pencil size={12} />
                         <span>Edit</span>
                       </button>
-                      <button type="button" className="btn btn-small btn-primary" onClick={() => runGroupNow(group)}>
+                      <button type="button" className="btn btn-small btn-primary" onClick={() => runGroup(group)}>
                         <Play size={12} fill="currentColor" stroke="none" />
                         <span>Run now</span>
                       </button>

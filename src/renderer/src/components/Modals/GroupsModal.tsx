@@ -21,34 +21,12 @@ import { useSnippetsVersion, bumpSnippetsVersion } from '../../store/useSnippets
 import { useGroupsStore, closeGroups, openGroupEditor } from '../../store/useGroupsStore';
 import { openGroupDetails } from '../../store/useGroupDetailsStore';
 import { state } from '../../../modules/state';
-import { openBatchConfig } from '../../store/useBatchStore';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
+import { runGroup, useCountGroupRuns } from './runGroup';
 
 async function persistGroups() {
   state.groups = await window.electronAPI.saveGroups(state.groups as Group[]);
   bumpSnippetsVersion();
-}
-
-function runGroup(group: Group) {
-  const list = group.snippetIds.map((id) => (state.snippets as Snippet[]).find((s) => s.id === id)).filter((s): s is Snippet => Boolean(s));
-  if (list.length === 0) {
-    showToast('This group has no snippets left to run — edit it first', 'error');
-    return;
-  }
-  // Fire-and-forget — a group's own run-tracking is a nice-to-have counter,
-  // not something the batch run itself should ever wait on.
-  const groups = state.groups as Group[];
-  const g = groups.find((x) => x.id === group.id);
-  if (g) {
-    g.runCount += 1;
-    g.lastRunAt = new Date().toISOString();
-    void persistGroups();
-  }
-  // Deliberately does NOT close Groups first — `.modal-overlay` (the batch
-  // config/results modal) renders above `.screen` (see style.css), so it
-  // layers correctly on top and closing it lands you right back on Groups,
-  // exactly where you started, instead of the main snippet list.
-  openBatchConfig(list);
 }
 
 function duplicateGroup(group: Group) {
@@ -131,6 +109,7 @@ function GroupCard({ group }: { group: Group }) {
 
 export function GroupsModal() {
   useSnippetsVersion();
+  useCountGroupRuns();
   const { open } = useGroupsStore();
   const skipAnim = useScreenOpenAnimation(open);
   if (!open) return null;

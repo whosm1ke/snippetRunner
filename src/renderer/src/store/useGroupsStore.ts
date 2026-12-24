@@ -35,6 +35,14 @@ const useStore = create<GroupsState>(() => ({ open: false, editorOpen: false, ed
 
 export const groupEditorGuard = createCloseGuard();
 
+// A scheduled or triggered run counts itself in the main process. Without
+// taking that over, the next save from here would write the old "last run"
+// back, and the Schedule screen would keep saying "any moment now".
+window.electronAPI.onGroupsChanged((groups) => {
+  state.groups = groups;
+  bumpSnippetsVersion();
+});
+
 export function useGroupsStore(): GroupsState {
   return useStore();
 }
