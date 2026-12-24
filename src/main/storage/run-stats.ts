@@ -24,9 +24,18 @@ export function laterOf(a: string | null | undefined, b: string | null | undefin
   return (tb > ta ? b : a) as string;
 }
 
+/** A schedule that has just been switched on or changed: a daily one counts its slots from now on (see ScheduleConfig.activeFrom). */
+export function startCounting(schedule: ScheduleConfig, now = new Date()): ScheduleConfig {
+  return schedule.enabled && schedule.type === 'daily' ? { ...schedule, activeFrom: now.toISOString() } : schedule;
+}
+
 function mergeSchedule(incoming: ScheduleConfig | null, saved: ScheduleConfig | null, now: Date): ScheduleConfig | null {
-  if (!incoming || !saved) return incoming;
-  return { ...incoming, lastRunAt: laterOf(incoming.lastRunAt, saved.lastRunAt, now) };
+  if (!incoming) return null;
+  if (!saved) return startCounting(incoming, now);
+  const merged = { ...incoming, lastRunAt: laterOf(incoming.lastRunAt, saved.lastRunAt, now) };
+  const unchanged = saved.enabled && saved.type === incoming.type && saved.dailyTime === incoming.dailyTime;
+  if (!unchanged) return startCounting(merged, now);
+  return saved.activeFrom ? { ...merged, activeFrom: saved.activeFrom } : merged;
 }
 
 /** `incoming` with the run stats of the same-id entries in `saved` kept whenever those are newer. Everything else in `incoming` is the user's edit and wins. */
@@ -34,7 +43,7 @@ export function mergeRunStats<T extends WithStats>(incoming: T[], saved: T[], no
   const savedById = new Map(saved.map((s) => [s.id, s]));
   return incoming.map((item) => {
     const old = savedById.get(item.id);
-    if (!old) return item;
+    if (!old) return { ...item, schedule: mergeSchedule(item.schedule, null, now) };
     const merged: T = { ...item, schedule: mergeSchedule(item.schedule, old.schedule, now) };
     if ('runCount' in item) merged.runCount = Math.max(item.runCount || 0, old.runCount || 0);
     if ('lastRunAt' in item) merged.lastRunAt = laterOf(item.lastRunAt, old.lastRunAt, now);

@@ -3,10 +3,10 @@
 import fs from 'node:fs';
 import { app } from 'electron';
 import writeFileAtomic from 'write-file-atomic';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tickScheduler } from './scheduler';
 import { SNIPPETS_FILE } from './paths';
-import { readSnippets, writeSnippets } from './storage/snippets';
+import { readSnippets, writeSnippets, saveSnippetsFromWindow } from './storage/snippets';
 import { readPipelines, writePipelines } from './storage/pipelines';
 import { readGroups, writeGroups } from './storage/groups';
 import { writeVariables, readVariables } from './storage/variables';
@@ -87,6 +87,57 @@ describe('tickScheduler', () => {
     await tickScheduler(new Date(Date.now() + 30000));
     expect(runsOf('a')).toBe(1);
     expect(readSnippets()[0]).toMatchObject({ runCount: 0, lastRunAt: null });
+  });
+});
+
+describe('daily schedules', () => {
+  // Fixed local times: the slot is 09:00 on every one of these days.
+  const at = (day: number, hour: number, minute = 0): Date => new Date(2026, 0, day, hour, minute);
+  const daily = { enabled: true, type: 'daily', dailyTime: '09:00' };
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+  const tickAt = async (now: Date): Promise<number> => {
+    vi.setSystemTime(now);
+    await tickScheduler(now);
+    return runsOf('a');
+  };
+
+  it('switched on after its time, it first runs the next day', async () => {
+    vi.setSystemTime(at(5, 15));
+    saveSnippetsFromWindow([{ id: 'a', name: 'a', shell: 'node', command: '1', schedule: daily }]);
+    expect(await tickAt(at(5, 15, 1))).toBe(0);
+    expect(await tickAt(at(6, 9, 0))).toBe(1);
+    expect(await tickAt(at(6, 9, 1))).toBe(1);
+  });
+
+  it('switched on before its time, it still runs when the app is only opened later that day', async () => {
+    vi.setSystemTime(at(5, 8));
+    saveSnippetsFromWindow([{ id: 'a', name: 'a', shell: 'node', command: '1', schedule: daily }]);
+    expect(await tickAt(at(5, 11))).toBe(1);
+  });
+
+  it('moved to a time that has already passed today, it waits for tomorrow', async () => {
+    vi.setSystemTime(at(5, 8));
+    saveSnippetsFromWindow([{ id: 'a', name: 'a', shell: 'node', command: '1', schedule: daily }]);
+    expect(await tickAt(at(5, 9))).toBe(1);
+    vi.setSystemTime(at(5, 15));
+    saveSnippetsFromWindow(readSnippets().map((s) => ({ ...s, schedule: { ...s.schedule, dailyTime: '14:00' } })));
+    expect(await tickAt(at(5, 15, 1))).toBe(1);
+    expect(await tickAt(at(6, 14, 1))).toBe(2);
+  });
+
+  it('from a file without timestamps, it counts from the first time it is seen, and is not forgotten after that', async () => {
+    writeSnippets([{ id: 'a', name: 'a', shell: 'node', command: '1', schedule: daily }]);
+    expect(await tickAt(at(5, 10))).toBe(0);
+    expect(await tickAt(at(6, 10))).toBe(1); // the app was closed at 09:00 — caught up, as before
+  });
+
+  it('is unaffected by unrelated edits', async () => {
+    vi.setSystemTime(at(5, 8));
+    saveSnippetsFromWindow([{ id: 'a', name: 'a', shell: 'node', command: '1', schedule: daily }]);
+    vi.setSystemTime(at(5, 10));
+    saveSnippetsFromWindow(readSnippets().map((s) => ({ ...s, name: 'renamed', schedule: { ...s.schedule, activeFrom: undefined } })));
+    expect(await tickAt(at(5, 10, 1))).toBe(1);
   });
 });
 
