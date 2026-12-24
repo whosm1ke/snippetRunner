@@ -15,7 +15,7 @@ import * as watchTriggersStore from './storage/watchTriggers';
 import { syncFileWatchers } from './fileWatcher';
 import { envListToObject } from './env-utils';
 import { newId } from '@shared/id';
-import { extractCaptures } from '@shared/captures';
+import { extractCapturesSafely } from './safe-captures';
 
 import * as snippetsStore from './storage/snippets';
 import * as historyStore from './storage/history';
@@ -163,7 +163,7 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('extract-captures', async (_event: IpcMainInvokeEvent, captures: Capture[] | null, text: string) => {
-    return extractCaptures(captures, String(text ?? ''));
+    return extractCapturesSafely(captures, String(text ?? ''));
   });
 
   ipcMain.handle('get-history', async () => {

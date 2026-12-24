@@ -10,7 +10,7 @@ import { appendHistory } from './storage/history';
 import { runShellCommand } from './shell/exec';
 import { envListToObject } from './env-utils';
 import { newId } from '@shared/id';
-import { extractCaptures } from '@shared/captures';
+import { extractCapturesSafely } from './safe-captures';
 import { showWindow, getMainWindow } from './window';
 import { readVariables, writeVariables } from './storage/variables';
 import type { Snippet, Variable, ParamValues } from '@shared/types';
@@ -109,7 +109,7 @@ export async function executeSnippetOnce(snippet: Snippet): Promise<UnattendedRe
 
 /** Applies `snippet.captures` (if any) against this run's combined output, creating/updating global variables directly on disk — the main-process equivalent of runEngine.ts's own post-run capture step for a manual run. A captured value never touches a variable's `secret` flag either way (preserved on update, false on create). Exported so main/pipelineRunner.ts can apply the same rule to a pipeline's 'step' nodes. */
 export function applyCaptures(snippet: Snippet, combinedText: string): void {
-  const captured = extractCaptures(snippet.captures, combinedText);
+  const captured = extractCapturesSafely(snippet.captures, combinedText);
   if (captured.length === 0) return;
   const variables = readVariables();
   for (const { name, value } of captured) {
