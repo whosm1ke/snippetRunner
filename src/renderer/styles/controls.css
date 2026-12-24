@@ -120,6 +120,16 @@
   opacity: 1;
 }
 
+/* Right to left only to have the ellipsis at the start; the <bdi> inside keeps the path itself in order */
+.path-text {
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------- Fields ---------- */
 
 .field-label {

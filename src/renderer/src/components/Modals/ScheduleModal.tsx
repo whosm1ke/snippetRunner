@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Clock, FileClock, Pencil, Play, Settings } from 'lucide-react';
 import type { Snippet, Pipeline, Group, WatchTrigger } from '@shared/types';
 import { EmptyState } from '../shared/EmptyState';
+import { PathText } from '../shared/PathText';
 import { StateIcon } from '../shared/StateIcon';
 import { nextMoment } from '../../lib/dayTime';
 import { errorText } from '../../lib/errors';
@@ -86,7 +87,7 @@ function FileRows({ triggers }: { triggers: WatchTrigger[] }) {
           <strong className={works ? 'schedule-next cut' : 'schedule-next schedule-never cut'}>{works ? 'on change' : 'never'}</strong>
           <div className="two-line-text">
             <div className="cut" data-tip-cut="">{name}</div>
-            <div className="schedule-when cut" data-tip-cut="">{trigger.path}{missing.includes(trigger.path) && ', not found'}</div>
+            <div className="schedule-when schedule-path"><PathText path={trigger.path} />{missing.includes(trigger.path) && <span>not found</span>}</div>
           </div>
           <button type="button" className="btn compact-btn" aria-label="Edit" data-tip="Edit in Settings → Automation" onClick={openAutomation}><Pencil /><span>Edit</span></button>
         </div>

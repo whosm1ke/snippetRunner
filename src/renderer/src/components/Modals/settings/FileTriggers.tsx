@@ -6,6 +6,7 @@ import type { Snippet, WatchTrigger } from '@shared/types';
 import { snippetPlaceholders } from '@shared/placeholders';
 import { FileOrFolderMenu } from '../../shared/FileOrFolderMenu';
 import { IconButton } from '../../shared/IconButton';
+import { PathText } from '../../shared/PathText';
 import { SnippetPickerField } from '../../shared/SnippetPicker';
 import { errorText } from '../../../lib/errors';
 import { showToast } from '../../../lib/toast';
@@ -53,7 +54,7 @@ function Row({ trigger, missing, snippets, onChange, onRemove }: { trigger: Watc
     <div className="watch-row" role="group" aria-label={`When ${path} changes`}>
       <label className="checkbox-row watch-path">
         <input type="checkbox" checked={trigger.enabled} onChange={(e) => onChange({ enabled: e.target.checked })} />
-        <span className="mono cut" data-tip-cut="">{path}</span>
+        <PathText path={path} className="mono" />
       </label>
       {missing && (
         <span className="watch-missing" data-tip="Nothing is watched: this path does not exist any more. Choose it again with the folder button.">

@@ -599,6 +599,16 @@ body:has(.screen-full) .screen:not(.screen-full) {
   color: var(--ink-3);
 }
 
+.schedule-path {
+  display: flex;
+  gap: 10px;
+}
+
+.schedule-path > :last-child:not(.path-text) {
+  flex: none;
+  color: var(--warn);
+}
+
 .health-row-issue {
   color: var(--ink-2);
 }
