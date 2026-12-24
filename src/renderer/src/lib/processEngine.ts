@@ -184,6 +184,8 @@ async function doStart(snippet: Snippet, command: string): Promise<void> {
     cwd: snippet.cwd,
     shell: snippet.shell,
     env: snippet.env,
+    stdin: snippet.stdin,
+    ssh: snippet.ssh,
     autoRestart: snippet.autoRestart,
   });
   if (!res.ok) {

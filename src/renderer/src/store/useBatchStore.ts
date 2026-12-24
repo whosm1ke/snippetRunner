@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import type { Snippet, RunResult } from '@shared/types';
 import { prettyMaybeJson } from '../lib/prettyJson';
 import { newId, runnableTextOf, extractPlaceholders, substituteAll } from '../lib/utils';
+import { executeSnippet, overallResult } from '../lib/executeSnippet';
 import { emitBatchModalClosed } from '../lib/events';
 import { state as legacyState } from '../../modules/state';
 
@@ -158,30 +159,9 @@ export function finishRun(): void {
   useStore.setState({ running: false });
 }
 
+/** Runs one row's snippet; its placeholders must already be filled in. */
 export async function runOne(snippet: Snippet): Promise<RunResult> {
-  if (snippet.steps && snippet.steps.length) {
-    const result = await window.electronAPI.runSequence({
-      steps: snippet.steps,
-      snippetId: snippet.id,
-      snippetName: snippet.name,
-      cwd: snippet.cwd,
-      shell: snippet.shell,
-      elevated: snippet.elevated,
-      env: snippet.env,
-      stopOnError: Boolean(snippet.stopOnStepError),
-    });
-    return { code: result.overallCode, stdout: result.steps.map((s) => s.stdout).join('\n'), stderr: result.steps.map((s) => s.stderr).filter(Boolean).join('\n') };
-  }
-  return window.electronAPI.runCommand({
-    command: snippet.command,
-    snippetId: snippet.id,
-    snippetName: snippet.name,
-    cwd: snippet.cwd,
-    shell: snippet.shell,
-    elevated: snippet.elevated,
-    env: snippet.env,
-    stdin: snippet.stdin,
-  });
+  return overallResult(await executeSnippet(snippet));
 }
 
 /** Substitutes every `{{name}}` in `snippet`'s command/steps against `values` — same shape as pipelineEngine.ts's own per-run substitution, just for a plain snippet rather than a pipeline step. */
@@ -240,21 +220,23 @@ export async function runBatchList(
   }
 
   let notRunCount = 0;
-  if (mode === 'parallel') {
-    await Promise.all(runnable.map(runAndMark));
-  } else {
-    for (let i = 0; i < runnable.length; i++) {
-      // eslint-disable-next-line no-await-in-loop
-      const success = await runAndMark(runnable[i]);
-      if (stopOnError && !success) {
-        const remaining = runnable.slice(i + 1);
-        remaining.forEach(({ id }) => setRowNotRun(id));
-        notRunCount = remaining.length;
-        break;
+  try {
+    if (mode === 'parallel') {
+      await Promise.all(runnable.map(runAndMark));
+    } else {
+      for (let i = 0; i < runnable.length; i++) {
+        // eslint-disable-next-line no-await-in-loop
+        const success = await runAndMark(runnable[i]);
+        if (stopOnError && !success) {
+          const remaining = runnable.slice(i + 1);
+          remaining.forEach(({ id }) => setRowNotRun(id));
+          notRunCount = remaining.length;
+          break;
+        }
       }
     }
+  } finally {
+    finishRun(); // whatever happened, the results window must become closable again
   }
-
-  finishRun();
   return { total: rows.length, ran: runnable.length - notRunCount, skipped: rows.length - runnable.length, notRun: notRunCount };
 }

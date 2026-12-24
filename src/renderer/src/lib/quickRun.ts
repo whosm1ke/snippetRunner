@@ -9,6 +9,7 @@
 import type { Snippet } from '@shared/types';
 import { extractPlaceholders, runnableTextOf } from './utils';
 import { showToast } from './toast';
+import { executeSnippet, overallResult } from './executeSnippet';
 import { openModal } from '../store/useEditorStore';
 
 export async function quickRunSnippet(snippet: Snippet): Promise<void> {
@@ -18,10 +19,6 @@ export async function quickRunSnippet(snippet: Snippet): Promise<void> {
     return;
   }
   showToast(`Running "${snippet.name}"…`);
-  const result =
-    snippet.steps && snippet.steps.length
-      ? await window.electronAPI.runSequence({ steps: snippet.steps, snippetId: snippet.id, snippetName: snippet.name, cwd: snippet.cwd, shell: snippet.shell, env: snippet.env, ssh: snippet.ssh })
-      : await window.electronAPI.runCommand({ command: snippet.command, snippetId: snippet.id, snippetName: snippet.name, cwd: snippet.cwd, shell: snippet.shell, elevated: snippet.elevated, env: snippet.env, ssh: snippet.ssh });
-  const code = 'overallCode' in result ? result.overallCode : result.code;
+  const { code } = overallResult(await executeSnippet(snippet));
   showToast(code === 0 ? `"${snippet.name}" finished successfully` : `"${snippet.name}" failed (exit code ${code})`, code === 0 ? 'info' : 'error');
 }

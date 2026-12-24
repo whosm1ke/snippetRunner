@@ -220,12 +220,13 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
     return { kind: 'ran', result };
   }
 
-  const stats = await walkPipeline(usable, edges, {
-    runNode,
-    maxConcurrency: opts.maxConcurrency,
-    onEdgeWalked: markEdgeWalked,
-  });
-
-  if (!opts.isSubRun) finishRun();
-  return stats;
+  try {
+    return await walkPipeline(usable, edges, {
+      runNode,
+      maxConcurrency: opts.maxConcurrency,
+      onEdgeWalked: markEdgeWalked,
+    });
+  } finally {
+    if (!opts.isSubRun) finishRun(); // whatever happened, the results window must become closable again
+  }
 }

@@ -259,7 +259,7 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
           title="Open in a real, interactive terminal window"
           onClick={async (e) => {
             e.stopPropagation();
-            const res = await window.electronAPI.openTerminal({ command: runnableTextOf(snippet), cwd: snippet.cwd ?? undefined, shell: snippet.shell });
+            const res = await window.electronAPI.openTerminal({ command: runnableTextOf(snippet), cwd: snippet.cwd ?? undefined, shell: snippet.shell, ssh: snippet.ssh });
             if (!res.ok) showToast(res.error || 'Could not open a terminal', 'error');
           }}
         >

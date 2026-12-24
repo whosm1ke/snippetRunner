@@ -41,7 +41,7 @@ export function CardContextMenu({ snippet, cardRef, onDelete, children }: CardCo
           <ContextMenu.Item
             className="context-menu-item"
             onSelect={async () => {
-              const res = await window.electronAPI.openTerminal({ command: runnableTextOf(snippet), cwd: snippet.cwd ?? undefined, shell: snippet.shell });
+              const res = await window.electronAPI.openTerminal({ command: runnableTextOf(snippet), cwd: snippet.cwd ?? undefined, shell: snippet.shell, ssh: snippet.ssh });
               if (!res.ok) showToast(res.error || 'Could not open a terminal', 'error');
             }}
           >
