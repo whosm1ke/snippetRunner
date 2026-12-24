@@ -40,20 +40,20 @@ function Running() {
 }
 
 export function NavBar() {
-  const screens = [
+  const screens: { id: string; label: string; short?: string; tip: string; current: boolean; open: () => unknown }[] = [
     { id: 'groupsBtn', label: 'Groups', tip: 'Saved sets of snippets you run together', current: useGroupsStore().open, open: openGroups },
-    { id: 'pipelinesBtn', label: 'Pipelines', tip: 'Snippets in a chain with branches', current: usePipelinesStore().open, open: openPipelines },
+    { id: 'pipelinesBtn', label: 'Pipelines', tip: 'Like a group, but each step decides what comes next', current: usePipelinesStore().open, open: openPipelines },
     { id: 'scheduleBtn', label: 'Schedule', tip: 'Everything that runs by itself, soonest first', current: useScheduleOverviewStore().open, open: openScheduleOverview },
     { id: 'healthBtn', label: 'Problems', tip: 'Snippets that failed or point to something that is gone', current: useHealthStore().open, open: openHealth },
     { id: 'historyBtn', label: 'History', tip: 'What ran and what it printed (Ctrl H)', current: useHistoryStore().open, open: openHistory },
-    { id: 'terminalHistoryBtn', label: 'Import', tip: 'Turn commands from your terminal history into snippets', current: useTerminalHistoryStore().open, open: openTerminalHistory },
+    { id: 'terminalHistoryBtn', label: 'From terminal', short: 'Terminal', tip: 'Turn commands from your terminal history into snippets', current: useTerminalHistoryStore().open, open: openTerminalHistory },
     { id: 'settingsBtn', label: 'Settings', tip: '', current: useSettingsStore().open, open: () => openSettings() },
   ];
   // The run history can lie over another screen (a clicked notification), and then it is the one in view.
   if (isHistoryOpen()) for (const s of screens) s.current = s.id === 'historyBtn';
   return (
     <>
-      {screens.map(({ id, label, tip, current, open }) => (
+      {screens.map(({ id, label, short, tip, current, open }) => (
         <button
           type="button"
           key={id}
@@ -67,7 +67,7 @@ export function NavBar() {
             void open();
           }}
         >
-          {label}
+          {short ? <><span className="wide-text">{label}</span><span className="narrow-text">{short}</span></> : label}
         </button>
       ))}
       <span className="spacer" />

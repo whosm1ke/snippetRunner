@@ -18,7 +18,7 @@ const PAGES: { id: SettingsCategory; label: string; icon: ReactNode; page: React
   { id: 'behavior', label: 'Behavior', icon: <Keyboard />, page: <BehaviorPage /> },
   { id: 'automation', label: 'Automation', icon: <Webhook />, page: <AutomationPage /> },
   { id: 'updates', label: 'Updates', icon: <RefreshCw />, page: <UpdatesPage /> },
-  { id: 'libraries', label: 'Libraries', icon: <BookMarked />, page: <LibrariesPage /> },
+  { id: 'libraries', label: 'Shared snippets', icon: <BookMarked />, page: <LibrariesPage /> },
   { id: 'data', label: 'Data', icon: <SquareTerminal />, page: <DataPage /> },
   { id: 'help', label: 'Help', icon: <Info />, page: <HelpPage /> },
 ];

@@ -82,7 +82,7 @@ export function GroupsModal() {
         <IconButton label="Back" onClick={closeGroups}><ArrowLeft /></IconButton>
         <div className="screen-header-title">
           <h2>Groups</h2>
-          <span className="field-hint">Snippets you run together</span>
+          <span className="field-hint">Saved sets of snippets you run together</span>
         </div>
         <button type="button" className="btn btn-primary" disabled={unreadable} onClick={() => openGroupEditor(null)}><Plus /><span>New group</span></button>
       </div>
@@ -92,7 +92,7 @@ export function GroupsModal() {
             <button type="button" className="btn btn-outline" onClick={() => void openGroups()}><RotateCcw /><span>Try again</span></button>
           </EmptyState>
         ) : groups.length === 0 ? (
-          <EmptyState icon={<Layers size={26} />} title="No groups yet" text="Put snippets that belong together in a group and run them with one click." />
+          <EmptyState icon={<Layers size={26} />} title="No groups yet" text="A group is a set you run again and again. If the next step should depend on how the last one ended, make a pipeline." />
         ) : (
           <div className="entries">
             {groups.map((g, i) => <GroupRow key={g.id} group={g} first={i === 0} last={i === groups.length - 1} />)}

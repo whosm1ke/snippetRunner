@@ -57,7 +57,7 @@ function Badges({ snippet }: { snippet: Snippet }) {
       {snippet.schedule?.enabled && <Badge tip="Runs on a schedule"><Clock /></Badge>}
       {snippet.elevated && <Badge tip="Runs as administrator"><Shield /></Badge>}
       {snippet.background && <Badge tip={snippet.autoRestart ? 'Background process, restarted if it crashes' : 'Background process'}><SquareTerminal /></Badge>}
-      {snippet.externalSource && <Badge tip={`From a subscribed library: ${snippet.externalSource}`}><BookMarked /></Badge>}
+      {snippet.externalSource && <Badge tip={`Shared snippet from ${snippet.externalSource}`}><BookMarked /></Badge>}
       {groups.length > 0 && <Badge tip={groups.length === 1 ? `In group ${names}${groups[0].description ? `: ${groups[0].description}` : ''}` : `In groups: ${names}`}><Layers /></Badge>}
     </>
   );

@@ -49,7 +49,7 @@ export function PipelineList() {
       </div>
       <div className="screen-body">
         {pipelines.length === 0 ? (
-          <EmptyState icon={<Workflow size={26} />} title="No pipelines yet" text="Connect snippets into steps, where the next one depends on how the last one ended." />
+          <EmptyState icon={<Workflow size={26} />} title="No pipelines yet" text="Like a group, but each step decides what comes next: go on if it succeeds, do something else if it fails." />
         ) : (
           <div className="entries">
             {pipelines.map((p, i) => <PipelineRow key={p.id} pipeline={p} first={i === 0} last={i === pipelines.length - 1} onRun={() => void runPipeline(p)} />)}

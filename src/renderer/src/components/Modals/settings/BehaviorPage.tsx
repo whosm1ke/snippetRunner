@@ -22,9 +22,9 @@ export function BehaviorPage() {
           ui.setNotificationsEnabled(on);
           if (on && typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission();
         }}
-        note="if the window is hidden"
+        note="if the window is hidden. Automatic runs always show one."
       >
-        Show a Windows notification when a command finishes
+        Show a Windows notification when a command you started finishes
       </Toggle>
       <Toggle id="devModeToggle" checked={ui.devModeEnabled} onChange={ui.setDevModeEnabled} note="show the exact call under each output">
         Developer mode

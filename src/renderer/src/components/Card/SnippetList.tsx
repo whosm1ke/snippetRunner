@@ -39,8 +39,8 @@ function NothingToShow() {
   }
   if (state.snippets.length === 0) {
     return (
-      <EmptyState icon={<Code size={26} />} title="Your library is empty" text="Save a command you run often, or bring some in from your terminal history.">
-        <button type="button" className="btn btn-outline" onClick={() => void openTerminalHistory()}><Terminal /><span>Import from history</span></button>
+      <EmptyState icon={<Code size={26} />} title="You have no snippets yet" text="Save a command you run often, or bring some in from your terminal history.">
+        <button type="button" className="btn btn-outline" onClick={() => void openTerminalHistory()}><Terminal /><span>From terminal</span></button>
         <button type="button" className="btn btn-primary" onClick={() => openModal(null)}><Plus /><span>New snippet</span></button>
       </EmptyState>
     );

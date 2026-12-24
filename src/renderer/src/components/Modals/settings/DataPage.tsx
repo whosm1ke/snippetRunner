@@ -42,7 +42,7 @@ export function DataPage() {
       <Setting name="Variables" note="Values reused in {{placeholders}}">
         <button type="button" className="btn btn-outline" onClick={openVariables}>Manage variables…</button>
       </Setting>
-      <Setting name="Your library" note="Import adds, it never replaces">
+      <Setting name="Snippets in a file" note="Import adds, it never replaces">
         <button type="button" id="exportBtn" className="btn btn-outline" onClick={() => void exportSnippets()}><ArrowUp /><span>Export…</span></button>
         <button type="button" id="importBtn" className="btn btn-outline" onClick={() => void importSnippets()}><ArrowDown /><span>Import…</span></button>
       </Setting>

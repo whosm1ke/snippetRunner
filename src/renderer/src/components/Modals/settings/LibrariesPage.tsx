@@ -1,4 +1,4 @@
-// LibrariesPage.tsx — Settings → Libraries: lists of snippets kept in step
+// LibrariesPage.tsx — Settings → Shared snippets: lists of snippets kept in step
 // with a file on the web (main/storage/libraries.ts).
 import { useEffect, useState } from 'react';
 import { RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
@@ -87,7 +87,7 @@ function LibraryRow({ library, busy, onBusy, onChanged }: RowProps) {
       <IconButton label="Unsubscribe" className="icon-btn-danger" disabled={busy} onClick={() => setConfirmRemove(true)}><Trash2 /></IconButton>
       {confirmRemove && (
         <ConfirmDialog
-          title="Unsubscribe from this library?"
+          title="Unsubscribe from these snippets?"
           text={count === 0 ? `None of your snippets come from “${name}”, so nothing else is deleted.` : `${snippetCount(count)} from “${name}” will be deleted, with any changes you made. Your own copies stay. This can’t be undone.`}
           confirmLabel="Unsubscribe"
           cancelLabel="Keep it"
@@ -170,7 +170,7 @@ export function LibrariesPage() {
           {libraries.map((l) => <LibraryRow key={l.id} library={l} busy={busy} onBusy={setBusy} onChanged={applyChange} />)}
         </div>
       )}
-      <p className="field-hint">{libraries.length > 0 ? 'Unsubscribing deletes the library’s snippets. Your own copies of them stay.' : 'Its snippets are added to yours, and Sync brings in later changes.'}</p>
+      <p className="field-hint">{libraries.length > 0 ? 'Unsubscribing deletes the snippets that came from there. Your own copies of them stay.' : 'For snippets a team shares: they are added to yours, and Sync brings in later changes.'}</p>
     </>
   );
 }

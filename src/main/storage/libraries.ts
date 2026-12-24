@@ -122,7 +122,7 @@ export async function addLibrary(rawUrl: string): Promise<LibrarySync> {
 export async function syncLibrary(libraryId: string): Promise<LibrarySync> {
   const find = (): Library => {
     const library = readLibraries().find((l) => l.id === libraryId);
-    if (!library) throw new Error('That library was already removed');
+    if (!library) throw new Error('That subscription was already removed');
     return library;
   };
   const { url } = find();

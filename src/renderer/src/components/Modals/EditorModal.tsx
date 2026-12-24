@@ -116,7 +116,7 @@ function EditorForm({ editingId }: { editingId: string | null }) {
         </header>
         <div className="screen-body editor-form" ref={bodyRef}>
           {editingSnippet?.externalSource && (
-            <p className="editor-library-note"><BookMarked />From a subscribed library: the next sync replaces what you change here. To keep your own version, duplicate the snippet and edit the copy.</p>
+            <p className="editor-library-note"><BookMarked />A shared snippet: the next sync replaces what you change here. To keep your own version, duplicate the snippet and edit the copy.</p>
           )}
           <FormProvider {...form}>
             <NameSection tags={Array.from(new Set(snippets.map((s) => s.tag))).sort()} />
