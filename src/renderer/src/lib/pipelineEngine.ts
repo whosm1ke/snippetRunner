@@ -133,7 +133,13 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
       const rowId = addLabelRow(`▸ ${sub.name || '(untitled pipeline)'}`);
       setRowRunning(rowId);
       const subStats = await runPipelineGraph(sub.nodes, sub.edges, { maxConcurrency: sub.maxConcurrency, visitedPipelineIds: visited, isSubRun: true, values });
-      const result: RunResult = { code: subStats && subStats.success ? 0 : 1, stdout: '', stderr: '' };
+      // Nothing ran, so there is no success to report — calling it one would
+      // let "on success" steps (a deploy, say) go ahead on the strength of it.
+      if (!subStats || subStats.ran === 0) {
+        setRowSkipped(rowId);
+        return { kind: 'skipped' };
+      }
+      const result: RunResult = { code: subStats.success ? 0 : 1, stdout: '', stderr: '' };
       setRowDone(rowId, result);
       return { kind: 'ran', result };
     }
