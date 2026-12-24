@@ -3,10 +3,13 @@
 // it. Shared, so the two can't come to differ.
 import type { Snippet } from '@shared/types';
 import { isProcessRunning, stopBackground } from './processEngine';
+import { isRunInProgress } from './runEngine';
 import { deleteSnippet, duplicateSnippet, setFolder, undoDelete } from './snippetsStore';
 import { showSnippet } from './listView';
 import { showToast } from './toast';
 import { runnableTextOf } from './utils';
+import { bumpSnippetsVersion } from '../store/useSnippetsVersion';
+import { state } from '../../modules/state';
 
 export function copyCommand(snippet: Snippet): Promise<unknown> {
   return window.electronAPI.copyText(runnableTextOf(snippet));
@@ -28,6 +31,13 @@ export async function chooseFolder(snippet: Snippet): Promise<void> {
   if (!picked.ok) return;
   await setFolder(snippet.id, picked.path!);
   showToast(`“${snippet.name}” runs in ${picked.path} from now on`, 'success');
+}
+
+/** Takes what a finished run or a stopped background process printed off the list; the history keeps the runs. */
+export function forgetOutput(snippetId: string): void {
+  if (!isRunInProgress(snippetId)) delete state.runs[snippetId];
+  if (!isProcessRunning(snippetId)) delete state.runningProcesses[snippetId];
+  bumpSnippetsVersion();
 }
 
 export async function duplicateWithToast(snippet: Snippet): Promise<void> {
