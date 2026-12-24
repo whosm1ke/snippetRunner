@@ -187,7 +187,7 @@ function SortableCard({ dropIndicator, ...props }: CardProps & { dropIndicator: 
       className={[isDragging && 'dragging', dropIndicator && `drop-${dropIndicator}`].filter(Boolean).join(' ')}
       handle={
         // In the Tab order for the selected row only: otherwise leaving the list with the keyboard takes one Tab per snippet.
-        <span className="drag-handle" {...attributes} {...listeners} tabIndex={props.selected ? 0 : -1} aria-label={`Move ${props.snippet.name}`} data-tip="Drag to reorder" onClick={(e) => e.stopPropagation()}>
+        <span className="drag-handle" {...attributes} {...listeners} tabIndex={props.selected ? 0 : -1} aria-label={`Move ${props.snippet.name}`} data-tip="Drag to reorder">
           <GripVertical />
         </span>
       }

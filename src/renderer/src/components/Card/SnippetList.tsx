@@ -6,14 +6,13 @@ import {
   DndContext,
   PointerSensor,
   KeyboardSensor,
-  closestCenter,
   useSensor,
   useSensors,
   type DragStartEvent,
   type DragOverEvent,
   type DragEndEvent,
 } from '@dnd-kit/core';
-import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Code, Play, Plus, RotateCcw, Search, Terminal, TriangleAlert, X } from 'lucide-react';
 import type { Snippet } from '@shared/types';
 import { Card } from './Card';
@@ -23,6 +22,7 @@ import { useSnippetsVersion, bumpSnippetsVersion } from '../../store/useSnippets
 import { dom } from '../../../modules/dom';
 import { state } from '../../../modules/state';
 import { onSnippetsChanged, onGroupsChanged } from '../../lib/events';
+import { closestRow, nextRow } from '../../lib/rowDrag';
 import { applyFilter, isReorderable, loadSnippets, moveSnippet } from '../../lib/snippetsStore';
 import { openBatchConfig } from '../../store/useBatchStore';
 import { openModal } from '../../store/useEditorStore';
@@ -165,7 +165,7 @@ export function SnippetList() {
   // as a drag; the keyboard sensor makes the handle work with the arrows.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+    useSensor(KeyboardSensor, { coordinateGetter: nextRow })
   );
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
@@ -231,7 +231,7 @@ export function SnippetList() {
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCenter}
+      collisionDetection={closestRow}
       onDragStart={(e: DragStartEvent) => {
         state.dragging = true;
         setActiveId(String(e.active.id));

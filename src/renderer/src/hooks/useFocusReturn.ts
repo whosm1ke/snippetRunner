@@ -31,7 +31,9 @@ export function useFocusReturn(): void {
     dom.home.inert = isAnyScreenOpen(); // Tab must not walk through a list nobody can see
     const open = isAnySurfaceOpen();
     // A dialog gives the focus back to the button that opened it (dialogFocus.ts); this is for when that is gone too.
-    if (wasOpen.current && !open && (!document.activeElement || document.activeElement === document.body)) dom.searchInput.focus();
+    // A screen opened from the nav bar leaves the focus on its button there, which is no place to go on from.
+    const at = document.activeElement;
+    if (wasOpen.current && !open && (!at || at === document.body || at.closest('.nav-bar'))) dom.searchInput.focus();
     wasOpen.current = open;
   });
 }
