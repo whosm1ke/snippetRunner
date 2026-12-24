@@ -183,7 +183,8 @@ function SortableCard({ dropIndicator, ...props }: CardProps & { dropIndicator: 
     <CardRow
       {...props}
       rootRef={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform && { ...transform, x: transform.x / scale, y: transform.y / scale }), transition }}
+      // Translate, not Transform: dnd-kit also stretches a row to the height of the one it is over.
+      style={{ transform: CSS.Translate.toString(transform && { ...transform, x: transform.x / scale, y: transform.y / scale }), transition }}
       className={[isDragging && 'dragging', dropIndicator && `drop-${dropIndicator}`].filter(Boolean).join(' ')}
       handle={
         // In the Tab order for the selected row only: otherwise leaving the list with the keyboard takes one Tab per snippet.

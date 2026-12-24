@@ -192,6 +192,14 @@ describe.runIf(process.platform === 'win32')('elevation scripts', () => {
     expect(failed?.stderr).toContain('no-such-item');
   });
 
+  it('tells a declined prompt from a command that failed', async () => {
+    const outer = outerScript('', 'x.out', 'x.err');
+    // What Start-Process does when the user answers No.
+    const declined = `function Start-Process { throw 'The operation was canceled by the user.' }; ${outer}`;
+    const { stdout } = await runProcess('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', declined], { env: process.env });
+    expect(parseOutput(stdout)).toEqual({ stdout: '', stderr: 'The operation was canceled by the user.\nTo run it, choose Yes when Windows asks.', code: 1, stopReason: 'not-elevated' });
+  });
+
   it('runs a command that ends in a comment, and explains one that does not parse or throws', async () => {
     expect(await runScripts({ command: "Write-Output 'it''s fine' # note" })).toMatchObject({ stdout: "it's fine", code: 0 });
     expect(await runScripts({ command: 'if (' })).toMatchObject({ code: 1, stderr: expect.stringMatching(/\S/) });

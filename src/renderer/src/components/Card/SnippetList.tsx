@@ -12,7 +12,7 @@ import {
   type DragOverEvent,
   type DragEndEvent,
 } from '@dnd-kit/core';
-import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { SortableContext } from '@dnd-kit/sortable';
 import { Code, Play, Plus, RotateCcw, Search, Terminal, TriangleAlert, X } from 'lucide-react';
 import type { Snippet } from '@shared/types';
 import { Card } from './Card';
@@ -152,6 +152,9 @@ function useStayUnderPointer(): (index: number) => void {
   };
 }
 
+/** While a row is dragged the others keep still and a line shows where it will land: making room for it, as sortable lists usually do, shoves whole outputs up and down. */
+const stayInPlace = () => null;
+
 export function SnippetList() {
   useSnippetsVersion(); // re-render on every bump; data is read fresh below
 
@@ -243,7 +246,7 @@ export function SnippetList() {
         if (over) void moveSnippet(String(active.id), String(over.id));
       }}
     >
-      <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
+      <SortableContext items={sortableIds} strategy={stayInPlace}>
         <CardContextMenu>
           <div className="card-rows" role="list">
             {nodes}
