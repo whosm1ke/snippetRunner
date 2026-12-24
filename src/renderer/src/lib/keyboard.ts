@@ -10,6 +10,7 @@ import type { Snippet } from '@shared/types';
 import { dom } from '../../modules/dom';
 import { state } from '../../modules/state';
 import { runnableTextOf } from './utils';
+import { ctrlLetter, digitIndex } from './shortcuts';
 import { updateSelectionStyles } from '../components/Card/SnippetList';
 import { closeModal, openModal, isEditorOpen } from '../store/useEditorStore';
 import { closeDetails, isDetailsOpen } from '../store/useDetailsStore';
@@ -86,6 +87,8 @@ document.addEventListener('keydown', (e) => {
 
   const filtered = state.filtered as Snippet[];
   const searchInput = dom.searchInput as HTMLInputElement;
+  const letter = ctrlLetter(e);
+  const digit = digitIndex(e);
 
   if (e.key === 'ArrowDown') {
     e.preventDefault();
@@ -93,37 +96,38 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
     moveSelection(-1);
+  } else if (e.repeat) {
+    // a held key must not run or duplicate something over and over
   } else if (e.key === 'Enter') {
     if (state.selectedIndex >= 0 && filtered[state.selectedIndex]) runCardAt(state.selectedIndex);
-  } else if (e.ctrlKey && (e.key === 'c' || e.key === 'C') && document.activeElement !== searchInput) {
+  } else if (letter === 'c' && document.activeElement !== searchInput) {
     if (state.selectedIndex >= 0 && filtered[state.selectedIndex]) {
       e.preventDefault();
       window.electronAPI.copyText(runnableTextOf(filtered[state.selectedIndex]));
     }
-  } else if (e.ctrlKey && (e.key === 'd' || e.key === 'D') && document.activeElement !== searchInput) {
+  } else if (letter === 'd' && document.activeElement !== searchInput) {
     if (state.selectedIndex >= 0 && filtered[state.selectedIndex]) {
       e.preventDefault();
       duplicateSnippet(filtered[state.selectedIndex].id);
     }
-  } else if (e.ctrlKey && (e.key === 'n' || e.key === 'N')) {
+  } else if (letter === 'n') {
     e.preventDefault();
     openModal(null);
-  } else if (e.ctrlKey && (e.key === 'h' || e.key === 'H')) {
+  } else if (letter === 'h') {
     e.preventDefault();
     openHistory();
-  } else if (e.ctrlKey && (e.key === 'k' || e.key === 'K')) {
+  } else if (letter === 'k') {
     e.preventDefault();
     openCommandPalette();
-  } else if (e.ctrlKey && (e.key === 'p' || e.key === 'P')) {
+  } else if (letter === 'p') {
     if (state.selectedIndex >= 0 && filtered[state.selectedIndex]) {
       e.preventDefault();
       togglePin(filtered[state.selectedIndex].id);
     }
-  } else if (/^[1-9]$/.test(e.key) && document.activeElement !== searchInput) {
-    const idx = Number(e.key) - 1;
-    if (filtered[idx]) {
+  } else if (digit !== null && document.activeElement !== searchInput) {
+    if (filtered[digit]) {
       e.preventDefault();
-      runCardAt(idx);
+      runCardAt(digit);
     }
   }
 });
