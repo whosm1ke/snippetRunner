@@ -307,6 +307,11 @@ svg.lucide[width="26"] {
   background: linear-gradient(to right, transparent, var(--row) 24px);
 }
 
+/* Beside the digit, not on top of it: a pointer that goes to see what the number is must not land on Delete */
+.card-quick-num + .card-hover-actions {
+  right: 38px;
+}
+
 .card-hover-actions .icon-btn {
   width: 26px;
 }

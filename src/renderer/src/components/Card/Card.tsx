@@ -135,7 +135,7 @@ function CardRow({ snippet, index, selected, first, last, selectMode, batchPosit
           <Badges snippet={snippet} />
           {selected ? <span className="spacer" /> : <span className="card-command-inline mono cut">{runnableTextOf(snippet).replace(/\s*\r?\n\s*/g, ' ; ')}</span>}
           <span className={`card-result ${result.state}`}>{result.short}</span>
-          {selectMode ? batchPosition > 0 && <kbd aria-label={`Runs number ${batchPosition}`}>{batchPosition}</kbd> : index < 9 && <kbd className="card-quick-num" aria-hidden="true">{index + 1}</kbd>}
+          {selectMode ? batchPosition > 0 && <kbd aria-label={`Runs number ${batchPosition}`}>{batchPosition}</kbd> : index < 9 && <kbd className="card-quick-num" aria-hidden="true" data-tip={`Press ${index + 1} to run it, when you are not typing in the search box`}>{index + 1}</kbd>}
           {(hovered || menuOpen) && !selected && !state.dragging && <HoverActions snippet={snippet} onMenu={setMenuOpen} />}
         </div>
         {selected && !selectMode && <CardBody snippet={snippet} />}
