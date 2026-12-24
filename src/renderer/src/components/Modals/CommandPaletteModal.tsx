@@ -48,7 +48,7 @@ function actionItems(): PaletteItem[] {
     screen('action-schedule', <Clock />, 'Schedule', 'open schedule cron scheduled', openScheduleOverview),
     screen('action-health', <HeartPulse />, 'Problems', 'open problems health issues broken failed', openHealth),
     screen('action-history', <HistoryIcon />, 'History', 'open run history log runs', openHistory, 'Ctrl H'),
-    screen('action-terminal-history', <Terminal />, 'Import from terminal history', 'terminal history import powershell bash', openTerminalHistory),
+    screen('action-terminal-history', <Terminal />, 'From terminal', 'import from terminal history powershell bash', openTerminalHistory),
     screen('action-settings', <SettingsIcon />, 'Settings', 'open settings preferences appearance triggers', openSettings),
     screen('action-help', <BookOpen />, 'Help', 'help docs how to guide walkthrough', () => openSettings('help')),
   ];

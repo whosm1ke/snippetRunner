@@ -42,7 +42,7 @@ export function GroupDetailsModal() {
           </div>
         ))}
         {members.length === 0 && <p className="field-hint">No snippets left in this group.</p>}
-        {members.length > 0 && deleted > 0 && <p className="field-hint">{deleted} more {deleted === 1 ? 'was' : 'were'} deleted from your library.</p>}
+        {members.length > 0 && deleted > 0 && <p className="field-hint">{deleted} more {deleted === 1 ? 'was' : 'were'} deleted.</p>}
       </div>
       <div className="modal-actions">
         <button type="button" className="btn btn-primary" onClick={closeGroupDetails}>Close</button>

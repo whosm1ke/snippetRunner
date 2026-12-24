@@ -109,7 +109,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     text: ['Find at the bottom of the window, or Ctrl+K on any screen, finds a snippet or a screen by name, typos included. Enter runs the snippet or opens the screen. A snippet that asks for a value opens in the editor instead.'],
   },
   {
-    title: 'Import from terminal history',
+    title: 'From terminal',
     text: ['From terminal, at the bottom of the window, lists the commands you typed into PowerShell and Git Bash. Check one, or several to make one snippet with a step for each, in the order you typed them. The button that creates it says how many steps it will have; Create and edit… opens it in the editor first.'],
   },
   {
