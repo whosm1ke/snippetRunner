@@ -4,19 +4,7 @@ import path from 'node:path';
 import { app, BrowserWindow, screen, type NativeImage } from 'electron';
 import { readAppSettings, updateAppSettings } from './storage/app-settings';
 import { setWindowSender } from './window-push';
-
-export const WINDOW_WIDTH = 760;
-export const WINDOW_HEIGHT = 620;
-
-// Below this, the header's search icon + 7 icon buttons (30px + 8px gaps)
-// alone already need ~325px, leaving the search input too little room to be
-// usable (see style.css's .search-input `min-width: 0` comment for what
-// happens without a floor at all — the buttons get pushed off the header
-// entirely and clipped) — picked as "still a comfortably usable launcher",
-// not an arbitrary small number. MIN_WINDOW_HEIGHT keeps at least a couple
-// of card rows visible under the header/tag-filters chrome.
-export const MIN_WINDOW_WIDTH = 520;
-export const MIN_WINDOW_HEIGHT = 440;
+import { initialSize, isRealResize, launcherBounds, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, type Size } from './window-bounds';
 
 let mainWindow: BrowserWindow | null = null;
 let saveSizeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -37,19 +25,45 @@ export function suppressNextBlurHide(ms = 2000): void {
   suppressBlurHideUntil = Date.now() + ms;
 }
 
-/** Persists the window's current size to app-settings.json — merged in, not overwriting the rest (hotkey, hasShownTrayHint). */
-function saveWindowSize(win: BrowserWindow): void {
+// The size the user chose. Kept here rather than asked from the window: at a
+// display scale like 130% the window reports a size rounded to physical
+// pixels, and setting that again rounds it again — it used to grow by 2px on
+// every show, and the bigger size was saved.
+let chosenSize: Size = initialSize(null);
+// What the window was last asked to be: the chosen size, fitted to a display.
+let askedSize: Size = chosenSize;
+let placing = false;
+
+/** Centers the launcher, at its chosen size, on the display the mouse is on. */
+function placeWindow(win: BrowserWindow): void {
+  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const bounds = launcherBounds(chosenSize, workArea);
+  askedSize = { width: bounds.width, height: bounds.height };
+  placing = true;
+  win.setBounds(bounds);
+  // Moving to a display with another scale can resize the window once more.
   const [width, height] = win.getSize();
-  updateAppSettings((settings) => ({ ...settings, windowSize: { width, height } }));
+  if (isRealResize({ width, height }, askedSize)) win.setBounds(bounds);
+  placing = false;
+}
+
+function saveChosenSize(): void {
+  saveSizeTimer = null;
+  updateAppSettings((settings) => ({ ...settings, windowSize: chosenSize }));
 }
 
 // 'resize' fires continuously while the user drags an edge — debounced so a
 // drag doesn't hammer disk I/O, with a short enough delay that a quit or
 // crash shortly after resizing is very unlikely to lose it (and the 'close'
-// handler below flushes immediately as a belt-and-suspenders backstop).
-function scheduleSaveWindowSize(win: BrowserWindow): void {
+// handler below flushes immediately as a belt-and-suspenders backstop). It
+// also fires for our own setBounds(), which is not the user's choice.
+function onResize(win: BrowserWindow): void {
+  if (placing || !win.isVisible()) return;
+  const [width, height] = win.getSize();
+  if (!isRealResize({ width, height }, askedSize)) return;
+  chosenSize = askedSize = { width, height };
   if (saveSizeTimer) clearTimeout(saveSizeTimer);
-  saveSizeTimer = setTimeout(() => saveWindowSize(win), 400);
+  saveSizeTimer = setTimeout(saveChosenSize, 400);
 }
 
 // electron-vite sets ELECTRON_RENDERER_URL only while `electron-vite dev` is
@@ -67,21 +81,10 @@ function loadRendererContent(win: BrowserWindow): void {
 }
 
 export function createWindow(appIcon: NativeImage): BrowserWindow {
-  const primaryDisplay = screen.getPrimaryDisplay();
-  const { width: screenWidth, height: screenHeight } = primaryDisplay.workAreaSize;
-
-  // A previously-saved size (see saveWindowSize) wins over the default —
-  // clamped to the current minimum in case it was saved by an older version
-  // with a smaller/no minimum, or the file was hand-edited.
-  const savedSize = readAppSettings().windowSize;
-  const width = Math.max(MIN_WINDOW_WIDTH, savedSize?.width ?? WINDOW_WIDTH);
-  const height = Math.max(MIN_WINDOW_HEIGHT, savedSize?.height ?? WINDOW_HEIGHT);
+  chosenSize = askedSize = initialSize(readAppSettings().windowSize);
 
   mainWindow = new BrowserWindow({
-    width,
-    height,
-    x: Math.round((screenWidth - width) / 2),
-    y: Math.round((screenHeight - height) / 3),
+    ...chosenSize,
     frame: false,
     show: false,
     resizable: true,
@@ -124,8 +127,11 @@ export function createWindow(appIcon: NativeImage): BrowserWindow {
   mainWindow.setAlwaysOnTop(true, 'floating');
   mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
+  // Before listening for resizes: the window comes out of the constructor a
+  // few pixels off, too.
+  placeWindow(mainWindow);
   mainWindow.on('resize', () => {
-    if (mainWindow) scheduleSaveWindowSize(mainWindow);
+    if (mainWindow) onResize(mainWindow);
   });
 
   // The renderer crashing (not just a JS error inside it — the whole
@@ -157,9 +163,8 @@ export function createWindow(appIcon: NativeImage): BrowserWindow {
     // (a resize followed right away by Quit from the tray).
     if (saveSizeTimer) {
       clearTimeout(saveSizeTimer);
-      saveSizeTimer = null;
+      saveChosenSize();
     }
-    if (mainWindow) saveWindowSize(mainWindow);
     if (!app.isQuitting) {
       event.preventDefault();
       hideWindow();
@@ -171,17 +176,7 @@ export function createWindow(appIcon: NativeImage): BrowserWindow {
 
 export function showWindow(): void {
   if (!mainWindow) return;
-  const primaryDisplay = screen.getPrimaryDisplay();
-  const { width: screenWidth, height: screenHeight } = primaryDisplay.workAreaSize;
-  // Re-center against the window's *actual current* size, not the original
-  // default — a resized window should keep re-centering itself the same
-  // way on every show/hide cycle, not snap back toward where a 760×620
-  // window would have centered.
-  const [width, height] = mainWindow.getSize();
-  mainWindow.setPosition(
-    Math.round((screenWidth - width) / 2),
-    Math.round((screenHeight - height) / 3)
-  );
+  placeWindow(mainWindow);
   mainWindow.show();
   mainWindow.focus();
   mainWindow.webContents.send('window-shown');

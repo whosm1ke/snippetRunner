@@ -4,7 +4,7 @@
 import { app, BrowserWindow, globalShortcut } from 'electron';
 
 import { buildAppIcon } from './icon';
-import { createWindow, showWindow, WINDOW_WIDTH, WINDOW_HEIGHT } from './window';
+import { createWindow, showWindow } from './window';
 import { createTray, maybeShowTrayHint } from './tray';
 import { registerHotkey } from './hotkey';
 import { registerIpcHandlers } from './ipc';
@@ -18,11 +18,6 @@ import { stopAllRuns } from './shell/run-process';
 import { ensureSnippetsFile } from './storage/snippets';
 import { ensureHistoryFile } from './storage/history';
 import { readAppSettings } from './storage/app-settings';
-
-// Silence the "unused" hint some editors show for size constants imported
-// only for their side-effect of documenting window dimensions elsewhere.
-void WINDOW_WIDTH;
-void WINDOW_HEIGHT;
 
 // Safety nets: this app spends most of its life in the background (tray +
 // hotkey, no visible window), so an uncaught exception or an unawaited
