@@ -8,7 +8,7 @@
 // meant to feel like reading a live value, not "running a command").
 import { readVariables, updateVariables } from './storage/variables';
 import { findSnippet } from './storage/snippets';
-import { executeSnippetOnce, hasUnresolvedPlaceholder, resolveSnippetForUnattended } from './unattendedRun';
+import { executeSnippetOnce, hasPlaceholders, resolveSnippetForUnattended } from './unattendedRun';
 import type { Variable } from '@shared/types';
 
 const CHECK_INTERVAL_MS = 30 * 1000;
@@ -18,7 +18,7 @@ async function computeValue(variable: Variable): Promise<string | null> {
   const source = variable.computed && findSnippet(variable.computed.snippetId);
   if (!source) return null;
   let runnable = source;
-  if (hasUnresolvedPlaceholder(source)) {
+  if (hasPlaceholders(source)) {
     const { snippet, missing } = resolveSnippetForUnattended(source, readVariables());
     if (missing.length > 0) {
       console.error(`Variable "${variable.name}" not refreshed: "${source.name}" needs a value for ${missing.join(', ')}`);

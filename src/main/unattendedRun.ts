@@ -10,76 +10,40 @@ import { currentSecrets, logRun } from './run-log';
 import { runShellCommand } from './shell/exec';
 import { envListToObject } from './env-utils';
 import { newId } from '@shared/id';
+import { resolveSnippet, runnableTextOf, snippetPlaceholders } from '@shared/placeholders';
 import { extractCapturesSafely } from './safe-captures';
 import { showWindow, getMainWindow } from './window';
 import { readVariables, updateVariables } from './storage/variables';
 import { recordSnippetRun } from './storage/snippets';
 import type { Snippet, Variable, ParamValues, RunResult } from '@shared/types';
 
-// A minimal main-process mirror of the renderer's PLACEHOLDER_RE
-// (lib/utils.ts) — kept deliberately tiny rather than shared across the
-// process boundary, since this is the only main-process caller that needs it.
-// The capturing group is what lets substituteWithVariables() below pull the
-// placeholder's own name back out, the same way ParamForm.tsx's own prefill
-// does on the renderer side.
-const PLACEHOLDER_RE = /\{\{[^}]+\}\}/;
-const PLACEHOLDER_CAPTURE_RE = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
-
-export function runnableTextOfSnippet(s: Snippet): string {
-  return s.steps && s.steps.length ? s.steps.join('\n') : s.command;
-}
-
-export function hasUnresolvedPlaceholder(s: Snippet): boolean {
-  return PLACEHOLDER_RE.test(runnableTextOfSnippet(s));
-}
-
-/**
- * Substitutes every `{{name}}` in `text`, preferring `overrides` (a
- * context's own fixed values — a schedule's or file-watch trigger's
- * `paramValues`, set once when configuring THAT context, never shared
- * outside it) over the matching global variable. A name with neither an
- * override nor a matching variable is left as-is and reported back in
- * `missing`, deduplicated.
- */
-export function substituteWithVariables(text: string, variables: Variable[], overrides?: ParamValues): { resolved: string; missing: string[] } {
-  const missing: string[] = [];
-  const resolved = text.replace(PLACEHOLDER_CAPTURE_RE, (whole, name: string) => {
-    if (overrides && Object.prototype.hasOwnProperty.call(overrides, name)) return overrides[name];
-    const v = variables.find((candidate) => candidate.name === name);
-    if (!v) {
-      if (!missing.includes(name)) missing.push(name);
-      return whole;
-    }
-    return v.value;
-  });
-  return { resolved, missing };
-}
-
 /**
  * Every unattended path (scheduler, external/file-watch triggers, a
- * pipeline's own step nodes) needs the exact same answer to "can this
- * parameterized snippet run right now, with no one to ask?" — yes, if every
- * one of its `{{placeholder}}`s has a matching saved global variable (set
- * once in Settings → Manage variables, not re-typed per run); otherwise no.
- * Returns a shallow copy of `snippet` with `command`/`steps` substituted
- * (the original object is never mutated), plus any placeholder names that
- * had no matching variable — a non-empty `missing` means the returned
- * snippet is NOT safe to run as-is (its command/steps still contain the
- * literal `{{name}}` text for whatever couldn't be resolved).
+ * pipeline's own step nodes, a computed variable's source) needs the exact
+ * same answer to "can this parameterized snippet run right now, with no one
+ * to ask?" — yes, if each of its `{{placeholder}}`s has a value: first among
+ * `overrides` (the calling context's own fixed values — a schedule's or
+ * file-watch trigger's `paramValues`, never shared outside it), then a saved
+ * global variable of that name (Settings → Manage variables). Returns a copy
+ * of `snippet` with those filled in, plus the names that had neither — a
+ * non-empty `missing` means the copy is NOT safe to run: it still contains
+ * the literal `{{name}}` for them.
  */
 export function resolveSnippetForUnattended(snippet: Snippet, variables: Variable[], overrides?: ParamValues): { snippet: Snippet; missing: string[] } {
-  const allMissing = new Set<string>();
-  const command = substituteWithVariables(snippet.command, variables, overrides);
-  command.missing.forEach((m) => allMissing.add(m));
-  let steps: string[] | null = null;
-  if (snippet.steps && snippet.steps.length) {
-    steps = snippet.steps.map((step) => {
-      const r = substituteWithVariables(step, variables, overrides);
-      r.missing.forEach((m) => allMissing.add(m));
-      return r.resolved;
-    });
+  const values: Record<string, string> = {};
+  const missing: string[] = [];
+  for (const name of snippetPlaceholders(snippet)) {
+    const variable = variables.find((v) => v.name === name);
+    if (overrides && Object.hasOwn(overrides, name)) values[name] = overrides[name];
+    else if (variable) values[name] = variable.value;
+    else missing.push(name);
   }
-  return { snippet: { ...snippet, command: command.resolved, steps }, missing: Array.from(allMissing) };
+  return { snippet: resolveSnippet(snippet, values), missing };
+}
+
+/** Whether there is anything to resolve at all — saves reading the variables for the many snippets without placeholders. */
+export function hasPlaceholders(snippet: Snippet): boolean {
+  return snippetPlaceholders(snippet).length > 0;
 }
 
 interface UnattendedResult {
@@ -166,11 +130,11 @@ export async function runUnattended(snippet: Snippet, label: string, notify = tr
   const startedAt = Date.now();
   const secretsBefore = currentSecrets(paramValues);
 
-  if (hasUnresolvedPlaceholder(snippet)) {
+  if (hasPlaceholders(snippet)) {
     const { snippet: resolved, missing } = resolveSnippetForUnattended(snippet, readVariables(), paramValues);
     if (missing.length > 0) {
       const message = `Skipped — missing value(s) for: ${missing.join(', ')}. Set a fixed value on this schedule/trigger, or a global variable with that name in Settings → Manage variables.`;
-      logRun({ snippetId: snippet.id, snippetName: `${snippet.name} (${label})`, command: runnableTextOfSnippet(snippet), exitCode: 1, startedAt, stdout: '', stderr: message, secretsBefore });
+      logRun({ snippetId: snippet.id, snippetName: `${snippet.name} (${label})`, command: runnableTextOf(snippet), exitCode: 1, startedAt, stdout: '', stderr: message, secretsBefore });
       if (notify) {
         try {
           if (Notification.isSupported()) new Notification({ title: `Skipped: ${snippet.name}`, body: message }).show();
@@ -186,7 +150,7 @@ export async function runUnattended(snippet: Snippet, label: string, notify = tr
   const result = await executeSnippetOnce(snippet);
   recordSnippetRun(snippet.id);
 
-  logRun({ snippetId: snippet.id, snippetName: `${snippet.name} (${label})`, command: runnableTextOfSnippet(snippet), exitCode: result.code, startedAt, stdout: result.stdout, stderr: result.stderr, secretsBefore });
+  logRun({ snippetId: snippet.id, snippetName: `${snippet.name} (${label})`, command: runnableTextOf(snippet), exitCode: result.code, startedAt, stdout: result.stdout, stderr: result.stderr, secretsBefore });
 
   if (snippet.captures) applyCaptures(snippet, `${result.stdout}\n${result.stderr}`);
 

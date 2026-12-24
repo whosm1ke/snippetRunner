@@ -17,13 +17,14 @@ import { readVariables } from './storage/variables';
 import { readGroups } from './storage/groups';
 import { currentSecrets, logRun } from './run-log';
 import { walkPipeline, withRetries, sleep, type NodeOutcome } from '@shared/pipelineWalk';
-import { executeSnippetOnce, applyCaptures, hasUnresolvedPlaceholder, resolveSnippetForUnattended, runnableTextOfSnippet } from './unattendedRun';
+import { runnableTextOf } from '@shared/placeholders';
+import { executeSnippetOnce, applyCaptures, hasPlaceholders, resolveSnippetForUnattended } from './unattendedRun';
 import type { Pipeline, PipelineNode, Snippet, ParamValues, RunResult } from '@shared/types';
 
 /** Runs one snippet of a pipeline, or returns null if a `{{placeholder}}` in it has no value: this schedule's own fixed values first, then the saved global variables. */
 async function runSnippetNode(snippet: Snippet, paramValues: ParamValues | undefined, retries = 0, retryDelaySeconds = 0): Promise<RunResult | null> {
   let runnable = snippet;
-  if (hasUnresolvedPlaceholder(snippet)) {
+  if (hasPlaceholders(snippet)) {
     const { snippet: resolved, missing } = resolveSnippetForUnattended(snippet, readVariables(), paramValues);
     if (missing.length > 0) return null;
     runnable = resolved;
@@ -107,7 +108,7 @@ export async function runScheduledPipeline(pipeline: Pipeline): Promise<void> {
     .map((n) => {
       if (n.kind !== 'step') return `[${n.kind}]`;
       const s = findSnippet(n.snippetId);
-      return s ? runnableTextOfSnippet(s) : '[deleted snippet]';
+      return s ? runnableTextOf(s) : '[deleted snippet]';
     })
     .join('\n---\n');
   const { ran, success } = await runPipelineUnattended(pipeline, new Set([pipeline.id]), pipeline.schedule?.paramValues);
