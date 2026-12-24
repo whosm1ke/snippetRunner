@@ -60,16 +60,13 @@ export const NODE_HEIGHT = 76;
 export const SMALL_NODE_HEIGHT = 52;
 
 function heightFor(kind: NodeKind): number {
-  // 'group' renders as a .pipeline-mini-node (PipelineGroupNode.tsx) — the
-  // exact same short, one-line box delay/gate/pipeline already use, NOT the
-  // taller avatar-style .pipeline-step-node — so it needs SMALL_NODE_HEIGHT
-  // like they get, not NODE_HEIGHT. Declaring the wrong (taller) height here
-  // left an empty rectangle below the actual pill (the declared box is what
-  // React Flow sizes the node wrapper AND positions its connection handles
-  // against — see toFlowNode()'s own `measured` comment on why this value
-  // has to be exactly right, not just close), and put the handles below the
-  // pill's real vertical center instead of centered on it.
-  return kind === 'step' || kind === 'pipeline' ? NODE_HEIGHT : SMALL_NODE_HEIGHT;
+  // Only 'step' is the taller avatar-style .pipeline-step-node; every other
+  // kind renders as a .pipeline-mini-node. This has to be exactly right, not
+  // just close: the declared box is what React Flow sizes the node wrapper
+  // AND positions its connection handles against (see toFlowNode()'s own
+  // `measured` comment). Too tall leaves an empty rectangle below the pill
+  // and puts the handles below its real vertical center.
+  return kind === 'step' ? NODE_HEIGHT : SMALL_NODE_HEIGHT;
 }
 
 export function toFlowNode(n: PipelineNode, selectedId: string | null): FlowNode {
