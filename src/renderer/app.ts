@@ -6,6 +6,7 @@ import { dom } from './modules/dom';
 import { state } from './modules/state';
 import { applyAppearance } from './src/lib/appearance';
 import { loadSnippets } from './src/lib/snippetsStore';
+import { ReportedError } from './src/lib/errors';
 import { refresh } from './src/components/Card/SnippetList';
 import { openHistory } from './src/store/useHistoryStore';
 import { openModal } from './src/store/useEditorStore';
@@ -39,6 +40,10 @@ window.addEventListener('error', (e) => {
   showToast('Something went wrong — see the console for details.', 'error');
 });
 window.addEventListener('unhandledrejection', (e) => {
+  if (e.reason instanceof ReportedError) { // the user already knows, in better words
+    e.preventDefault();
+    return;
+  }
   console.error('Unhandled promise rejection:', e.reason);
   showToast('Something went wrong — see the console for details.', 'error');
 });

@@ -13,8 +13,11 @@ export interface RunningProcessEntry {
 
 export const state = {
   // One array for the life of the window, changed in place — see
-  // snippetsStore.ts's header comment.
+  // snippetsStore.ts's header comment. 'ready' = it reflects the file on
+  // disk; nothing is saved in any other state.
   snippets: [] as Snippet[],
+  snippetsStatus: 'loading' as 'loading' | 'ready' | 'failed',
+  snippetsError: '',
   filtered: [] as Snippet[],
   selectedIndex: -1,
   activeTag: null as string | null,

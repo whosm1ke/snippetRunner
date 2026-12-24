@@ -27,7 +27,7 @@ import { useSnippetsVersion, bumpSnippetsVersion } from '../../store/useSnippets
 import { dom } from '../../../modules/dom';
 import { state } from '../../../modules/state';
 import { onSnippetsChanged, onGroupsChanged } from '../../lib/events';
-import { applyFilter, isReorderable, moveSnippet } from '../../lib/snippetsStore';
+import { applyFilter, isReorderable, loadSnippets, moveSnippet } from '../../lib/snippetsStore';
 import { openBatchConfig } from '../../store/useBatchStore';
 
 /** Recomputes state.filtered from the current search box value + filters, then redraws — the same contract modules/cards.js's refresh() had (many not-yet-ported modules call this by that name via the re-export shim). */
@@ -38,6 +38,15 @@ export function refresh(): void {
 
 onSnippetsChanged(refresh);
 onGroupsChanged(refresh);
+
+dom.emptyStateRetry.addEventListener('click', () => void loadSnippets());
+
+/** What to say instead of the list when it is empty — "nothing matches" is wrong, and alarming, when the library couldn't be read. */
+function emptyMessage(): string {
+  if (state.snippetsStatus === 'failed') return `Your snippets could not be read: ${state.snippetsError} Nothing has been changed or deleted.`;
+  if (state.snippets.length === 0) return 'No snippets yet. Press + (Ctrl+N) to add the first one.';
+  return 'No snippets match your search.';
+}
 
 /** Forces a redraw without re-deriving state.filtered — for a selection-only change (arrow keys, click, favorites). Same name/contract as the original export so keyboard.js/favorites.js keep working via the shim. */
 export function updateSelectionStyles(): void {
@@ -105,7 +114,9 @@ export function SnippetList() {
     if (dom.snippetCount) {
       dom.snippetCount.textContent = `${snippets.length} snippet${snippets.length === 1 ? '' : 's'}`;
     }
-    if (dom.emptyState) dom.emptyState.hidden = filtered.length !== 0;
+    dom.emptyState.hidden = filtered.length !== 0 || state.snippetsStatus === 'loading';
+    dom.emptyStateText.textContent = emptyMessage();
+    dom.emptyStateRetry.hidden = state.snippetsStatus !== 'failed';
   });
 
   if (filtered.length === 0) return null;

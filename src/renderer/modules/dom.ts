@@ -35,6 +35,8 @@ export const dom = {
   // Snippet list
   snippetList: byId('snippetList'),
   emptyState: byId('emptyState'),
+  emptyStateText: byId('emptyStateText'),
+  emptyStateRetry: byId('emptyStateRetry'),
   snippetCount: byId('snippetCount'),
 
   // Batch run modal is now fully React-rendered (BatchModal.tsx) — no

@@ -4,23 +4,59 @@
 // 'snippets-changed'; SnippetList.tsx (via useSnippetsVersion) redraws
 // itself. Ported from modules/snippets-store.js.
 //
-// `state.snippets` is one array for the life of the window: everything that
-// takes over a saved copy goes through adoptList(), never `=`.
+// Two rules keep the library safe, both learned from lost data:
+// - `state.snippets` is one array for the life of the window. Everything
+//   that takes over a saved copy goes through adoptList(), never `=`.
+// - Nothing is ever saved before the library has been read. A failed read
+//   leaves an empty list on screen, and saving that would wipe the file.
 import type { Snippet } from '@shared/types';
 import { newId } from './utils';
 import { searchSnippets } from './search';
-import { emitSnippetsChanged } from './events';
+import { emitSnippetsChanged, onSnippetsChanged } from './events';
 import { adoptList } from './adoptList';
+import { errorText, ReportedError } from './errors';
+import { showToast } from './toast';
 import { state } from '../../modules/state';
 
 export type SortMode = 'manual' | 'az' | 'most-used' | 'recent';
 
-export async function loadSnippets(): Promise<void> {
-  adoptList(state.snippets, await window.electronAPI.loadSnippets());
-  emitSnippetsChanged();
-}
+const SAVE_ERROR_TOAST = 'storage-write-snippets.json';
 
 let saveSeq = 0;
+let lastSaved: Snippet[] = []; // what the file holds as far as this window knows — a failed save goes back to it
+let knownList: Snippet[] = state.snippets;
+
+// Settings (import, library sync) puts a list main has just saved straight
+// into state.snippets. It counts as loaded and saved from here on.
+onSnippetsChanged(() => {
+  if (state.snippets === knownList) return;
+  knownList = state.snippets;
+  lastSaved = structuredClone(state.snippets);
+  state.snippetsStatus = 'ready';
+});
+
+/** Reads the library from disk. On failure the list stays empty and `state.snippetsStatus` says why, which is what SnippetList.tsx shows with a "Try again" button. */
+export async function loadSnippets(): Promise<void> {
+  state.snippetsStatus = 'loading';
+  emitSnippetsChanged();
+  try {
+    adoptList(state.snippets, await window.electronAPI.loadSnippets());
+    lastSaved = structuredClone(state.snippets);
+    state.snippetsStatus = 'ready';
+    emitSnippetsChanged();
+  } catch (err) {
+    console.error('Could not load snippets:', err);
+    state.snippetsStatus = 'failed';
+    state.snippetsError = errorText(err);
+    emitSnippetsChanged();
+  }
+}
+
+/** Puts the last list known to be on disk back on screen. */
+function undoUnsavedChange(): void {
+  adoptList(state.snippets, structuredClone(lastSaved));
+  emitSnippetsChanged();
+}
 
 /**
  * Saves state.snippets to disk. By default also fires 'snippets-changed',
@@ -29,12 +65,33 @@ let saveSeq = 0;
  * runCount/lastRunAt bump after a run) and a full rebuild would tear out
  * DOM the user is actively looking at. A silent save still reaches disk;
  * it just doesn't trigger a redraw.
+ *
+ * On failure the change is undone on screen too, the user is told, and the
+ * promise rejects — so a form that awaits this stays open with its text.
  */
 export async function persistSnippets({ silent = false }: { silent?: boolean } = {}): Promise<void> {
+  if (state.snippetsStatus !== 'ready') {
+    undoUnsavedChange();
+    const message = "Not saved: your snippets haven't been loaded yet, and saving now would overwrite them.";
+    showToast(message, 'error', undefined, undefined, { id: SAVE_ERROR_TOAST });
+    throw new ReportedError(message);
+  }
   const seq = ++saveSeq;
-  const saved = await window.electronAPI.saveSnippets(state.snippets);
+  let saved: Snippet[];
+  try {
+    saved = await window.electronAPI.saveSnippets(state.snippets);
+  } catch (err) {
+    console.error('Could not save snippets:', err);
+    if (seq === saveSeq) undoUnsavedChange();
+    const message = `Your change was not saved: ${errorText(err)}`;
+    showToast(message, 'error', undefined, undefined, { id: SAVE_ERROR_TOAST });
+    throw new ReportedError(message);
+  }
   // A newer save already carries this one's change; its own reply is the one to take over.
-  if (seq === saveSeq) adoptList(state.snippets, saved);
+  if (seq === saveSeq) {
+    adoptList(state.snippets, saved);
+    lastSaved = structuredClone(state.snippets);
+  }
   if (!silent) emitSnippetsChanged();
 }
 
