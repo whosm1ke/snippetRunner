@@ -16,7 +16,7 @@ import { CantRead } from '../CantRead';
 
 /** Main passes on what Node says, and "connect ECONNREFUSED 10.0.0.5:443" is not for reading. */
 function readable(error: string): string {
-  if (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|timed out/.test(error)) return 'The server didn’t answer';
+  if (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|socket hang up|closed before|timed out/.test(error)) return 'The server didn’t answer';
   if (/ENOTFOUND|EAI_AGAIN/.test(error)) return 'There is no server at this address, or this computer is offline';
   return error.replace(/\.$/, '');
 }

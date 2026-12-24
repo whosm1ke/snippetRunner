@@ -35,7 +35,7 @@ export function planRerun(entry: HistoryEntry, snippets: Snippet[], variables: V
 
   const wasSequence = (entry.stdoutPreview || '').startsWith('--- step 1 ---'); // written by main's run-sequence handler and unattendedRun.ts
   const steps = wasSequence ? splitSteps(entry.command, snippet.steps) : null;
-  if (wasSequence && !steps) return refuse('The steps of this snippet have changed since. Run it from its card instead.');
+  if (wasSequence && !steps) return refuse('The steps of this snippet have changed since. Run it from the list instead.');
 
   // A {{name}} left in the text is a secret's value kept out of the history
   // file, or a run that was skipped because it had no value at all.
@@ -52,7 +52,7 @@ export function planRerun(entry: HistoryEntry, snippets: Snippet[], variables: V
   const filled: Snippet = { ...snippet, env: snippet.env && snippet.env.map((e) => ({ ...e, value: fill(e.value) })), cwd: snippet.cwd && fill(snippet.cwd), stdin: snippet.stdin && fill(snippet.stdin) };
   if (missing.size > 0) {
     const names = Array.from(missing, (name) => `{{${name}}}`).join(', ');
-    return refuse(`There is no value for ${names}. Run the snippet from its card to fill it in, or save a global variable with that name.`);
+    return refuse(`There is no value for ${names}. Run the snippet from the list to fill it in, or save a variable with that name.`);
   }
   return { ok: true, snippet: filled, command, steps: filledSteps };
 }

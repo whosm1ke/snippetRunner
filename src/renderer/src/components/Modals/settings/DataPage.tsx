@@ -29,6 +29,7 @@ export function DataPage() {
   useEffect(() => { void window.electronAPI.getLaunchOnStartup().then(setAutostart); }, []);
 
   async function changeAutostart(on: boolean) {
+    setAutostart(on); // Windows has the last word, a moment later
     const enabled = await window.electronAPI.setLaunchOnStartup(on);
     setAutostart(enabled);
     showToast(enabled ? 'Snippet Runner will start with Windows' : 'Snippet Runner will not start with Windows any more');
