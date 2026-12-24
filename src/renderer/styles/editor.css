@@ -1,69 +1,197 @@
-/* editor.css — the snippet editor and what else edits a snippet: details, variants, variables, pickers. */
+/* editor.css — the snippet editor and what else edits a snippet (details,
+   variants, variables), and the parts of shared/ that controls.css doesn't
+   cover: pickers, hints, label-and-value rows. */
+
+/* ---------- Choosing by name (shared/SnippetPicker.tsx) ---------- */
+
+.picker {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  width: clamp(300px, 50vw + 70px, 380px);
+  max-width: calc(100vw - 12px);
+  max-height: calc(100vh - 12px);
+  padding: 8px;
+  overflow: hidden;
+}
+
+.picker > .field-input {
+  flex: none;
+}
+
+.picker-tags {
+  flex: none;
+  gap: 13px;
+  padding: 0 4px;
+}
+
+.picker-tags .tag-chip {
+  height: 30px;
+}
+
+.picker-list {
+  max-height: 224px;
+  margin-top: 4px;
+  overflow-y: auto;
+}
+
+.picker .context-menu-item {
+  gap: 10px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--r-control);
+}
+
+/* The keys move the highlight away from under a resting pointer */
+.picker .context-menu-item:hover:not([data-highlighted]) {
+  background: none;
+}
+
+.picker-item-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.picker-item-tag {
+  max-width: 35%;
+  font: var(--type-note);
+  color: var(--ink-3);
+}
+
+.picker-empty {
+  padding: 10px 8px 4px;
+  color: var(--ink-3);
+}
+
+.picker-inline .picker-list {
+  max-height: min(248px, 35vh);
+}
+
+.picker-check {
+  height: 31px;
+  padding-right: 6px;
+}
+
+.field-placeholder {
+  color: var(--ink-3);
+}
+
+.snippet-picker-field {
+  position: relative;
+  min-width: 0;
+}
+
+.snippet-picker-field-clear {
+  position: absolute;
+  top: 4px;
+  right: 28px;
+  width: 24px;
+  height: 24px;
+}
+
+.snippet-picker-field.clearable .snippet-picker-field-value {
+  margin-right: 24px;
+}
+
+.combobox > svg {
+  position: absolute;
+  top: calc(var(--h-field) / 2 - 7.5px);
+  right: 10px;
+  color: var(--ink-3);
+  pointer-events: none; /* a click on it lands in the field, which opens the list */
+}
+
+.combobox .field-input {
+  padding-right: 30px;
+  text-overflow: ellipsis;
+}
+
+.combobox-item {
+  justify-content: space-between;
+}
+
+/* ---------- Small shared parts ---------- */
 
 .info-hint {
   display: inline-flex;
-  align-items: center;
+  border-radius: var(--r-key);
   color: var(--ink-3);
+  vertical-align: -2px;
   cursor: help;
-  vertical-align: middle;
 }
 
 .info-hint:hover {
+  color: var(--ink);
+}
+
+.info-hint svg.lucide {
+  width: 13px;
+  height: 13px;
+}
+
+.modal-confirm {
+  width: 380px;
+}
+
+.modal-confirm p {
   color: var(--ink-2);
 }
 
-.info-hint-bubble {
-  position: fixed;
-  z-index: 300;
-  max-width: 260px; 
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: var(--surface);
-  box-shadow: var(--float);
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.45;
+.details-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
 }
+
+.details-row-label {
+  flex: none;
+  width: 150px;
+  color: var(--ink-3);
+}
+
+.details-row-value {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.details-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--r-key);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.details-link-btn:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 620px) {
+  .details-row-label {
+    width: 120px;
+  }
+}
+
+/* ---------- Not moved to the new look yet ---------- */
 
 .schedule-tabs {
   margin: 10px 16px 0;
   flex-shrink: 0;
 }
 
-.field-label {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-2);
-  margin: 12px 0 6px;
-}
-
-.field-hint {
-  font-weight: 500;
-  color: var(--ink-3);
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-.field-label:has(.field-label-count) {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-
 .field-label-count {
   font-weight: 500;
   color: var(--ink-3);
   font-size: 11px;
-}
-
-.field-hint code {
-  font-family: var(--font-mono);
-  background: var(--inset);
-  padding: 1px 4px;
-  border-radius: 4px;
 }
 
 .field-row {
@@ -268,11 +396,6 @@
   font-weight: 600;
 }
 
-.snippet-multi-picker {
-  display: flex;
-  flex-direction: column;
-}
-
 .variable-value-input {
   flex: 1;
   min-width: 0;
@@ -344,125 +467,6 @@
   font-size: 12.5px;
 }
 
-.snippet-picker-field-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.snippet-picker-field-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  
-  flex: none;
-  max-width: 260px;
-  min-width: 0;
-  text-align: left;
-}
-
-.snippet-picker-field-clear {
-  flex-shrink: 0;
-  padding: 0;
-  width: 28px;
-  height: 28px;
-  font-size: 15px;
-  line-height: 1;
-}
-
-.snippet-picker-field-value {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink);
-}
-
-.pipeline-picker-menu {
-  outline: none; 
-  display: flex;
-  flex-direction: column;
-  
-  width: max-content;
-  min-width: 230px;
-  max-width: min(420px, calc(100vw - 24px));
-}
-
-.pipeline-picker-search {
-  margin-bottom: 6px;
-  font-size: 12.5px;
-  padding: 7px 9px;
-}
-
-.pipeline-picker-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  max-height: 60px;
-  overflow-y: auto;
-  margin-bottom: 6px;
-  padding-bottom: 2px;
-}
-
-.pipeline-picker-tag-chip {
-  background: var(--raised);
-  border: 1px solid var(--line);
-  color: var(--ink-2);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 9px;
-  border-radius: 999px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.pipeline-picker-tag-chip:hover {
-  border-color: var(--line);
-  color: var(--ink);
-}
-
-.pipeline-picker-tag-chip.active {
-  background: var(--inset);
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-
-.pipeline-picker-list {
-  max-height: 240px;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-
-.pipeline-picker-list::-webkit-scrollbar {
-  display: none;
-}
-
-.pipeline-picker-item-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pipeline-picker-item-tag {
-  margin-left: auto;
-  padding-left: 10px;
-  font-size: 10.5px;
-  color: var(--ink-3);
-  flex-shrink: 0;
-}
-
-.pipeline-picker-empty {
-  color: var(--ink-3);
-  cursor: default;
-}
-
-.pipeline-picker-empty:hover {
-  background: none;
-}
-
 .details-body {
   display: flex;
   flex-direction: column;
@@ -483,47 +487,3 @@
   margin-top: 0;
 }
 
-.details-row {
-  display: flex;
-  gap: 12px;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 13px;
-}
-
-.details-row:last-child {
-  border-bottom: none;
-}
-
-.details-row-label {
-  flex: 0 0 42%;
-  color: var(--ink-3);
-}
-
-.details-row-value {
-  flex: 1;
-  color: var(--ink);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  word-break: break-word;
-}
-
-.details-link-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--inset);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 2px 10px;
-  color: var(--ink);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.details-link-btn:hover {
-  background: var(--inset);
-  border-color: var(--accent);
-  color: var(--accent);
-}

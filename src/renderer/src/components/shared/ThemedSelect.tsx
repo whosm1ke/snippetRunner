@@ -1,13 +1,5 @@
-// ThemedSelect.tsx — a themed dropdown built on @radix-ui/react-select,
-// shared by every <select> in the app (EditorModal's shell picker,
-// PipelinesModal's edge-condition picker, SortModeSelect.tsx's header
-// sort-order picker — mounted into a static container via legacyMounts.tsx
-// since the header itself isn't a React component). Replaces the old
-// `.select-wrap` + absolutely-positioned `<svg class="select-chevron">`
-// workaround that used to be documented in CLAUDE.md's Theming section —
-// that hack existed only because a native <select>'s own arrow can't be
-// restyled; Radix's trigger is a real element we lay out ourselves, so no
-// overlay trick is needed here.
+// ThemedSelect.tsx — pick one of a fixed, short list. A native <select>
+// opens a list Windows draws, which no stylesheet reaches.
 import * as Select from '@radix-ui/react-select';
 import { ChevronDown, Check } from 'lucide-react';
 
@@ -30,20 +22,16 @@ export function ThemedSelect<T extends string>({ value, onChange, options, id, l
     <Select.Root value={value} onValueChange={(v) => onChange(v as T)}>
       <Select.Trigger id={id} aria-label={label} className="field-input select-trigger">
         <Select.Value />
-        <Select.Icon asChild>
-          <ChevronDown size={10} strokeWidth={2.5} />
-        </Select.Icon>
+        <Select.Icon asChild><ChevronDown /></Select.Icon>
       </Select.Trigger>
       <Select.Portal>
         {/* Radix closes the list on Escape but lets the key travel on, and lib/keyboard.ts would then close the whole dialog the list belongs to. */}
-        <Select.Content className="select-content" position="popper" sideOffset={4} onEscapeKeyDown={(e) => e.stopPropagation()}>
-          <Select.Viewport className="select-viewport">
+        <Select.Content className="select-content" position="popper" sideOffset={4} collisionPadding={6} onEscapeKeyDown={(e) => e.stopPropagation()}>
+          <Select.Viewport>
             {options.map((o) => (
               <Select.Item key={o.value} value={o.value} className="select-item">
                 <Select.ItemText>{o.label}</Select.ItemText>
-                <Select.ItemIndicator className="select-item-indicator">
-                  <Check size={12} />
-                </Select.ItemIndicator>
+                <Select.ItemIndicator className="select-item-indicator"><Check /></Select.ItemIndicator>
               </Select.Item>
             ))}
           </Select.Viewport>

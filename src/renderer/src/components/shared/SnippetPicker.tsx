@@ -1,39 +1,32 @@
-// SnippetPicker.tsx — the searchable, tag-filterable "pick one (or more) of
-// these" UI originally built for PipelinesModal.tsx's "+ Snippet"/"Change
-// step…"/"+ Sub-pipeline…"/"Connect to…" pickers, pulled out here so every
-// other "pick a snippet" spot in the app (Settings' file-watch triggers,
-// Variables' computed-variable source, Groups' member checklist, EditorModal's
-// run-before/run-after fields, …) gets the same fast search + tag chips
-// instead of a plain `<select>`/free-scroll checklist.
-//
-// Three exports cover the three ways this gets used, all sharing
-// useSnippetFilter()'s search+tag-filter logic so it's written once:
-// - `SnippetPickerMenu` + `PickerItem`/`SnippetPickerState` — the generic
-//   FLOATING menu, for a call site that already manages its own
-//   anchor/open state (PipelinesModal.tsx's Inspector, which points this at
-//   snippets, other pipelines, AND other steps depending on which button
-//   was clicked — not always snippets, so it stays generic here).
-// - `SnippetPickerField` — a self-contained "current value + Change…
-//   button" field wrapping SnippetPickerMenu, for the common case of
-//   picking exactly one snippet and nothing else.
-// - `SnippetMultiPickerList` — an always-visible (not floating), checkbox-
-//   based INLINE list for picking several at once (Groups' member
-//   checklist) — same search box + tag chips, no popup/positioning needed
-//   since it's meant to sit directly in a form, not appear on a click.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+// SnippetPicker.tsx — picking out of many by name: a search box, the tags as
+// tabs, and the list. The same everywhere a snippet (or a pipeline, or a step)
+// has to be chosen, in three shapes:
+// - SnippetPickerField: a field of a form that shows the current choice and
+//   opens the menu.
+// - SnippetPickerMenu: the menu alone, for a caller with its own button.
+// - SnippetMultiPickerList: the list as a part of the form, with checkboxes,
+//   for choosing several.
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Pencil } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import type { Snippet } from '@shared/types';
-import { snippetIcon } from '../../lib/utils';
+import { lastRunOf } from '../../lib/lastRuns';
+import { STATUS_VIEW, showsProcess } from '../../lib/processEngine';
+import { wheelSideways } from '../../lib/wheelSideways';
+import { state } from '../../../modules/state';
 import { keepTabInside } from './dialogFocus';
+import { IconButton } from './IconButton';
+import { StateIcon, type RunState } from './StateIcon';
 
 export interface PickerItem {
   id: string;
   label: ReactNode;
-  /** The item's category/tag, when it has one — drives the filter-chip row below. Omit where a tag doesn't apply. */
+  /** Items with different tags can be filtered by them. */
   tag?: string;
-  /** Lowercased search blob the search box matches against — same "search everything, cheaply" shape as the main list's own free-text search. */
+  /** What the search box looks in, lowercase. */
   filterText: string;
+  /** How its latest run ended, for something that can be run. */
+  state?: RunState;
 }
 
 export interface SnippetPickerState {
@@ -41,77 +34,110 @@ export interface SnippetPickerState {
   items: PickerItem[];
   emptyLabel: string;
   onPick: (id: string) => void;
+  /** The one chosen now. */
+  currentId?: string;
+  /** What the search box asks for, if not a snippet. */
+  searchLabel?: string;
 }
 
-/** Every snippet, formatted for this picker — the common case nearly every call site wants; a call site with a different item shape (other pipelines, other pipeline steps) just builds its own `PickerItem[]` instead. */
+const FIND_SNIPPET = 'Find a snippet';
+
+/** The icon this snippet has in the list. */
+function runStateOf(snippet: Snippet): RunState {
+  const process = showsProcess(snippet) ? state.runningProcesses[snippet.id] : undefined;
+  if (process && process.status !== 'idle') return STATUS_VIEW[process.status].state;
+  const run = state.runs[snippet.id];
+  if (run) return run.status;
+  const last = lastRunOf(snippet);
+  return last ? (last.ok ? 'ok' : 'error') : 'idle';
+}
+
 export function snippetPickerItems(snippets: Snippet[]): PickerItem[] {
   return snippets.map((s) => ({
     id: s.id,
-    label: (
-      <>
-        {snippetIcon(s)} {s.name}
-      </>
-    ),
+    label: s.icon ? `${s.icon} ${s.name}` : s.name,
     tag: s.tag,
     filterText: `${s.name} ${s.tag} ${s.command}`.toLowerCase(),
+    state: runStateOf(s),
   }));
 }
 
-/** The search-text + active-tag-chip state and the resulting filtered/tag list — shared by the floating menu and the inline multi-picker list below so neither hand-rolls its own copy of "match query, match tag" filtering. */
-function useSnippetFilter(items: PickerItem[]) {
+function useFilter(items: PickerItem[], onChange?: () => void) {
   const [query, setQuery] = useState('');
   const [activeTag, setActiveTag] = useState<string | null>(null);
-  // Every distinct tag among this picker's own items, alphabetical — not
-  // the whole library's tag set, so a tag-less item list simply shows no
-  // chip row.
   const tags = Array.from(new Set(items.map((i) => i.tag).filter((t): t is string => Boolean(t)))).sort((a, b) => a.localeCompare(b));
   const q = query.trim().toLowerCase();
-  const visible = items.filter((item) => (!activeTag || item.tag === activeTag) && (!q || item.filterText.includes(q)));
-  return { query, setQuery, activeTag, setActiveTag, tags, visible };
+  return {
+    query,
+    activeTag,
+    tags,
+    visible: items.filter((item) => (!activeTag || item.tag === activeTag) && (!q || item.filterText.includes(q))),
+    search: (text: string) => { setQuery(text); onChange?.(); },
+    pickTag: (tag: string | null) => { setActiveTag(tag); onChange?.(); },
+  };
 }
 
-let pickerMenuIdCounter = 0;
+const sideways = (row: HTMLDivElement) => wheelSideways(row);
+
+function TagTabs({ tags, activeTag, pickTag }: ReturnType<typeof useFilter>) {
+  if (tags.length < 2) return null;
+  return (
+    // A click here leaves the cursor in the search box.
+    <div className="picker-tags scroll-x" ref={sideways} onMouseDown={(e) => e.preventDefault()}>
+      {[null, ...tags].map((tag) => (
+        <button type="button" key={tag ?? ''} className={tag === activeTag ? 'tag-chip active' : 'tag-chip'} aria-pressed={tag === activeTag} onClick={() => pickTag(tag === activeTag ? null : tag)}>
+          {tag ?? 'All'}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function SnippetPickerMenu({ picker, onClose }: { picker: SnippetPickerState; onClose: () => void }) {
+  const { items, currentId, searchLabel = FIND_SNIPPET } = picker;
   const menuRef = useRef<HTMLDivElement>(null);
-  // Unique per mounted instance — two of these could conceivably be
-  // triggered from different parts of the same screen; a shared id would
-  // make the outside-mousedown check below think a click inside ONE
-  // instance should never close the OTHER.
-  const idRef = useRef(`snippetPickerMenu-${++pickerMenuIdCounter}`);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  const { query, setQuery, activeTag, setActiveTag, tags, visible } = useSnippetFilter(picker.items);
-  // Where to put focus back when this menu closes from the keyboard or by a pick.
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef(document.activeElement);
+  const listId = useId();
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  // What Enter picks. The focus itself stays in the search box.
+  const [highlighted, setHighlighted] = useState(() => Math.max(0, items.findIndex((i) => i.id === currentId)));
+  const filter = useFilter(items, () => setHighlighted(0));
+  const { query, activeTag, visible } = filter;
 
-  // Reposition whenever the *content* height changes too (typing a query or
-  // picking a tag can shrink the list a lot), not just on first mount —
-  // otherwise a long "no matches" gap could open up below a short filtered
-  // list, or the menu could clip past the viewport bottom on a big one.
+  // Again on every change of the list: it can get a lot shorter or longer.
   useLayoutEffect(() => {
     const menu = menuRef.current;
     if (!menu) return;
-    const mRect = menu.getBoundingClientRect();
+    const { width, height } = menu.getBoundingClientRect();
     setPos({
-      left: Math.max(6, Math.min(picker.anchor.left, window.innerWidth - mRect.width - 6)),
-      top: Math.min(picker.anchor.bottom + 4, window.innerHeight - mRect.height - 6),
+      left: Math.max(6, Math.min(picker.anchor.left, window.innerWidth - width - 6)),
+      top: Math.max(6, Math.min(picker.anchor.bottom + 4, window.innerHeight - height - 6)),
     });
   }, [picker, query, activeTag]);
 
-  // Not autoFocus: the menu mounts with `visibility: hidden` until it's been
-  // positioned, and a hidden element can't take focus. Focus has to end up in
-  // here even with nothing to search, or Escape would go to the dialog behind.
+  const showItem = (i: number) => listRef.current?.children[i]?.scrollIntoView({ block: 'nearest' });
+
+  // Not autoFocus: the menu is hidden until it has its place, and a hidden
+  // element can't take the focus. It has to end up in here even with nothing
+  // to search, or Escape would go to the dialog behind.
   const placed = pos !== null;
   useEffect(() => {
-    if (placed) (menuRef.current?.querySelector('input') ?? menuRef.current)?.focus({ preventScroll: true });
+    if (!placed) return;
+    (searchRef.current ?? menuRef.current)?.focus({ preventScroll: true });
+    showItem(highlighted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placed]);
 
   useEffect(() => {
-    function onDocMouseDown(e: MouseEvent) {
-      if (!(e.target as HTMLElement).closest(`#${idRef.current}`)) onClose();
-    }
-    document.addEventListener('mousedown', onDocMouseDown, true);
-    return () => document.removeEventListener('mousedown', onDocMouseDown, true);
+    // The opener is left alone: it decides itself what a second click on it means.
+    const onMouseDown = (e: MouseEvent) => {
+      const at = e.target as Node;
+      if (!menuRef.current?.contains(at) && !openerRef.current?.contains(at)) onClose();
+    };
+    document.addEventListener('mousedown', onMouseDown, true);
+    return () => document.removeEventListener('mousedown', onMouseDown, true);
   }, [onClose]);
 
   function closeAndReturnFocus() {
@@ -124,83 +150,69 @@ export function SnippetPickerMenu({ picker, onClose }: { picker: SnippetPickerSt
     closeAndReturnFocus();
   }
 
-  // Portaled straight to <body> rather than rendered in place: this menu is
-  // `position: fixed` positioned from the anchor button's own *viewport*
-  // coordinates (getBoundingClientRect() above), which only lines up
-  // correctly if nothing between it and the viewport establishes a new
-  // containing block for fixed-position descendants. EditorModal.tsx's
-  // (and VariablesModal.tsx's) `.modal` does exactly that: its entrance
-  // animation (`modal-in`) ends on `transform: scale(1) translateY(0)`,
-  // and a computed `transform` other than `none` — even a no-op identity
-  // scale — creates a containing block per spec, same class of quirk as
-  // `.app-shell`'s own UI-scale transform. Without the portal, a menu
-  // opened from a field inside that modal positioned itself relative to
-  // the MODAL's box instead of the viewport, landing outside it. Rendering
-  // as a `.screen` (PipelinesModal.tsx's own usage, `animation: fade-in` —
-  // opacity only) never hit this, which is why it looked fine there.
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    e.stopPropagation(); // the dialog or screen behind must not close, too (lib/keyboard.ts)
+    if (e.key === 'Escape') closeAndReturnFocus();
+    else if (e.key === 'Tab') keepTabInside(e.nativeEvent, e.currentTarget);
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && visible.length > 0) {
+      e.preventDefault();
+      searchRef.current?.focus();
+      const next = (highlighted + (e.key === 'ArrowDown' ? 1 : -1) + visible.length) % visible.length;
+      setHighlighted(next);
+      showItem(next);
+    } else if (e.key === 'Enter' && e.target === searchRef.current && visible[highlighted]) { // on a tag, Enter presses the tag
+      e.preventDefault();
+      pick(visible[highlighted].id);
+    }
+  }
+
+  // In <body>: placed by window coordinates, which a dialog with a transform
+  // of its own (its opening animation) would shift.
   return createPortal(
-    <div
-      ref={menuRef}
-      className="context-menu pipeline-picker-menu"
-      id={idRef.current}
-      tabIndex={-1}
-      style={pos ? { left: pos.left, top: pos.top, visibility: 'visible' } : { visibility: 'hidden' }}
-      onKeyDown={(e) => {
-        // Stops Escape from also reaching keyboard.ts's document-level
-        // routing once it bubbles — that listener falls back to whichever
-        // isXOpen() check matches first (the screen/modal this picker was
-        // opened from), closing that entirely instead of just this menu.
-        e.stopPropagation();
-        if (e.key === 'Escape') closeAndReturnFocus();
-        else if (e.key === 'Tab') keepTabInside(e.nativeEvent, e.currentTarget);
-        // Enter takes the first match only from the search box. On a chip or
-        // an item it has to press that button, not pick a different snippet.
-        else if (e.key === 'Enter' && e.target instanceof HTMLInputElement && visible.length > 0) { e.preventDefault(); pick(visible[0].id); }
-      }}
-    >
-      {picker.items.length > 0 && (
+    <div ref={menuRef} className="context-menu picker" tabIndex={-1} style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden' }} onKeyDown={onKeyDown}>
+      {items.length > 0 && (
         <input
+          ref={searchRef}
           type="text"
-          className="field-input pipeline-picker-search"
-          placeholder="Search by name, tag, or command…"
-          aria-label="Search snippets"
+          role="combobox"
+          className="field-input"
+          placeholder={searchLabel}
+          aria-label={searchLabel}
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={visible[highlighted] ? `${listId}-${highlighted}` : undefined}
           autoComplete="off"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => filter.search(e.target.value)}
         />
       )}
-      {tags.length > 1 && (
-        <div className="pipeline-picker-tags no-scrollbar">
-          <button type="button" className={'pipeline-picker-tag-chip' + (activeTag === null ? ' active' : '')} aria-pressed={activeTag === null} onClick={() => setActiveTag(null)}>
-            All
-          </button>
-          {tags.map((tag) => (
+      <TagTabs {...filter} />
+      {visible.length === 0 ? (
+        <p className="picker-empty">{items.length === 0 ? picker.emptyLabel : 'No matches'}</p>
+      ) : (
+        <div className="picker-list" id={listId} role="listbox" aria-label={searchLabel} ref={listRef}>
+          {visible.map((item, i) => (
             <button
               type="button"
-              key={tag}
-              className={'pipeline-picker-tag-chip' + (activeTag === tag ? ' active' : '')}
-              aria-pressed={activeTag === tag}
-              onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+              key={item.id}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={item.id === currentId}
+              tabIndex={-1}
+              className="context-menu-item"
+              data-highlighted={i === highlighted ? '' : undefined}
+              onPointerMove={() => setHighlighted(i)}
+              onClick={() => pick(item.id)}
             >
-              {tag}
+              {item.state && <StateIcon state={item.state} size={15} />}
+              <span className="picker-item-name cut" data-tip-cut="">{item.label}</span>
+              {item.tag && <span className="picker-item-tag cut">{item.tag}</span>}
+              {item.id === currentId && <Check />}
             </button>
           ))}
         </div>
       )}
-      <div className="pipeline-picker-list no-scrollbar">
-        {picker.items.length === 0 ? (
-          <div className="context-menu-item">{picker.emptyLabel}</div>
-        ) : visible.length === 0 ? (
-          <div className="context-menu-item pipeline-picker-empty">No matches</div>
-        ) : (
-          visible.map((item) => (
-            <button type="button" key={item.id} className="context-menu-item" onClick={() => pick(item.id)}>
-              <span className="pipeline-picker-item-label">{item.label}</span>
-              {item.tag && <span className="pipeline-picker-item-tag">{item.tag}</span>}
-            </button>
-          ))
-        )}
-      </div>
     </div>,
     document.body
   );
@@ -213,56 +225,27 @@ interface SnippetMultiPickerListProps {
   emptyLabel?: string;
 }
 
-/** The inline, always-visible sibling of SnippetPickerMenu — same search box + tag chips, checkboxes instead of click-to-pick-and-close, no floating/positioning since it's meant to sit directly in a form (Groups' member checklist). */
-export function SnippetMultiPickerList({ items, selectedIds, onToggle, emptyLabel = 'No snippets yet — add some first.' }: SnippetMultiPickerListProps) {
-  const { query, setQuery, activeTag, setActiveTag, tags, visible } = useSnippetFilter(items);
-
+export function SnippetMultiPickerList({ items, selectedIds, onToggle, emptyLabel = 'No snippets yet. Add some first.' }: SnippetMultiPickerListProps) {
+  const filter = useFilter(items);
   return (
-    <div className="snippet-multi-picker">
+    <div className="picker-inline">
       {items.length > 5 && (
-        <input
-          type="text"
-          className="field-input pipeline-picker-search"
-          placeholder="Search by name, tag, or command…"
-          aria-label="Search snippets"
-          autoComplete="off"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+        <input type="text" className="field-input" placeholder={FIND_SNIPPET} aria-label={FIND_SNIPPET} autoComplete="off" value={filter.query} onChange={(e) => filter.search(e.target.value)} />
       )}
-      {tags.length > 1 && (
-        <div className="pipeline-picker-tags no-scrollbar">
-          <button type="button" className={'pipeline-picker-tag-chip' + (activeTag === null ? ' active' : '')} aria-pressed={activeTag === null} onClick={() => setActiveTag(null)}>
-            All
-          </button>
-          {tags.map((tag) => (
-            <button
-              type="button"
-              key={tag}
-              className={'pipeline-picker-tag-chip' + (activeTag === tag ? ' active' : '')}
-              aria-pressed={activeTag === tag}
-              onClick={() => setActiveTag(activeTag === tag ? null : tag)}
-            >
-              {tag}
-            </button>
+      <TagTabs {...filter} />
+      {filter.visible.length === 0 ? (
+        <p className="picker-empty">{items.length === 0 ? emptyLabel : 'No matches'}</p>
+      ) : (
+        <div className="picker-list">
+          {filter.visible.map((item) => (
+            <label className="checkbox-row picker-check" key={item.id}>
+              <input type="checkbox" checked={selectedIds.has(item.id)} onChange={() => onToggle(item.id)} />
+              <span className="picker-item-name cut" data-tip-cut="">{item.label}</span>
+              {item.tag && <span className="picker-item-tag cut">{item.tag}</span>}
+            </label>
           ))}
         </div>
       )}
-      <div className="group-snippet-checklist no-scrollbar">
-        {items.length === 0 ? (
-          <div className="variables-empty">{emptyLabel}</div>
-        ) : visible.length === 0 ? (
-          <div className="variables-empty">No matches.</div>
-        ) : (
-          visible.map((item) => (
-            <label className="group-checklist-row" key={item.id}>
-              <input type="checkbox" checked={selectedIds.has(item.id)} onChange={() => onToggle(item.id)} />
-              <span className="group-checklist-label">{item.label}</span>
-              {item.tag && <span className="group-checklist-tag">{item.tag}</span>}
-            </label>
-          ))
-        )}
-      </div>
     </div>
   );
 }
@@ -275,35 +258,40 @@ interface SnippetPickerFieldProps {
   label: string;
   placeholder?: string;
   emptyLabel?: string;
-  /** Shows a small clear (×) button next to Change… whenever a value is picked — for a field where "nothing picked" is itself a valid, meaningful state (EditorModal's optional run-before/run-after) rather than something the field always needs filled in (a file-watch trigger's target, a computed variable's source). Omit for the latter. */
+  /** Offers to clear it, where "none" is a valid choice. */
   clearable?: boolean;
   /** Marks the field as wrong; `describedBy` is the id of the message that says why. */
   invalid?: boolean;
   describedBy?: string;
 }
 
-/** A self-contained "pick exactly one snippet" field: a button showing the current pick (or a placeholder), opening the same searchable/taggable menu on click. Owns its own anchor/open state, so a call site just needs `value`/`onChange`. */
-export function SnippetPickerField({ value, onChange, snippets, label, placeholder = 'Pick a snippet…', emptyLabel = 'No snippets yet', clearable = false, invalid = false, describedBy }: SnippetPickerFieldProps) {
+export function SnippetPickerField({ value, onChange, snippets, label, placeholder = 'Choose a snippet', emptyLabel = 'No snippets yet', clearable = false, invalid = false, describedBy }: SnippetPickerFieldProps) {
   const [picker, setPicker] = useState<SnippetPickerState | null>(null);
   const current = snippets.find((s) => s.id === value);
+  const canClear = clearable && current !== undefined;
 
   return (
-    <div className="snippet-picker-field-wrap">
+    <div className={canClear ? 'snippet-picker-field clearable' : 'snippet-picker-field'}>
       <button
         type="button"
-        className="btn btn-small snippet-picker-field-btn"
+        className="field-input select-trigger snippet-picker-field-btn"
+        data-state={picker ? 'open' : undefined}
         aria-label={`${label}: ${current ? current.name : placeholder}`}
+        aria-haspopup="listbox"
+        aria-expanded={picker !== null}
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? describedBy : undefined}
-        onClick={(e) => setPicker({ anchor: e.currentTarget.getBoundingClientRect(), items: snippetPickerItems(snippets), emptyLabel, onPick: onChange })}
+        onClick={(e) => setPicker(picker ? null : { anchor: e.currentTarget.getBoundingClientRect(), items: snippetPickerItems(snippets), emptyLabel, currentId: value, onPick: onChange })}
       >
-        <span className="snippet-picker-field-value">{current ? <>{snippetIcon(current)} {current.name}</> : placeholder}</span>
-        <Pencil size={12} />
+        <span className={current ? 'snippet-picker-field-value' : 'snippet-picker-field-value field-placeholder'} data-tip-cut="">
+          {current ? [current.icon, current.name].filter(Boolean).join(' ') : placeholder}
+        </span>
+        <ChevronDown />
       </button>
-      {clearable && current && (
-        <button type="button" className="btn btn-ghost snippet-picker-field-clear" title="Clear" aria-label={`${label}: clear`} onClick={() => onChange('')}>
-          ×
-        </button>
+      {canClear && (
+        <IconButton label={`${label}: clear`} hint="Clear" className="snippet-picker-field-clear" onClick={() => onChange('')}>
+          <X />
+        </IconButton>
       )}
       {picker && <SnippetPickerMenu picker={picker} onClose={() => setPicker(null)} />}
     </div>

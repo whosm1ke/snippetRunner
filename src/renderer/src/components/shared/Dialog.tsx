@@ -26,6 +26,8 @@ interface DialogProps {
   labelledBy?: string;
   /** Its name when nothing on screen says it. */
   label?: string;
+  /** id of the text a screen reader reads out with the name: the question of a confirmation. */
+  describedBy?: string;
   /** The user clicked outside. The caller decides whether that closes it. */
   onRequestClose: () => void;
   className?: string;
@@ -37,14 +39,14 @@ interface DialogProps {
   children: ReactNode;
 }
 
-export function Dialog({ labelledBy, label, onRequestClose, className = 'modal', overlayClassName = 'modal-overlay', role = 'dialog', initialFocus, returnToSearch, onEscape, children }: DialogProps) {
+export function Dialog({ labelledBy, label, describedBy, onRequestClose, className = 'modal', overlayClassName = 'modal-overlay', role = 'dialog', initialFocus, returnToSearch, onEscape, children }: DialogProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const overlay = useOverlayPress(onRequestClose);
   useDialogFocus(boxRef, { initialFocus, returnToSearch, onEscape });
   return (
     <div className={overlayClassName} {...overlay}>
       {/* tabIndex -1: a click on plain text inside keeps focus in the dialog instead of dropping it on <body> */}
-      <div ref={boxRef} className={className} role={role} aria-modal="true" aria-labelledby={labelledBy} aria-label={label} tabIndex={-1}>
+      <div ref={boxRef} className={className} role={role} aria-modal="true" aria-labelledby={labelledBy} aria-label={label} aria-describedby={describedBy} tabIndex={-1}>
         {children}
       </div>
     </div>

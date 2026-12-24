@@ -1,8 +1,5 @@
-// DetailsRow.tsx — the label/value row DetailsModal.tsx (a snippet's Details
-// panel) and GroupDetailsModal.tsx (a group's own equivalent) both use for
-// their read-only info list. Pulled out once two modals needed the exact
-// same six lines rather than a second copy — see style.css's `.details-row`
-// section for the (already fully generic, not snippet-specific) styling.
+// DetailsRow.tsx — one label and its value in the details of a snippet or a
+// group.
 import type { ReactNode } from 'react';
 
 export function DetailsRow({ label, children }: { label: string; children: ReactNode }) {
