@@ -122,18 +122,6 @@ export function escapeHtml(str: unknown): string {
   return String(str).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
 }
 
-export function prettyMaybeJson(text: string): string {
-  const t = text.trim();
-  if (!t) return text;
-  const looksJson = (t[0] === '{' && t[t.length - 1] === '}') || (t[0] === '[' && t[t.length - 1] === ']');
-  if (!looksJson) return text;
-  try {
-    return JSON.stringify(JSON.parse(t), null, 2);
-  } catch {
-    return text;
-  }
-}
-
 /**
  * Detects a cycle in the combined runBefore/runAfterThis precedence graph.
  * Both fields point from a snippet to another one it has a fixed run-order

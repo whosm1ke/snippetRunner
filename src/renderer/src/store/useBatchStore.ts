@@ -7,7 +7,8 @@
 // batch-runner.js's DOM-handle functions before; see that file).
 import { create } from 'zustand';
 import type { Snippet, RunResult } from '@shared/types';
-import { newId, prettyMaybeJson, runnableTextOf, extractPlaceholders, substituteAll } from '../lib/utils';
+import { prettyMaybeJson } from '../lib/prettyJson';
+import { newId, runnableTextOf, extractPlaceholders, substituteAll } from '../lib/utils';
 import { emitBatchModalClosed } from '../lib/events';
 import { state as legacyState } from '../../modules/state';
 
