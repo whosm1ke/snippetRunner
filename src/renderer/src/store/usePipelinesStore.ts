@@ -53,7 +53,7 @@ function reportAndThrow(message: string, id: string): never {
 
 /** Rejects instead of answering with an empty list when the file can't be read — an empty list on screen could be saved over the real one. */
 async function readPipelines(): Promise<Pipeline[]> {
-  return window.electronAPI.getPipelines().catch((err) => reportAndThrow(`Could not read your pipelines: ${errorText(err)}`, 'storage-read-pipelines.json'));
+  return window.electronAPI.getPipelines().catch((err) => reportAndThrow(errorText(err), 'storage-read-pipelines.json'));
 }
 
 export async function openPipelines(): Promise<void> {
@@ -125,6 +125,6 @@ export function setPipelines(pipelines: Pipeline[]): void {
 }
 
 export async function savePipelinesList(pipelines: Pipeline[]): Promise<void> {
-  const saved = await window.electronAPI.savePipelines(pipelines).catch((err) => reportAndThrow(`Your pipelines were not saved: ${errorText(err)}`, 'storage-write-pipelines.json'));
+  const saved = await window.electronAPI.savePipelines(pipelines).catch((err) => reportAndThrow(`Your pipelines were not saved. ${errorText(err)}`, 'storage-write-pipelines.json'));
   useStore.setState({ pipelines: saved });
 }

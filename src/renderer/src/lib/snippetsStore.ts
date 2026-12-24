@@ -96,7 +96,7 @@ export async function persistSnippets({ silent = false }: { silent?: boolean } =
   } catch (err) {
     console.error('Could not save snippets:', err);
     if (seq === saveSeq) undoUnsavedChange();
-    const message = `Your change was not saved: ${errorText(err)}`;
+    const message = `Your change was not saved. ${errorText(err)}`;
     showToast(message, 'error', undefined, undefined, { id: SAVE_ERROR_TOAST });
     throw new ReportedError(message);
   } finally {

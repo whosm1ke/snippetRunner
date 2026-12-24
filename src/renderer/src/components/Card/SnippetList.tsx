@@ -43,7 +43,7 @@ dom.emptyStateRetry.addEventListener('click', () => void loadSnippets());
 
 /** What to say instead of the list when it is empty — "nothing matches" is wrong, and alarming, when the library couldn't be read. */
 function emptyMessage(): string {
-  if (state.snippetsStatus === 'failed') return `Your snippets could not be read: ${state.snippetsError} Nothing has been changed or deleted.`;
+  if (state.snippetsStatus === 'failed') return `Your snippets could not be read. ${state.snippetsError}`;
   if (state.snippets.length === 0) return 'No snippets yet. Press + (Ctrl+N) to add the first one.';
   return 'No snippets match your search.';
 }

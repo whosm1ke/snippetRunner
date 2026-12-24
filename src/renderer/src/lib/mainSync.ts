@@ -52,7 +52,7 @@ async function tryRead(file: string, read: () => Promise<void>): Promise<void> {
     dismissToast(`storage-read-${file}`);
   } catch (err) {
     console.error(`Could not read ${file}:`, err);
-    reportStorageError({ file, operation: 'read', message: `Could not read ${file}: ${errorText(err)}` });
+    reportStorageError({ file, operation: 'read', message: errorText(err) });
   }
 }
 
