@@ -2,10 +2,9 @@
 // Ported from modules/settings-modal.js. Appearance fields now come from
 // useUiStore.ts (a real Zustand store — see that file's header comment on
 // why this was deferred to here rather than done alongside appearance.ts
-// in Phase 6: Settings is this data's one and only writer). Hotkey capture
-// is local component state, refreshed each time the modal opens, same as
-// the original's openSettings().
-import { useEffect, useRef, useState } from 'react';
+// in Phase 6: Settings is this data's one and only writer). The hotkey
+// recorder is its own component, HotkeyField.tsx.
+import { useEffect, useState } from 'react';
 import { ArrowLeft, Copy, Check, RefreshCw, Trash2, BookMarked, FolderOpen, Palette, SlidersHorizontal, Webhook, Database, HelpCircle } from 'lucide-react';
 import type { TriggerConfig, Library, WatchTrigger, Snippet } from '@shared/types';
 import { ThemedSelect } from '../shared/ThemedSelect';
@@ -21,6 +20,7 @@ import { emitSnippetsChanged } from '../../lib/events';
 import { openVariables } from '../../store/useVariablesStore';
 import { timeAgo } from '../../lib/utils';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
+import { HotkeyField } from './HotkeyField';
 
 const ACCENT_PRESETS = ['#6e8bff', '#8a63f2', '#ff6bcb', '#ff6b6b', '#f5a623', '#e0c341', '#4bd08b', '#3fc7c7'];
 
@@ -104,85 +104,11 @@ function AppearanceSection() {
 
 function BehaviorSection() {
   const ui = useUiStore();
-  const [hotkeyValue, setHotkeyValue] = useState('');
-  const [hotkeyStatus, setHotkeyStatus] = useState('');
-  const [capturing, setCapturing] = useState(false);
-  const capturedRef = useRef('');
-
-  useEffect(() => {
-    window.electronAPI.getHotkey().then((hk) => {
-      setHotkeyValue(hk.active || hk.saved || '');
-      setHotkeyStatus(hk.active ? '' : 'No hotkey is currently active — try setting one below.');
-    });
-  }, []);
-
-  function startCapture() {
-    setCapturing(true);
-    capturedRef.current = '';
-    setHotkeyValue('Press a shortcut…');
-    setHotkeyStatus('');
-  }
-
-  function onKeyDown(e: React.KeyboardEvent) {
-    if (!capturing) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.key === 'Escape') {
-      setCapturing(false);
-      setHotkeyValue(capturedRef.current || '');
-      return;
-    }
-    if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
-    const parts: string[] = [];
-    if (e.ctrlKey) parts.push('Control');
-    if (e.altKey) parts.push('Alt');
-    if (e.shiftKey) parts.push('Shift');
-    if (e.metaKey) parts.push('Super');
-    let key = e.key;
-    if (key === ' ') key = 'Space';
-    else if (key.length === 1) key = key.toUpperCase();
-    parts.push(key);
-    capturedRef.current = parts.join('+');
-    setHotkeyValue(capturedRef.current);
-    setCapturing(false);
-  }
-
-  async function saveHotkey() {
-    if (!capturedRef.current) {
-      setHotkeyStatus('Click the field and press a shortcut first.');
-      return;
-    }
-    const res = await window.electronAPI.setHotkey(capturedRef.current);
-    if (res.ok) {
-      setHotkeyStatus(`Saved — ${res.active} now toggles the launcher.`);
-    } else {
-      setHotkeyStatus(res.error || 'Could not save that shortcut.');
-      setHotkeyValue(res.active || '');
-    }
-  }
-
   return (
     <div className="settings-section">
       <div className="settings-section-title">Behavior</div>
 
-      <label className="field-label" htmlFor="hotkeyInput">Global hotkey</label>
-      <div className="hotkey-row">
-        <input
-          type="text"
-          id="hotkeyInput"
-          className={'field-input hotkey-input' + (capturing ? ' capturing' : '')}
-          readOnly
-          placeholder="Click, then press a shortcut…"
-          value={hotkeyValue}
-          onClick={startCapture}
-          onKeyDown={onKeyDown}
-          onBlur={() => setCapturing(false)}
-        />
-        <button type="button" className="btn btn-small" onClick={saveHotkey}>
-          Save
-        </button>
-      </div>
-      <p className="field-hint">{hotkeyStatus}</p>
+      <HotkeyField />
 
       <label className="checkbox-row" htmlFor="soundToggle">
         <input
