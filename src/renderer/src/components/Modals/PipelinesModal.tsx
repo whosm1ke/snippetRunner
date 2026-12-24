@@ -219,7 +219,7 @@ function Inspector({
   setSelection: (s: Selection) => void;
   openPicker: (anchor: HTMLElement, items: PickerItem[], emptyLabel: string, onPick: (id: string) => void) => void;
 }) {
-  if (!selection) return null;
+  if (!selection || selection.type === 'nodes') return null; // several steps selected: nothing here applies to all of them
   const snippets = state.snippets as Snippet[];
   const groups = state.groups as Group[];
 

@@ -69,11 +69,11 @@ function heightFor(kind: NodeKind): number {
   return kind === 'step' ? NODE_HEIGHT : SMALL_NODE_HEIGHT;
 }
 
-export function toFlowNode(n: PipelineNode, selectedId: string | null): FlowNode {
+export function toFlowNode(n: PipelineNode, selected: boolean): FlowNode {
   const base = {
     id: n.id,
     position: { x: n.x, y: n.y },
-    selected: n.id === selectedId,
+    selected,
     // Declaring a fixed size up front lets React Flow skip its own
     // ResizeObserver-based auto-measurement pass for this node — see
     // `measured`'s own comment below for why that matters. Must match

@@ -63,7 +63,14 @@ const FIT_VIEW_OPTIONS = { padding: 0.3, maxZoom: 1 };
 const PRO_OPTIONS = { hideAttribution: true };
 const DELETE_KEYS = ['Delete', 'Backspace'];
 
-export type Selection = { type: 'node' | 'edge'; id: string } | null;
+/** `nodes` is two or more steps selected together (Shift+drag, Ctrl+click) — to move or delete them as one; the Inspector shows only a single step or connection. */
+export type Selection = { type: 'node' | 'edge'; id: string } | { type: 'nodes'; ids: string[] } | null;
+
+/** While a rubber band is being dragged even a single caught step counts as `nodes`: showing its Inspector halfway would narrow the canvas under the pointer. */
+function selectionOf(ids: string[], rubberBand: boolean): Selection {
+  if (ids.length === 0) return null;
+  return ids.length === 1 && !rubberBand ? { type: 'node', id: ids[0] } : { type: 'nodes', ids };
+}
 
 interface PipelineCanvasProps {
   nodes: PipelineNode[];
@@ -90,7 +97,10 @@ function FitViewOnSignal({ signal }: { signal: number }) {
 }
 
 export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdgesChange, onSelectionChange, fitViewSignal }: PipelineCanvasProps) {
-  const selectedNodeId = selection?.type === 'node' ? selection.id : null;
+  const selectedNodeIds = useMemo(
+    () => new Set(selection?.type === 'node' ? [selection.id] : selection?.type === 'nodes' ? selection.ids : []),
+    [selection]
+  );
   const selectedEdgeId = selection?.type === 'edge' ? selection.id : null;
 
   // Per-node cache, keyed by id: reuses the exact same FlowNode object
@@ -112,18 +122,18 @@ export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdges
     const cache = nodeCacheRef.current;
     const next = new Map<string, { source: PipelineNode; selected: boolean; result: FlowNode }>();
     const result = nodes.map((n) => {
-      const selected = n.id === selectedNodeId;
+      const selected = selectedNodeIds.has(n.id);
       const cached = cache.get(n.id);
       const entry =
         cached && cached.source === n && cached.selected === selected
           ? cached
-          : { source: n, selected, result: toFlowNode(n, selectedNodeId) };
+          : { source: n, selected, result: toFlowNode(n, selected) };
       next.set(n.id, entry);
       return entry.result;
     });
     nodeCacheRef.current = next; // drop entries for any node that's been removed
     return result;
-  }, [nodes, selectedNodeId]);
+  }, [nodes, selectedNodeIds]);
   const flowEdges: ConditionEdge[] = useMemo(
     () =>
       edges.map((e) =>
@@ -156,6 +166,12 @@ export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdges
   // onNodesChange/onEdgesChange repeatedly per animation frame), spiraled
   // into "Maximum update depth exceeded" (React error #185) — confirmed via
   // this rewrite's own testing.
+  const rubberBandRef = useRef(false);
+  const handleSelectionStart = useCallback(() => { rubberBandRef.current = true; }, []);
+  const handleSelectionEnd = useCallback(() => {
+    rubberBandRef.current = false;
+    onSelectionChange(selectionOf([...selectedNodeIds], false));
+  }, [selectedNodeIds, onSelectionChange]);
   const handleNodesChange = useCallback(
     (changes: NodeChange<FlowNode>[]) => {
       const prevById = new Map(flowNodes.map((n) => [n.id, n]));
@@ -166,9 +182,8 @@ export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdges
       // Clicking a node (or the empty pane, or a rubber-band drag-select)
       // dispatches its selection change through exactly this `onNodesChange`
       // callback as `type: 'select'` entries — NOT through <ReactFlow>'s own
-      // `onSelectionChange` prop (handleSelectionChange, below), which can
-      // never observe a real before/after delta on a fully controlled
-      // canvas like this one: the `onNodesChange` call just above already
+      // `onSelectionChange` prop, which can never observe a real
+      // before/after delta on a fully controlled canvas like this one: the `onNodesChange` call just above already
       // triggers a re-render that hands React Flow a fresh `nodes` prop
       // whose `selected` flags are re-derived from THIS app's own
       // `selection` state (toFlowNode's `selected: n.id === selectedId`) —
@@ -184,14 +199,18 @@ export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdges
       // Deriving the new selection from `updated` here instead sidesteps
       // that reconciliation race entirely.
       if (changes.some((c) => c.type === 'select')) {
-        const selectedNow = updated.filter((n) => n.selected);
-        onSelectionChange(selectedNow.length === 1 ? { type: 'node', id: selectedNow[0].id } : null);
+        onSelectionChange(selectionOf(updated.filter((n) => n.selected).map((n) => n.id), rubberBandRef.current));
       }
     },
     [flowNodes, nodes, onNodesChange, onSelectionChange]
   );
+  // Edge selection doesn't come from here: a rubber-band drag also reports
+  // every connection between the nodes it caught. handleEdgeClick and
+  // handlePaneClick below are the two gestures that change it.
   const handleEdgesChange = useCallback(
-    (changes: EdgeChange<ConditionEdge>[]) => {
+    (allChanges: EdgeChange<ConditionEdge>[]) => {
+      const changes = allChanges.filter((c) => c.type !== 'select');
+      if (changes.length === 0) return;
       const prevById = new Map(flowEdges.map((e) => [e.id, e]));
       const sourceById = new Map(edges.map((e) => [e.id, e]));
       const updated = applyEdgeChanges<ConditionEdge>(changes, flowEdges);
@@ -208,7 +227,7 @@ export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdges
     (deleted: FlowNode[]) => {
       const removedIds = new Set(deleted.map((n) => n.id));
       onEdgesChange(edges.filter((e) => !removedIds.has(e.from) && !removedIds.has(e.to)));
-      if (selection?.type === 'node' && removedIds.has(selection.id)) onSelectionChange(null);
+      if (selection?.type === 'nodes' || (selection?.type === 'node' && removedIds.has(selection.id))) onSelectionChange(null);
     },
     [edges, onEdgesChange, selection, onSelectionChange]
   );
@@ -252,34 +271,16 @@ export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdges
     [edges, onEdgesChange]
   );
 
-  // Every one of these MUST stay referentially stable across renders where
-  // its own inputs haven't changed — React Flow's internal SelectionListener
-  // re-runs an effect keyed on this exact prop's identity (among others),
-  // so an inline arrow function here (a fresh reference every render) reruns
-  // that effect every render too, which calls back into this component,
-  // which renders again, forever ("Maximum update depth exceeded", React
-  // error #185, hit while first building this — see also toFlowNode()'s
-  // width/height comment for the other half of that same bug).
-  // A backstop, not the primary mechanism — see handleNodesChange's own
-  // comment for why a plain node click has to be handled there instead.
-  // Kept wired for whatever this DOES still reliably fire for (e.g. a
-  // rubber-band drag-select ending), so it stays a defensive no-op rather
-  // than dead code.
-  const handleSelectionChange = useCallback(
-    ({ nodes: selNodes, edges: selEdges }: { nodes: FlowNode[]; edges: ConditionEdge[] }) => {
-      if (selNodes.length === 1 && selEdges.length === 0) onSelectionChange({ type: 'node', id: selNodes[0].id });
-      else if (selEdges.length === 1 && selNodes.length === 0) onSelectionChange({ type: 'edge', id: selEdges[0].id });
-      else onSelectionChange(null);
-    },
-    [onSelectionChange]
-  );
+  // The line itself; its label has its own click handler (PipelineConditionEdge.tsx).
+  const handleEdgeClick = useCallback((_e: React.MouseEvent, edge: ConditionEdge) => onSelectionChange({ type: 'edge', id: edge.id }), [onSelectionChange]);
+  const handlePaneClick = useCallback(() => onSelectionChange(null), [onSelectionChange]);
 
   const handleNodeContextMenu = useCallback(
     (e: React.MouseEvent, node: FlowNode) => {
       e.preventDefault();
       onNodesChange(nodes.filter((n) => n.id !== node.id));
       onEdgesChange(edges.filter((x) => x.from !== node.id && x.to !== node.id));
-      if (selection?.id === node.id) onSelectionChange(null);
+      if (selection?.type === 'nodes' || selection?.id === node.id) onSelectionChange(null);
     },
     [nodes, edges, selection, onNodesChange, onEdgesChange, onSelectionChange]
   );
@@ -297,7 +298,10 @@ export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdges
         onConnect={handleConnect}
         onReconnect={handleReconnect}
         isValidConnection={isValidConnection}
-        onSelectionChange={handleSelectionChange}
+        onEdgeClick={handleEdgeClick}
+        onPaneClick={handlePaneClick}
+        onSelectionStart={handleSelectionStart}
+        onSelectionEnd={handleSelectionEnd}
         onNodeContextMenu={handleNodeContextMenu}
         deleteKeyCode={DELETE_KEYS}
         // React Flow's default (true) re-centers the viewport the instant a
