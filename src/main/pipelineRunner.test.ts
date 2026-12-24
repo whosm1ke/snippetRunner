@@ -4,7 +4,7 @@ import path from 'node:path';
 import { app } from 'electron';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runScheduledPipeline } from './pipelineRunner';
-import { sanitizePipeline } from './storage/pipelines';
+import { sanitizePipeline, writePipelines } from './storage/pipelines';
 import { readSnippets, writeSnippets } from './storage/snippets';
 import { readVariables, writeVariables } from './storage/variables';
 import { readHistory } from './storage/history';
@@ -47,6 +47,27 @@ describe('runScheduledPipeline', () => {
     await runScheduledPipeline(pipeline(['make', 'use'], [['make', 'use']]));
     expect(written()).toBe('NEW');
     expect(readVariables()[0].value).toBe('NEW');
+  });
+
+  it('a sub-pipeline in which nothing ran is skipped, not a success for the steps after it', async () => {
+    writeSnippets([
+      { id: 'needs', name: 'needs', shell: 'node', command: '{{nowhere}}' },
+      { id: 'deploy', name: 'deploy', shell: 'node', command: append('DEPLOY') },
+      { id: 'ok', name: 'ok', shell: 'node', command: append('OK ') },
+    ]);
+    const sub = (id: string, snippetId: string) => ({ id, name: id, nodes: [{ id: 'n', kind: 'step', snippetId }] });
+    writePipelines([sub('nothing', 'needs'), sub('something', 'ok')]);
+    const parent = (subPipelineId: string) =>
+      sanitizePipeline({
+        id: 'p',
+        name: 'P',
+        nodes: [{ id: 'sub', kind: 'pipeline', subPipelineId }, { id: 'after', kind: 'step', snippetId: 'deploy' }],
+        edges: [{ from: 'sub', to: 'after', condition: 'always' }],
+      });
+    await runScheduledPipeline(parent('nothing'));
+    expect(written()).toBe('');
+    await runScheduledPipeline(parent('something'));
+    expect(written()).toBe('OK DEPLOY');
   });
 
   it('counts runs without overwriting what was saved while it was running', async () => {

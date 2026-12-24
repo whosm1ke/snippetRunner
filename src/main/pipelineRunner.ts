@@ -60,6 +60,9 @@ async function runPipelineUnattended(
       const sub = readPipelines().find((p) => p.id === node.subPipelineId);
       if (!sub || visitedPipelineIds.has(sub.id)) return { kind: 'skipped' };
       const subStats = await runPipelineUnattended(sub, new Set([...visitedPipelineIds, sub.id]), paramValues);
+      // Nothing ran, so there is no success to report — calling it one would
+      // let "on success" steps (a deploy, say) go ahead on the strength of it.
+      if (subStats.ran === 0) return { kind: 'skipped' };
       return { kind: 'ran', result: { code: subStats.success ? 0 : 1, stdout: '', stderr: '' } };
     }
 
