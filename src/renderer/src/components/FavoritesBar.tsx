@@ -9,7 +9,7 @@ import { wheelSideways } from '../lib/wheelSideways';
 import { useSnippetsVersion, bumpSnippetsVersion } from '../store/useSnippetsVersion';
 import { state } from '../../modules/state';
 import { dom } from '../../modules/dom';
-import { refresh } from './Card/SnippetList';
+import { refresh } from '../lib/listView';
 
 function runFromFavorites(snippet: Snippet): void {
   if (!state.filtered.includes(snippet)) {

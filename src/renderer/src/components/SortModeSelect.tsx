@@ -12,7 +12,7 @@
 import { useState } from 'react';
 import { ThemedSelect } from './shared/ThemedSelect';
 import { state } from '../../modules/state';
-import { refresh } from './Card/SnippetList';
+import { refresh } from '../lib/listView';
 import type { SortMode } from '../lib/snippetsStore';
 
 const SORT_OPTIONS: { value: SortMode; label: string }[] = [

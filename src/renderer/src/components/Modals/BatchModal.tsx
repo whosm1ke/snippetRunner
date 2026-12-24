@@ -24,7 +24,7 @@ import { persistSnippets } from '../../lib/snippetsStore';
 import { BATCH_TITLE, useBatchStore, closeBatchModal, showResultsView, setBatchMode, setBatchStopOnError, setBatchOrder, runBatchList, type BatchMode } from '../../store/useBatchStore';
 import { state } from '../../../modules/state';
 import { dom } from '../../../modules/dom';
-import { refresh } from '../Card/SnippetList';
+import { refresh } from '../../lib/listView';
 import { Dialog } from '../shared/Dialog';
 import { RunResults } from './RunResults';
 import { ValuesDialog } from './ValuesDialog';

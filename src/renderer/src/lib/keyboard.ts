@@ -15,7 +15,9 @@ import { openModal } from '../store/useEditorStore';
 import { openHistory } from '../store/useHistoryStore';
 import { openCommandPalette } from '../store/useCommandPaletteStore';
 import { bumpSnippetsVersion } from '../store/useSnippetsVersion';
-import { duplicateSnippet, togglePin } from './snippetsStore';
+import { scrollToSelected } from './listView';
+import { duplicateWithToast } from './snippetCommands';
+import { togglePin } from './snippetsStore';
 
 // Every menu, dropdown list and picker, by role — plus this app's own class
 // names for the ones that are menus in looks only.
@@ -30,8 +32,7 @@ function moveSelection(delta: number): void {
   if (count === 0) return;
   state.selectedIndex = (state.selectedIndex + delta + count) % count;
   bumpSnippetsVersion();
-  // The next frame: only then is the row open, and as tall as it is going to be.
-  requestAnimationFrame(() => dom.snippetList.querySelector(`.card[data-index="${state.selectedIndex}"]`)?.scrollIntoView({ block: 'nearest' }));
+  scrollToSelected();
 }
 
 // Before anything reacts to the key: by the time it reaches the listener
@@ -86,7 +87,7 @@ document.addEventListener('keydown', (e) => {
     case 'd':
       if (inSearch || inOtherField || !selected) return;
       e.preventDefault();
-      void duplicateSnippet(selected.id);
+      void duplicateWithToast(selected);
       return;
     case 'p':
       if (!selected) return;

@@ -7,7 +7,7 @@
 // header control as those.
 import { dom } from './dom';
 import { state } from './state';
-import { refresh } from '../src/components/Card/SnippetList';
+import { refresh } from '../src/lib/listView';
 import { onSnippetsChanged } from '../src/lib/events';
 import { openBatchConfig } from '../src/store/useBatchStore';
 

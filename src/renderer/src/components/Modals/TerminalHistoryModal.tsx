@@ -6,6 +6,7 @@ import { Search, SquareTerminal, X } from 'lucide-react';
 import type { HistorySource, Snippet } from '@shared/types';
 import { errorText } from '../../lib/errors';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
+import { showSnippet } from '../../lib/listView';
 import { showToast } from '../../lib/toast';
 import { newId } from '../../lib/utils';
 import { openModal } from '../../store/useEditorStore';
@@ -132,6 +133,7 @@ export function TerminalHistoryModal() {
     await changeSnippets((list) => [...list, snippet]);
     showToast(`Created “${finalName}”`, 'success');
     closeTerminalHistory();
+    showSnippet(snippet.id);
     if (openInEditor) openModal(snippet);
   }
 

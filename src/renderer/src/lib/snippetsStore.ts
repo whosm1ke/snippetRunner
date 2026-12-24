@@ -231,10 +231,10 @@ export function copyOfSnippet(source: Snippet, now: Date): Snippet {
 export async function duplicateSnippet(id: string): Promise<Snippet | null> {
   const index = state.snippets.findIndex((s) => s.id === id);
   if (index < 0) return null;
-  const source = state.snippets[index];
-  state.snippets.splice(index + 1, 0, copyOfSnippet(source, new Date()));
+  const copy = copyOfSnippet(state.snippets[index], new Date());
+  state.snippets.splice(index + 1, 0, copy);
   await persistSnippets();
-  return source;
+  return copy;
 }
 
 /** Removes a snippet and persists; returns {removed, index} so the caller can offer Undo. */

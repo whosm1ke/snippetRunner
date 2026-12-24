@@ -8,7 +8,7 @@ import { applyAppearance } from './src/lib/appearance';
 import { startMainSync } from './src/lib/mainSync';
 import { ReportedError } from './src/lib/errors';
 import { isAnySurfaceOpen } from './src/lib/surfaces';
-import { clearSearch, refresh } from './src/components/Card/SnippetList';
+import { clearSearch, refresh } from './src/lib/listView';
 import { openHistory } from './src/store/useHistoryStore';
 import { openModal } from './src/store/useEditorStore';
 import { showToast } from './src/lib/toast';

@@ -21,29 +21,13 @@ import { EmptyState } from '../shared/EmptyState';
 import { useSnippetsVersion, bumpSnippetsVersion } from '../../store/useSnippetsVersion';
 import { dom } from '../../../modules/dom';
 import { state } from '../../../modules/state';
-import { onSnippetsChanged, onGroupsChanged } from '../../lib/events';
+import { clearSearch, refresh } from '../../lib/listView';
 import { closestRow, nextRow } from '../../lib/rowDrag';
-import { applyFilter, isReorderable, loadSnippets, moveSnippet } from '../../lib/snippetsStore';
+import { isReorderable, loadSnippets, moveSnippet } from '../../lib/snippetsStore';
 import { openBatchConfig } from '../../store/useBatchStore';
 import { openModal } from '../../store/useEditorStore';
 import { openTerminalHistory } from '../../store/useTerminalHistoryStore';
 import { useUiStore } from '../../store/useUiStore';
-
-/** Recomputes state.filtered from the current search text and filters, then redraws. */
-export function refresh(): void {
-  applyFilter(dom.searchInput.value);
-  dom.clearSearchBtn.hidden = dom.searchInput.value === '';
-  bumpSnippetsVersion();
-}
-
-onSnippetsChanged(refresh);
-onGroupsChanged(refresh);
-
-export function clearSearch(): void {
-  dom.searchInput.value = '';
-  dom.searchInput.focus();
-  refresh();
-}
 
 function NothingToShow() {
   if (state.snippetsStatus === 'failed') {
@@ -62,6 +46,19 @@ function NothingToShow() {
     );
   }
   const query = dom.searchInput.value.trim();
+  const elsewhere = state.found.length;
+  if (elsewhere > 0) {
+    return (
+      <EmptyState
+        icon={<Search size={26} />}
+        title={`Nothing in “${state.activeTag}” matches “${query}”`}
+        text={elsewhere === 1 ? '1 snippet with another tag does.' : `${elsewhere} snippets with other tags do.`}
+      >
+        <button type="button" className="btn btn-outline" onClick={clearSearch}><X /><span>Clear search</span></button>
+        <button type="button" className="btn btn-primary" onClick={() => { state.activeTag = null; dom.searchInput.focus(); refresh(); }}><Search /><span>{elsewhere === 1 ? 'Show it' : 'Show them'}</span></button>
+      </EmptyState>
+    );
+  }
   return (
     <EmptyState
       icon={<Search size={26} />}

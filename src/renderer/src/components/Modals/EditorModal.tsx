@@ -12,6 +12,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, BookMarked } from 'lucide-react';
 import type { Snippet } from '@shared/types';
 import { newId } from '../../lib/utils';
+import { showSnippet } from '../../lib/listView';
 import { showToast } from '../../lib/toast';
 import { DiscardChangesDialog } from '../shared/ConfirmDialog';
 import { Dialog } from '../shared/Dialog';
@@ -24,6 +25,9 @@ import { FormSchema, emptyForm, formFromSnippet, ownChainLoop, snippetFieldsFrom
 import { FOLDED_SECTIONS, unsavedText, type FoldedSection } from './editorFormSummary';
 import { ChainSection, ChecksSection, CommandSection, ExtrasSection, NameSection, RunSection, ScheduleSection, ServerSection } from './editorFormSections';
 
+/** The tag the list is filtered by, spelled as in the snippets. */
+const shownTag = () => state.snippets.find((s) => s.tag.toLowerCase() === state.activeTag)?.tag;
+
 const shorten = (name: string) => (name.length > 40 ? `${name.slice(0, 39)}…` : name);
 
 /** The form itself. Mounted only while the editor is open and keyed by snippet, so every field starts from the snippet it's for. */
@@ -33,7 +37,7 @@ function EditorForm({ editingId }: { editingId: string | null }) {
   const editingSnippet = editingId ? snippets.find((s) => s.id === editingId) ?? null : null;
   const others = snippets.filter((s) => s.id !== editingId);
 
-  const [start] = useState<FormValues>(() => (editingSnippet ? formFromSnippet(editingSnippet, others) : emptyForm()));
+  const [start] = useState<FormValues>(() => (editingSnippet ? formFromSnippet(editingSnippet, others) : emptyForm(shownTag())));
   const form = useForm<FormValues>({ resolver: zodResolver(FormSchema), defaultValues: start, shouldFocusError: false });
   const { control, getValues, handleSubmit, setError } = form;
   const shell = useWatch({ control, name: 'shell' });
@@ -76,7 +80,9 @@ function EditorForm({ editingId }: { editingId: string | null }) {
       );
       // A library sync can remove the snippet while it's open in here.
       if (editingId && !existing) showToast(`“${name}” had been removed meanwhile, so it was saved as a new snippet`);
+      else showToast(`Saved “${name}”`, 'success');
       closeEditorNow();
+      if (!existing) showSnippet(id);
     });
   };
 

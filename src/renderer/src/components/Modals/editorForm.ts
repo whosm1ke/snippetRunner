@@ -145,9 +145,10 @@ export const FormSchema = FormShape.superRefine((data, ctx) => {
   }
 });
 
-export function emptyForm(): FormValues {
+/** `tag` is the one the list is showing: a snippet made there belongs there. */
+export function emptyForm(tag = ''): FormValues {
   return {
-    icon: '', name: '', tag: '', cwd: '', shell: 'powershell', elevated: false, notes: '',
+    icon: '', name: '', tag, cwd: '', shell: 'powershell', elevated: false, notes: '',
     multiStep: false, steps: [{ value: '' }, { value: '' }], stopOnStepError: false, command: '',
     background: false, autoRestart: false,
     stdinEnabled: false, stdin: '',

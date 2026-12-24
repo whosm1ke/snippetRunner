@@ -5,7 +5,7 @@ import { useSnippetsVersion } from '../store/useSnippetsVersion';
 import { state } from '../../modules/state';
 import { dom } from '../../modules/dom';
 import { wheelSideways } from '../lib/wheelSideways';
-import { refresh } from './Card/SnippetList';
+import { refresh } from '../lib/listView';
 
 export function TagFilters() {
   useSnippetsVersion();

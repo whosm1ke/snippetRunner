@@ -4,6 +4,7 @@
 import type { Snippet } from '@shared/types';
 import { isProcessRunning, stopBackground } from './processEngine';
 import { deleteSnippet, duplicateSnippet, setFolder, undoDelete } from './snippetsStore';
+import { showSnippet } from './listView';
 import { showToast } from './toast';
 import { runnableTextOf } from './utils';
 
@@ -30,8 +31,10 @@ export async function chooseFolder(snippet: Snippet): Promise<void> {
 }
 
 export async function duplicateWithToast(snippet: Snippet): Promise<void> {
-  const source = await duplicateSnippet(snippet.id);
-  if (source) showToast(`Duplicated “${source.name}”`, 'success');
+  const copy = await duplicateSnippet(snippet.id);
+  if (!copy) return;
+  showSnippet(copy.id);
+  showToast(`Duplicated “${snippet.name}”`, 'success');
 }
 
 export async function removeSnippet(snippet: Snippet): Promise<void> {
