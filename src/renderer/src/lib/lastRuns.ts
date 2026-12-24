@@ -4,7 +4,7 @@
 // triggers), read from the run history already on disk.
 import type { HistoryEntry, Snippet } from '@shared/types';
 import { bumpSnippetsVersion } from '../store/useSnippetsVersion';
-import { formatDuration } from './runRecord';
+import { formatDuration } from '@shared/duration';
 
 export interface LastRun {
   ok: boolean;

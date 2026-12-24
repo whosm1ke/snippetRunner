@@ -98,7 +98,7 @@ function notifyCorruption(filePath: string, backupPath: string | null): void {
   try {
     if (!Notification.isSupported()) return;
     new Notification({
-      title: 'Snippet Runner — a data file was reset',
+      title: 'A data file was reset',
       body: backupPath
         ? `${path.basename(filePath)} couldn't be read and was reset to defaults. The broken file was kept as ${path.basename(backupPath)}.`
         : `${path.basename(filePath)} couldn't be read and was reset to defaults.`,

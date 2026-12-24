@@ -47,7 +47,7 @@ export async function runScheduledGroup(group: Group): Promise<void> {
   try {
     if (Notification.isSupported()) {
       const parts = [`${okCount} ok`, failCount ? `${failCount} failed` : null, skippedCount ? `${skippedCount} skipped` : null].filter(Boolean);
-      new Notification({ title: `Scheduled group: ${group.name || '(untitled group)'}`, body: parts.join(', ') + '.' }).show();
+      new Notification({ title: `${group.name || '(untitled group)'} ${failCount ? 'had failures' : 'finished'}`, body: `Scheduled group: ${parts.join(', ')}.` }).show();
     }
   } catch (err) {
     console.error('Failed to show scheduled-group notification:', err);

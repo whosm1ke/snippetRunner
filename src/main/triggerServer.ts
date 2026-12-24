@@ -161,7 +161,7 @@ async function handleGroupRun(groupId: string, req: http.IncomingMessage, res: h
       const skippedCount = results.filter((r) => r.skipped).length;
       const failCount = results.length - okCount - skippedCount;
       const parts = [`${okCount} ok`, failCount ? `${failCount} failed` : null, skippedCount ? `${skippedCount} skipped` : null].filter(Boolean);
-      new Notification({ title: `Triggered group: ${group.name || '(untitled group)'}`, body: parts.join(', ') + '.' }).show();
+      new Notification({ title: `${group.name || '(untitled group)'} ${failCount ? 'had failures' : 'finished'}`, body: `Triggered group: ${parts.join(', ')}.` }).show();
     }
   } catch (err) {
     console.error('Failed to show triggered-group notification:', err);

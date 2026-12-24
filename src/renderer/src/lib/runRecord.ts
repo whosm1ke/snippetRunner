@@ -4,6 +4,7 @@
 // fills it in as the run goes and Card/RunOutput.tsx draws it.
 import type { Snippet, RunResult, SequenceResult, DebugInfo } from '@shared/types';
 import type { OutputDiff } from './outputDiff';
+import { formatDuration } from '@shared/duration';
 import { trimOutput } from './utils';
 
 export type RunStatus = 'running' | 'ok' | 'error' | 'skipped';
@@ -91,14 +92,6 @@ export function checkExpectation(snippet: Pick<Snippet, 'expect'>, result: { cod
     if (!haystack.includes(outputContains)) reasons.push(`${reasons.length ? '' : `exit ${result.code}, but `}the output does not contain “${outputContains}”`);
   }
   return { pass: reasons.length === 0, reasons };
-}
-
-/** 0.29 s, 12.4 s, 3 min 5 s — precise while that means something. */
-export function formatDuration(ms: number): string {
-  if (ms < 10_000) return `${(ms / 1000).toFixed(2)} s`;
-  if (ms < 59_950) return `${(ms / 1000).toFixed(1)} s`;
-  const seconds = Math.round(ms / 1000);
-  return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
 const STOPPED: Record<NonNullable<RunResult['stopReason']>, Omit<Verdict, 'status'>> = {

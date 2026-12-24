@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkExpectation, commandBlocks, copyTextOf, formatDuration, sequenceBlocks, verdict, type RunSection } from './runRecord';
+import { formatDuration } from '@shared/duration';
+import { checkExpectation, commandBlocks, copyTextOf, sequenceBlocks, verdict, type RunSection } from './runRecord';
 
 const section = (o: Partial<RunSection>): RunSection => ({ role: null, name: 'Generate password', status: 'ok', blocks: [], ...o });
 

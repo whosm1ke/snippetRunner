@@ -10,6 +10,7 @@ import { currentSecrets, logRun } from './run-log';
 import { runShellCommand } from './shell/exec';
 import { envListToObject } from './env-utils';
 import { newId } from '@shared/id';
+import { formatDuration } from '@shared/duration';
 import { resolveSnippet, runnableTextOf, snippetPlaceholders } from '@shared/placeholders';
 import { extractCapturesSafely } from './safe-captures';
 import { showWindow, getMainWindow } from './window';
@@ -137,7 +138,7 @@ export async function runUnattended(snippet: Snippet, label: string, notify = tr
       logRun({ snippetId: snippet.id, snippetName: `${snippet.name} (${label})`, command: runnableTextOf(snippet), exitCode: 1, startedAt, stdout: '', stderr: message, secretsBefore });
       if (notify) {
         try {
-          if (Notification.isSupported()) new Notification({ title: `Skipped: ${snippet.name}`, body: message }).show();
+          if (Notification.isSupported()) new Notification({ title: `${snippet.name} was skipped`, body: message }).show();
         } catch (err) {
           console.error(`Failed to show ${label}-skip notification:`, err);
         }
@@ -149,6 +150,7 @@ export async function runUnattended(snippet: Snippet, label: string, notify = tr
 
   const result = await executeSnippetOnce(snippet);
   recordSnippetRun(snippet.id);
+  const took = formatDuration(Date.now() - startedAt);
 
   logRun({ snippetId: snippet.id, snippetName: `${snippet.name} (${label})`, command: runnableTextOf(snippet), exitCode: result.code, startedAt, stdout: result.stdout, stderr: result.stderr, secretsBefore });
 
@@ -158,8 +160,8 @@ export async function runUnattended(snippet: Snippet, label: string, notify = tr
     try {
       if (Notification.isSupported()) {
         const notif = new Notification({
-          title: `${label[0].toUpperCase()}${label.slice(1)}: ${snippet.name}`,
-          body: result.code === 0 ? 'Completed successfully.' : `Failed (exit code ${result.code}).`,
+          title: `${snippet.name} ${result.code === 0 ? 'finished' : 'failed'}`,
+          body: result.code === 0 ? `${label[0].toUpperCase()}${label.slice(1)} run, ${took}.` : `Exit code ${result.code} after ${took}. Click to see the output.`,
         });
         notif.on('click', () => {
           showWindow();
