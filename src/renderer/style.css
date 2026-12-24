@@ -993,6 +993,14 @@ body {
   -ms-overflow-style: none;
 }
 
+/* The window as a whole can't be selected like a page (see body), but output
+   is there to be read and taken along: a path, an id, one line of an error.
+   Run history shows its output in .card-output-body too. */
+.card-output-body,
+.batch-result-body {
+  user-select: text;
+}
+
 .card-output-body::-webkit-scrollbar {
   display: none;
 }
