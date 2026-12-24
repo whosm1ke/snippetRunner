@@ -419,6 +419,7 @@
 
 .schedule-when {
   flex-wrap: wrap;
+  row-gap: 0;
 }
 
 .schedule-when > .field {
