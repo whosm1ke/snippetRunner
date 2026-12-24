@@ -17,7 +17,7 @@ export interface ToastExtras {
 
 const DEFAULT_MS = 2600;
 const ERROR_MS = 5000; // an error says what to do about it — that takes longer to read
-const ACTION_MS = 5000;
+const ACTION_MS = 12_000; // long enough to notice what is gone, read this and get to the button
 
 let nextId = 0;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
