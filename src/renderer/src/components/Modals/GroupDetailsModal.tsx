@@ -1,98 +1,60 @@
-// GroupDetailsModal.tsx — a read-only info panel for one Group: its own ID
-// (needed for an HTTP trigger's `/run-group/:groupId` URL — see Settings →
-// Help → "HTTP triggers"), name, description, schedule (if any), and every
-// member snippet with its own copyable ID, all in one place instead of
-// having to open the group's editor and cross-reference each member
-// separately. Mirrors DetailsModal.tsx's own shape (a `.modal`, not a
-// `.screen` — this is a quick lookup, not a workspace) and shares its
-// DetailsRow component for the label/value rows.
-import type { Group, Snippet } from '@shared/types';
-import { Layers } from 'lucide-react';
-import { snippetIcon, timeAgo } from '../../lib/utils';
-import { scheduleDescription } from '../../lib/scheduleOverview';
-import { showToast } from '../../lib/toast';
+// GroupDetailsModal.tsx — everything about one group in one place, to read:
+// its own ID (an HTTP trigger's /run-group/<id> URL needs it), its schedule,
+// how often it ran, and its snippets with their IDs.
+import type { ReactNode } from 'react';
+import { timeAgo, timeUntil } from '../../lib/utils';
+import { NO_NAME } from '../../lib/pipelineText';
+import { computeNextRun, scheduleDescription } from '../../lib/scheduleOverview';
 import { useSnippetsVersion } from '../../store/useSnippetsVersion';
 import { useGroupDetailsStore, closeGroupDetails } from '../../store/useGroupDetailsStore';
 import { state } from '../../../modules/state';
-import { DetailsRow as Row } from '../shared/DetailsRow';
 import { Dialog } from '../shared/Dialog';
+import { CopyableId } from './CopyableId';
+import { groupMembers } from './runGroup';
 
-async function copyId(id: string, what: 'Group' | 'Snippet') {
-  await window.electronAPI.copyText(id);
-  showToast(`${what} ID copied`);
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="fact">
+      <span className="fact-label">{label}</span>
+      <span className="fact-value">{children}</span>
+    </div>
+  );
 }
 
 export function GroupDetailsModal() {
   useSnippetsVersion(); // redraws when a scheduled run changes the stats shown here
   const opened = useGroupDetailsStore().group;
-  const group = opened && ((state.groups as Group[]).find((g) => g.id === opened.id) ?? opened);
+  const group = opened && (state.groups.find((g) => g.id === opened.id) ?? opened);
   if (!group) return null;
 
-  const snippets = state.snippets as Snippet[];
-  const members = group.snippetIds.map((id) => snippets.find((s) => s.id === id)).filter((s): s is Snippet => Boolean(s));
-
+  const members = groupMembers(group);
+  const deleted = group.snippetIds.length - members.length;
+  const schedule = group.schedule?.enabled ? group.schedule : null;
+  const next = computeNextRun(schedule);
+  const facts = schedule && [scheduleDescription(schedule), next ? timeUntil(next).replace(/^in /, 'next in ') : 'never comes up', schedule.lastRunAt && `last ${timeAgo(schedule.lastRunAt)}`];
   return (
-    <Dialog labelledBy="groupDetailsTitle" className="modal modal-wide" onRequestClose={closeGroupDetails}>
-      <h2 id="groupDetailsTitle">
-        <Layers size={16} /> {group.name || '(untitled group)'}
-      </h2>
-      <div className="details-body">
-        {group.description && <Row label="Description">{group.description}</Row>}
-
-        {group.schedule?.enabled && (
-          <>
-            <div className="details-section-heading">Schedule</div>
-            <Row label="Runs">{scheduleDescription(group.schedule)}</Row>
-            {group.schedule.lastRunAt && <Row label="Last scheduled run">{timeAgo(group.schedule.lastRunAt)}</Row>}
-          </>
-        )}
-
-        <div className="details-section-heading">
-          Snippets in this group ({members.length}{members.length < group.snippetIds.length ? ' · some deleted' : ''})
-        </div>
-        {members.length === 0 ? (
-          <Row label="">No snippets left in this group.</Row>
-        ) : (
-          <div className="groups-list">
-            {members.map((s) => (
-              <div className="group-row" key={s.id}>
-                <div className="group-row-info">
-                  <div className="group-row-name">
-                    {snippetIcon(s)} {s.name || '(untitled)'}
-                  </div>
-                  <div className="group-row-count">{s.tag}</div>
-                </div>
-                <button
-                  type="button"
-                  className="details-link-btn"
-                  title="Copy snippet ID"
-                  onClick={() => copyId(s.id, 'Snippet')}
-                >
-                  {s.id}
-                </button>
-              </div>
-            ))}
+    <Dialog labelledBy="groupDetailsTitle" className="modal modal-list" onRequestClose={closeGroupDetails}>
+      <div className="modal-title-row group-details-title">
+        <h2 id="groupDetailsTitle">{group.name || NO_NAME.group}</h2>
+        {group.description && <span className="field-hint">{group.description}</span>}
+      </div>
+      {facts && <Fact label="Schedule">{facts.filter(Boolean).join(', ')}</Fact>}
+      <Fact label="Runs">{group.lastRunAt ? `${group.runCount}, last one ${timeAgo(group.lastRunAt)}` : group.runCount}</Fact>
+      <Fact label="Group ID"><CopyableId id={group.id} what="Group" /></Fact>
+      <div className="group-details-members">
+        {members.map((s) => (
+          <div className="group-details-member" key={s.id}>
+            <strong className="cut" data-tip-cut="">{s.icon ? `${s.icon} ` : ''}{s.name || NO_NAME.snippet}</strong>
+            <span className="field-hint cut">{s.tag}</span>
+            <span className="spacer" />
+            <CopyableId id={s.id} what="Snippet" short />
           </div>
-        )}
-
-        <div className="details-section-heading">Stats</div>
-        <Row label="Run count">{String(group.runCount || 0)}</Row>
-        {group.lastRunAt && <Row label="Last run">{timeAgo(group.lastRunAt)}</Row>}
-        <Row label="Group ID">
-          <button
-            type="button"
-            className="details-link-btn"
-            title="Copy — needed for an external trigger URL (Settings → Triggers → POST .../run-group/<groupId>)"
-            onClick={() => copyId(group.id, 'Group')}
-          >
-            {group.id}
-          </button>
-        </Row>
+        ))}
+        {members.length === 0 && <p className="field-hint">No snippets left in this group.</p>}
+        {members.length > 0 && deleted > 0 && <p className="field-hint">{deleted} more {deleted === 1 ? 'was' : 'were'} deleted from your library.</p>}
       </div>
       <div className="modal-actions">
-        <button type="button" className="btn btn-primary" onClick={closeGroupDetails}>
-          Close
-        </button>
+        <button type="button" className="btn btn-primary" onClick={closeGroupDetails}>Close</button>
       </div>
     </Dialog>
   );

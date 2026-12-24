@@ -1,309 +1,266 @@
 // PipelineInspector.tsx — the panel beside the canvas: the settings of the
-// selected step or connection.
-import { Pencil, Copy, Share2 } from 'lucide-react';
-import type { Pipeline, PipelineNode, PipelineEdge, EdgeCondition, JoinMode, Snippet, Group } from '@shared/types';
-import { snippetIcon, newId, SHELL_LABELS, pipelineConditionLabel, pipelineNodeDisplayName, pipelineReferenceCreatesCycle, tryCreatePipelineEdge } from '../../../lib/utils';
+// selected step or connection. With several selected there is nothing here
+// that would apply to all of them, so it isn't shown.
+import type { ReactNode } from 'react';
+import { CopyPlus, Link, Pencil, Trash2 } from 'lucide-react';
+import type { Group, JoinMode, Pipeline, PipelineEdge, PipelineNode } from '@shared/types';
+import { SHELL_LABELS, newId, pipelineReferenceCreatesCycle, tryCreatePipelineEdge } from '../../../lib/utils';
+import { CONDITIONS, NO_NAME, conditionLabel, nodeText } from '../../../lib/pipelineText';
 import { showToast } from '../../../lib/toast';
-import { ThemedSelect } from '../../shared/ThemedSelect';
-import { snippetPickerItems, type PickerItem } from '../../shared/SnippetPicker';
-import type { Selection } from './PipelineCanvas';
 import { openModal } from '../../../store/useEditorStore';
 import { openGroupEditor } from '../../../store/useGroupsStore';
+import { useSnippetsVersion } from '../../../store/useSnippetsVersion';
+import { snippetPickerItems, type PickerItem } from '../../shared/SnippetPicker';
+import { ThemedSelect } from '../../shared/ThemedSelect';
 import { state } from '../../../../modules/state';
+import { NumberField } from './NumberField';
+import type { Selection } from './PipelineCanvas';
 
-const JOIN_MODE_OPTIONS: [JoinMode, string][] = [
-  ['any', 'Any incoming link (OR)'],
-  ['all', 'Every incoming link (AND)'],
+const JOIN_MODES: { value: JoinMode; label: string }[] = [
+  { value: 'any', label: 'any link is met' },
+  { value: 'all', label: 'every link is met' },
 ];
 
-const CONDITION_OPTIONS: [EdgeCondition, string][] = [
-  ['success', 'Succeeds (exit code 0)'],
-  ['failure', 'Fails (non-zero exit code)'],
-  ['always', 'Either way'],
-  ['exitCode', 'Exits with a specific code'],
-  ['outputContains', 'Output contains text'],
-];
+// The most PipelineSchema (@shared/types) keeps.
+const MAX = { retries: 10, delaySeconds: 3600, label: 200, outputText: 500 };
 
-export function PipelineInspector({
-  selection,
-  nodes,
-  edges,
-  pipelines,
-  editingId,
-  setNodes,
-  setEdges,
-  setSelection,
-  openPicker,
-}: {
+export function pipelinePickerItems(pipelines: Pipeline[]): PickerItem[] {
+  return pipelines.map((p) => ({ id: p.id, label: p.name || NO_NAME.pipeline, filterText: p.name.toLowerCase() }));
+}
+export function groupPickerItems(groups: Group[]): PickerItem[] {
+  return groups.map((g) => ({ id: g.id, label: g.name || NO_NAME.group, filterText: g.name.toLowerCase() }));
+}
+/** The pipelines that can be a step of `editingId` without ending up inside themselves. */
+export function subPipelineCandidates(pipelines: Pipeline[], editingId: string | null): Pipeline[] {
+  return pipelines.filter((p) => p.id !== editingId && !pipelineReferenceCreatesCycle(pipelines, editingId, [p.id]));
+}
+
+export type OpenPicker = (anchor: HTMLElement, items: PickerItem[], emptyLabel: string, onPick: (id: string) => void) => void;
+
+interface InspectorProps {
   selection: Selection;
   nodes: PipelineNode[];
   edges: PipelineEdge[];
   pipelines: Pipeline[];
   editingId: string | null;
-  setNodes: (n: PipelineNode[]) => void;
-  setEdges: (e: PipelineEdge[]) => void;
-  setSelection: (s: Selection) => void;
-  openPicker: (anchor: HTMLElement, items: PickerItem[], emptyLabel: string, onPick: (id: string) => void) => void;
-}) {
-  if (!selection || selection.type === 'nodes') return null; // several steps selected: nothing here applies to all of them
-  const snippets = state.snippets as Snippet[];
-  const groups = state.groups as Group[];
+  setNodes: (nodes: PipelineNode[]) => void;
+  setEdges: (edges: PipelineEdge[]) => void;
+  setSelection: (selection: Selection) => void;
+  openPicker: OpenPicker;
+}
 
-  function removeNode(nodeId: string) {
-    setNodes(nodes.filter((n) => n.id !== nodeId));
-    setEdges(edges.filter((e) => e.from !== nodeId && e.to !== nodeId));
+function Panel({ title, note, actions, children }: { title: string; note?: string; actions: ReactNode; children: ReactNode }) {
+  return (
+    <aside className="pipeline-inspector" aria-label="Selected on the canvas">
+      <div className="pipeline-inspector-body">
+        <h3 className="pipeline-inspector-title cut" data-tip-cut="">{title}</h3>
+        {note && <p className="pipeline-inspector-note">{note}</p>}
+        {children}
+      </div>
+      <div className="pipeline-inspector-actions">{actions}</div>
+    </aside>
+  );
+}
+
+function ChangeButton({ onClick }: { onClick: (anchor: HTMLElement) => void }) {
+  return <button type="button" className="btn btn-outline" onClick={(e) => onClick(e.currentTarget)}>Change…</button>;
+}
+function EditButton({ what, onClick }: { what: string; onClick: () => void }) {
+  return <button type="button" className="btn btn-outline" aria-label={`Edit ${what}`} data-tip={`Edit the ${what} itself`} onClick={onClick}><Pencil /><span>Edit</span></button>;
+}
+
+function StepSettings({ node, nodes, edges, pipelines, editingId, setNodes, setEdges, setSelection, openPicker }: InspectorProps & { node: PipelineNode }) {
+  const update = (patch: Partial<PipelineNode>) => setNodes(nodes.map((n) => (n.id === node.id ? { ...n, ...patch } : n)));
+
+  function remove() {
+    setNodes(nodes.filter((n) => n.id !== node.id));
+    setEdges(edges.filter((e) => e.from !== node.id && e.to !== node.id));
     setSelection(null);
   }
-  function removeEdge(edgeId: string) {
-    setEdges(edges.filter((e) => e.id !== edgeId));
-    setSelection(null);
-  }
-  function updateNode(nodeId: string, patch: Partial<PipelineNode>) {
-    setNodes(nodes.map((n) => (n.id === nodeId ? { ...n, ...patch } : n)));
-  }
-  /** Copies a step's own config (never its connections — a duplicate starts unconnected, same as adding a brand-new step) at a small offset so it doesn't sit exactly on top of the original. */
-  function duplicateNode(node: PipelineNode) {
+  /** Without its connections, and a little aside, so it doesn't lie exactly on the original. */
+  function duplicate() {
     const copy: PipelineNode = { ...node, id: newId('node'), x: node.x + 30, y: node.y + 30 };
     setNodes([...nodes, copy]);
     setSelection({ type: 'node', id: copy.id });
   }
-  /** The explicit, precision-drag-free way to connect two steps — see tryCreatePipelineEdge's own header comment on why this exists alongside dragging a connection on the canvas. */
-  function connectFrom(node: PipelineNode) {
-    const targets: PickerItem[] = nodes
-      .filter((n) => n.id !== node.id)
-      .map((n) => ({ id: n.id, label: <>{pipelineNodeDisplayName(n, snippets, pipelines, groups)}</>, filterText: pipelineNodeDisplayName(n, snippets, pipelines, groups).toLowerCase() }));
-    return (anchor: HTMLElement) =>
-      openPicker(anchor, targets, 'No other steps to connect to yet', (targetId) => {
-        const result = tryCreatePipelineEdge(edges, node.id, targetId);
-        if (!result.ok) {
-          showToast(result.error, 'error');
-          return;
-        }
-        setEdges([...edges, result.edge]);
-        setSelection({ type: 'edge', id: result.edge.id });
-      });
+  /** The way to connect two steps without dragging, also by keyboard. */
+  function connect(anchor: HTMLElement) {
+    const targets = nodes.filter((n) => n.id !== node.id).map((n) => ({ id: n.id, label: nodeText(n).title, filterText: nodeText(n).title.toLowerCase() }));
+    openPicker(anchor, targets, 'No other step yet', (targetId) => {
+      const result = tryCreatePipelineEdge(edges, node.id, targetId);
+      if (!result.ok) {
+        showToast(result.error, 'error');
+        return;
+      }
+      setEdges([...edges, result.edge]);
+      setSelection({ type: 'edge', id: result.edge.id });
+    });
   }
 
-  if (selection.type === 'node') {
-    const node = nodes.find((n) => n.id === selection.id);
-    if (!node) return null;
-    const outgoing = edges.filter((e) => e.from === node.id);
-    const hasIncoming = edges.some((e) => e.to === node.id);
-
-    const commonFooter = (
-      <>
-        {hasIncoming && (
-          <>
-            <label className="field-label">When more than one link points here</label>
-            <ThemedSelect value={node.joinMode} options={JOIN_MODE_OPTIONS.map(([value, label]) => ({ value, label }))} onChange={(joinMode) => updateNode(node.id, { joinMode })} />
-          </>
-        )}
-        <button type="button" className="btn btn-small" onClick={(e) => connectFrom(node)(e.currentTarget)}>
-          <Share2 size={12} />
-          <span>Connect to…</span>
-        </button>
-        <button type="button" className="btn btn-small btn-danger" onClick={() => removeNode(node.id)}>
-          Delete step
-        </button>
-        {outgoing.length > 0 && (
-          <>
-            <div className="pipeline-inspector-subtitle">Connects to</div>
-            {outgoing.map((edge) => {
-              const targetNode = nodes.find((n) => n.id === edge.to);
-              return (
-                <button type="button" key={edge.id} className="pipeline-inspector-edge-row" onClick={() => setSelection({ type: 'edge', id: edge.id })}>
-                  {pipelineConditionLabel(edge)} → {targetNode ? pipelineNodeDisplayName(targetNode, snippets, pipelines, groups) : '?'}
-                </button>
-              );
-            })}
-          </>
-        )}
-      </>
-    );
-
-    if (node.kind === 'step') {
-      const snippet = snippets.find((s) => s.id === node.snippetId);
-      return (
-        <div className="pipeline-inspector no-scrollbar">
-          <div className="pipeline-inspector-title">Step</div>
-          <div className="pipeline-inspector-name" title={snippet?.name}>{snippet ? `${snippetIcon(snippet)} ${snippet.name}` : '⚠ (deleted snippet)'}</div>
-          {snippet && (
-            <div className="pipeline-inspector-meta">
-              {SHELL_LABELS[snippet.shell] || snippet.shell} · {snippet.tag}
+  function settings(): { title: string; note?: string; fields: ReactNode; canDuplicate?: boolean } {
+    switch (node.kind) {
+      case 'delay':
+        return {
+          title: 'Delay',
+          fields: (
+            <>
+              <div>
+                <label className="field-label" htmlFor="stepLabel">Caption, optional</label>
+                <input id="stepLabel" type="text" className="field-input" maxLength={MAX.label} placeholder={`Wait ${node.delaySeconds} s`} value={node.label} onChange={(e) => update({ label: e.target.value })} />
+              </div>
+              <NumberField id="stepSeconds" label="Seconds" min={1} max={MAX.delaySeconds} value={node.delaySeconds} onChange={(delaySeconds) => update({ delaySeconds })} />
+            </>
+          ),
+        };
+      case 'gate':
+        return {
+          title: 'Gate',
+          fields: (
+            <>
+              <div>
+                <label className="field-label" htmlFor="stepLabel">Question</label>
+                <input id="stepLabel" type="text" className="field-input" maxLength={MAX.label} placeholder="Approve deploy?" value={node.label} onChange={(e) => update({ label: e.target.value })} />
+              </div>
+              <p className="field-hint">The run waits here for your Continue or Abort. A scheduled run can’t ask, so it treats a gate as not approved.</p>
+            </>
+          ),
+        };
+      case 'pipeline': {
+        const target = pipelines.find((p) => p.id === node.subPipelineId);
+        return {
+          title: 'Sub-pipeline',
+          note: target ? target.name || NO_NAME.pipeline : 'It was deleted. Choose another one.',
+          fields: (
+            <div className="pipeline-inspector-buttons">
+              <ChangeButton onClick={(anchor) => openPicker(anchor, pipelinePickerItems(subPipelineCandidates(pipelines, editingId)), 'No other pipeline this one could run', (subPipelineId) => update({ subPipelineId }))} />
             </div>
-          )}
-          <button
-            type="button"
-            className="btn btn-small"
-            onClick={(e) =>
-              openPicker(e.currentTarget, snippetPickerItems(state.snippets as Snippet[]), 'No snippets yet', (newSnippetId) => updateNode(node.id, { snippetId: newSnippetId }))
-            }
-          >
-            Change step…
-          </button>
-          {snippet && (
-            <button type="button" className="btn btn-small" onClick={() => openModal(snippet)}>
-              <Pencil size={12} />
-              <span>Edit snippet…</span>
-            </button>
-          )}
-          <button type="button" className="btn btn-small" onClick={() => duplicateNode(node)}>
-            <Copy size={12} />
-            <span>Duplicate step</span>
-          </button>
-          <label className="field-label">Retries on failure</label>
-          <div className="schedule-field-row">
-            <input type="number" className="field-input" min={0} max={10} value={node.retries} onChange={(e) => updateNode(node.id, { retries: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })} />
-            <span className="field-hint">extra attempts</span>
-          </div>
-          {node.retries > 0 && (
-            <div className="schedule-field-row">
-              <input type="number" className="field-input" min={0} value={node.retryDelaySeconds} onChange={(e) => updateNode(node.id, { retryDelaySeconds: Math.max(0, Number(e.target.value) || 0) })} />
-              <span className="field-hint">seconds between attempts</span>
+          ),
+        };
+      }
+      case 'group': {
+        const target = state.groups.find((g) => g.id === node.groupId);
+        return {
+          title: 'Group',
+          note: target ? `${target.name || NO_NAME.group}, ${target.snippetIds.length} snippet${target.snippetIds.length === 1 ? '' : 's'}` : 'It was deleted. Choose another one.',
+          canDuplicate: true,
+          fields: (
+            <div className="pipeline-inspector-buttons">
+              <ChangeButton onClick={(anchor) => openPicker(anchor, groupPickerItems(state.groups), 'No groups yet', (groupId) => update({ groupId }))} />
+              {target && <EditButton what="group" onClick={() => openGroupEditor(target)} />}
             </div>
-          )}
-          {commonFooter}
-        </div>
-      );
+          ),
+        };
+      }
+      default: {
+        const snippet = state.snippets.find((s) => s.id === node.snippetId);
+        return {
+          title: nodeText(node).title,
+          note: snippet ? `Step · ${SHELL_LABELS[snippet.shell] || snippet.shell} · ${snippet.tag}` : 'Nothing to run. Choose another snippet or delete this step.',
+          canDuplicate: true,
+          fields: (
+            <>
+              <div className="pipeline-inspector-buttons">
+                <ChangeButton onClick={(anchor) => openPicker(anchor, snippetPickerItems(state.snippets), 'No snippets yet', (snippetId) => update({ snippetId }))} />
+                {snippet && <EditButton what="snippet" onClick={() => openModal(snippet)} />}
+              </div>
+              <div className="pipeline-inspector-pair">
+                <NumberField id="stepRetries" label="Retries" hint="Extra attempts if the step fails" min={0} max={MAX.retries} value={node.retries} onChange={(retries) => update({ retries })} />
+                {node.retries > 0 && <NumberField id="stepRetryDelay" label="Wait, s" hint="Seconds between the attempts" min={0} value={node.retryDelaySeconds} onChange={(retryDelaySeconds) => update({ retryDelaySeconds })} />}
+              </div>
+            </>
+          ),
+        };
+      }
     }
-
-    if (node.kind === 'delay') {
-      return (
-        <div className="pipeline-inspector no-scrollbar">
-          <div className="pipeline-inspector-title">Delay</div>
-          <label className="field-label">Caption (optional)</label>
-          <input type="text" className="field-input" placeholder={`Wait ${node.delaySeconds}s`} value={node.label} onChange={(e) => updateNode(node.id, { label: e.target.value })} />
-          <label className="field-label">Wait</label>
-          <div className="schedule-field-row">
-            <input type="number" className="field-input" min={1} value={node.delaySeconds} onChange={(e) => updateNode(node.id, { delaySeconds: Math.max(1, Number(e.target.value) || 1) })} />
-            <span className="field-hint">seconds</span>
-          </div>
-          {commonFooter}
-        </div>
-      );
-    }
-
-    if (node.kind === 'gate') {
-      return (
-        <div className="pipeline-inspector no-scrollbar">
-          <div className="pipeline-inspector-title">Approval gate</div>
-          <p className="field-hint">Pauses an interactive run for a manual Continue/Abort. Auto-skipped (treated as not approved) on a scheduled run — there's nowhere to ask.</p>
-          <label className="field-label">Prompt</label>
-          <input type="text" className="field-input" placeholder="Approve deploy?" value={node.label} onChange={(e) => updateNode(node.id, { label: e.target.value })} />
-          {commonFooter}
-        </div>
-      );
-    }
-
-    if (node.kind === 'pipeline') {
-      const target = pipelines.find((p) => p.id === node.subPipelineId);
-      const candidateIds = pipelines.filter((p) => p.id !== editingId && !pipelineReferenceCreatesCycle(pipelines, editingId, [p.id])).map((p) => p.id);
-      return (
-        <div className="pipeline-inspector no-scrollbar">
-          <div className="pipeline-inspector-title">Sub-pipeline</div>
-          <div className="pipeline-inspector-name">{target ? target.name || '(untitled pipeline)' : '⚠ Not set'}</div>
-          <button
-            type="button"
-            className="btn btn-small"
-            onClick={(e) =>
-              openPicker(
-                e.currentTarget,
-                pipelines.filter((p) => candidateIds.includes(p.id)).map((p) => ({ id: p.id, label: <>{p.name || '(untitled pipeline)'}</>, filterText: (p.name || '').toLowerCase() })),
-                'No other pipelines available (would create a cycle, or none exist yet)',
-                (subPipelineId) => updateNode(node.id, { subPipelineId })
-              )
-            }
-          >
-            Change target…
-          </button>
-          {commonFooter}
-        </div>
-      );
-    }
-
-    // 'group' — unlike a sub-pipeline, a Group can never create a reference
-    // cycle (it only ever points at snippets), so every saved group is
-    // always a valid target — no pipelineReferenceCreatesCycle-style filter
-    // needed here.
-    const targetGroup = groups.find((g) => g.id === node.groupId);
-    return (
-      <div className="pipeline-inspector no-scrollbar">
-        <div className="pipeline-inspector-title">Group</div>
-        <div className="pipeline-inspector-name">{targetGroup ? targetGroup.name || '(untitled group)' : '⚠ Not set'}</div>
-        {targetGroup && <div className="pipeline-inspector-meta">{targetGroup.snippetIds.length} snippet(s)</div>}
-        <button
-          type="button"
-          className="btn btn-small"
-          onClick={(e) =>
-            openPicker(
-              e.currentTarget,
-              groups.map((g) => ({ id: g.id, label: <>{g.name || '(untitled group)'}</>, filterText: (g.name || '').toLowerCase() })),
-              'No groups yet',
-              (groupId) => updateNode(node.id, { groupId })
-            )
-          }
-        >
-          Change group…
-        </button>
-        {targetGroup && (
-          // The group editor is a `.modal` now (GroupEditorModal.tsx) — it
-          // layers above this Pipelines screen without closing it first, so
-          // the working-copy graph here is never at risk of being discarded
-          // just to edit the group a node points at.
-          <button type="button" className="btn btn-small" onClick={() => openGroupEditor(targetGroup)}>
-            <Pencil size={12} />
-            <span>Edit group…</span>
-          </button>
-        )}
-        <button type="button" className="btn btn-small" onClick={() => duplicateNode(node)}>
-          <Copy size={12} />
-          <span>Duplicate step</span>
-        </button>
-        {commonFooter}
-      </div>
-    );
   }
 
-  const edge = edges.find((e) => e.id === selection.id);
-  if (!edge) return null;
-  const fromNode = nodes.find((n) => n.id === edge.from);
-  const toNode = nodes.find((n) => n.id === edge.to);
-  const needsValue = edge.condition === 'exitCode' || edge.condition === 'outputContains';
-
-  function updateEdge(patch: Partial<PipelineEdge>) {
-    setEdges(edges.map((e) => (e.id === edge!.id ? { ...e, ...patch } : e)));
-  }
-
+  const { title, note, fields, canDuplicate } = settings();
+  const outgoing = edges.filter((e) => e.from === node.id);
   return (
-    <div className="pipeline-inspector no-scrollbar">
-      <div className="pipeline-inspector-title">Connection</div>
-      <div className="pipeline-inspector-meta">
-        {fromNode ? pipelineNodeDisplayName(fromNode, snippets, pipelines, groups) : '?'} → {toNode ? pipelineNodeDisplayName(toNode, snippets, pipelines, groups) : '?'}
-      </div>
-      <label className="field-label">Run the next step when this one…</label>
-      <ThemedSelect
-        value={edge.condition}
-        options={CONDITION_OPTIONS.map(([value, label]) => ({ value, label }))}
-        onChange={(condition) => {
-          let value = edge.value;
-          if (condition === 'exitCode' && typeof value !== 'number') value = 0;
-          else if (condition === 'outputContains' && typeof value !== 'string') value = '';
-          else if (condition !== 'exitCode' && condition !== 'outputContains') value = null;
-          updateEdge({ condition, value });
-        }}
-      />
-      {needsValue && (
-        <input
-          type={edge.condition === 'exitCode' ? 'number' : 'text'}
-          className="field-input"
-          placeholder={edge.condition === 'exitCode' ? 'e.g. 2' : 'e.g. ERROR'}
-          value={edge.value ?? ''}
-          onChange={(e) => updateEdge({ value: edge.condition === 'exitCode' ? Number(e.target.value) || 0 : e.target.value })}
-        />
+    <Panel
+      title={title}
+      note={note}
+      actions={
+        <>
+          {canDuplicate && <button type="button" className="btn icon-when-narrow" aria-label="Duplicate step" data-tip="Duplicate step" onClick={duplicate}><CopyPlus /><span>Duplicate</span></button>}
+          <button type="button" className={canDuplicate ? 'btn btn-danger icon-when-narrow' : 'btn btn-danger'} aria-label="Delete step" data-tip="Delete step (Del)" onClick={remove}><Trash2 /><span>Delete</span></button>
+        </>
+      }
+    >
+      {fields}
+      {edges.some((e) => e.to === node.id) && (
+        <div>
+          <label className="field-label" htmlFor="stepJoinMode">Start when</label>
+          <ThemedSelect id="stepJoinMode" value={node.joinMode} options={JOIN_MODES} onChange={(joinMode) => update({ joinMode })} />
+        </div>
       )}
-      <button type="button" className="btn btn-small btn-danger" onClick={() => removeEdge(edge.id)}>
-        Delete connection
-      </button>
-    </div>
+      <button type="button" className="btn btn-outline pipeline-connect" onClick={(e) => connect(e.currentTarget)}><Link /><span>Connect to…</span></button>
+      {outgoing.length > 0 && (
+        <div>
+          <span className="field-label">Leads to</span>
+          {outgoing.map((edge) => {
+            const target = nodes.find((n) => n.id === edge.to);
+            return (
+              <button type="button" key={edge.id} className="pipeline-leads-to" data-tip="Edit this connection" onClick={() => setSelection({ type: 'edge', id: edge.id })}>
+                <span className={`condition ${edge.condition}`}>{conditionLabel(edge)}</span>
+                <span className="cut">{target ? nodeText(target).title : '?'}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </Panel>
   );
+}
+
+/** What a connection's condition is compared with, when it needs something: kept if it still fits the new condition. */
+function valueFor(condition: PipelineEdge['condition'], value: PipelineEdge['value']): PipelineEdge['value'] {
+  if (condition === 'exitCode') return typeof value === 'number' ? value : 0;
+  if (condition === 'outputContains') return typeof value === 'string' ? value : '';
+  return null;
+}
+
+function ConnectionSettings({ edge, nodes, edges, setEdges, setSelection }: InspectorProps & { edge: PipelineEdge }) {
+  const update = (patch: Partial<PipelineEdge>) => setEdges(edges.map((e) => (e.id === edge.id ? { ...e, ...patch } : e)));
+  const titleOf = (id: string) => {
+    const node = nodes.find((n) => n.id === id);
+    return node ? nodeText(node).title : '?';
+  };
+  function remove() {
+    setEdges(edges.filter((e) => e.id !== edge.id));
+    setSelection(null);
+  }
+  return (
+    <Panel
+      title="Connection"
+      note={`${titleOf(edge.from)} → ${titleOf(edge.to)}`}
+      actions={<button type="button" className="btn btn-danger" aria-label="Delete connection" onClick={remove}><Trash2 /><span>Delete</span></button>}
+    >
+      <div>
+        <label className="field-label" htmlFor="edgeCondition">Go on when the step</label>
+        <ThemedSelect id="edgeCondition" value={edge.condition} options={CONDITIONS} onChange={(condition) => update({ condition, value: valueFor(condition, edge.value) })} />
+      </div>
+      {edge.condition === 'exitCode' && <NumberField id="edgeExitCode" label="Exit code" value={Number(edge.value)} onChange={(value) => update({ value })} />}
+      {edge.condition === 'outputContains' && (
+        <div>
+          <label className="field-label" htmlFor="edgeText">Text</label>
+          <input id="edgeText" type="text" className="field-input" maxLength={MAX.outputText} placeholder="ERROR" value={edge.value ?? ''} onChange={(e) => update({ value: e.target.value })} />
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+export function PipelineInspector(props: InspectorProps) {
+  useSnippetsVersion(); // the snippet or group a step points at can be edited from here
+  const { selection, nodes, edges } = props;
+  if (selection?.type === 'node') {
+    const node = nodes.find((n) => n.id === selection.id);
+    return node ? <StepSettings key={node.id} {...props} node={node} /> : null;
+  }
+  if (selection?.type === 'edge') {
+    const edge = edges.find((e) => e.id === selection.id);
+    return edge ? <ConnectionSettings key={edge.id} {...props} edge={edge} /> : null;
+  }
+  return null;
 }

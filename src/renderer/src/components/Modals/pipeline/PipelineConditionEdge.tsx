@@ -1,38 +1,39 @@
-// PipelineConditionEdge.tsx — the custom React Flow edge type ('condition')
-// for the pipeline canvas: a bezier path (BaseEdge) plus a floating pill
-// label (EdgeLabelRenderer) showing the branch condition, colored the same
-// way the old hand-drawn `.pipeline-edge-label.condition-*` classes were.
-// Clicking the label selects the edge (drives the Inspector); the label
-// itself carries the click handler since BaseEdge's path is thin and
-// `interactionWidth` alone makes clicking the *line* forgiving, not the
-// label text.
+// PipelineConditionEdge.tsx — a connection between two steps: a curve, and
+// on it the condition under which the second one runs. The condition is a
+// button that selects the connection, which opens it in the inspector; a
+// right click deletes it.
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@xyflow/react';
-import { pipelineConditionLabel } from '../../../lib/utils';
 import type { ConditionEdge } from '../../../lib/pipelineFlow';
+import { conditionLabel } from '../../../lib/pipelineText';
+import { useEdgeFollowed } from '../../../lib/pipelineRunState';
 
-export function PipelineConditionEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected, markerEnd }: EdgeProps<ConditionEdge>) {
-  const [edgePath, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
-
+export function PipelineConditionEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected }: EdgeProps<ConditionEdge>) {
+  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
+  const followed = useEdgeFollowed(id);
+  if (!data) return null;
+  const className = ['pipeline-edge', selected && 'selected', followed !== undefined && (followed ? 'followed' : 'not-followed')].filter(Boolean).join(' ');
   return (
     <>
-      <BaseEdge id={id} path={edgePath} markerEnd={markerEnd} interactionWidth={20} className={'pipeline-edge-path' + (selected ? ' selected' : '')} />
+      <BaseEdge id={id} path={path} interactionWidth={20} className={className} />
       <EdgeLabelRenderer>
         <button
           type="button"
-          className={`pipeline-edge-label condition-${data?.condition}` + (selected ? ' selected' : '')}
+          className={`pipeline-edge-label cut ${data.condition}${selected ? ' selected' : ''}`}
           style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
-          title="Click to edit · right-click to remove"
+          aria-label={data.name}
+          aria-pressed={selected}
+          data-tip="Click to edit, right-click to delete"
           onClick={(e) => {
             e.stopPropagation();
-            data?.onSelect();
+            data.onSelect();
           }}
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            data?.onRemove();
+            data.onRemove();
           }}
         >
-          {data ? pipelineConditionLabel(data) : ''}
+          {conditionLabel(data)}
         </button>
       </EdgeLabelRenderer>
     </>

@@ -30,18 +30,18 @@ describe('runPipelineGraph', () => {
   it('starts nothing after a step whose snippet was deleted', async () => {
     state.snippets.splice(0, Infinity, snip('deploy'), snip('rollback'), snip('other'));
     const nodes = [node('t', { snippetId: 'tests-deleted' }), node('d', { snippetId: 'deploy' }), node('r', { snippetId: 'rollback' }), node('o', { snippetId: 'other' })];
-    await runPipelineGraph(nodes, [edge('t', 'd'), edge('t', 'r', 'failure')]);
+    await runPipelineGraph({ nodes, edges: [edge('t', 'd'), edge('t', 'r', 'failure')] }, 'P');
     expect(commands()).toEqual(['other']);
   });
   it('does not take a sub-pipeline in which nothing ran for a success', async () => {
     state.snippets.splice(0, Infinity, snip('ask', { command: 'ping {{host}}' }), snip('deploy'));
     api.getPipelines.mockResolvedValue([{ id: 'sub', name: 'Sub', nodes: [node('a', { snippetId: 'ask' })], edges: [] } as unknown as Pipeline]);
-    await runPipelineGraph([node('s', { kind: 'pipeline', subPipelineId: 'sub' }), node('d', { snippetId: 'deploy' })], [edge('s', 'd')]);
+    await runPipelineGraph({ nodes: [node('s', { kind: 'pipeline', subPipelineId: 'sub' }), node('d', { snippetId: 'deploy' })], edges: [edge('s', 'd')] }, 'P');
     expect(commands()).toEqual([]);
   });
   it('hands a captured value on to the steps after it', async () => {
     state.snippets.splice(0, Infinity, snip('make', { captures: [{ variable: 'id', pattern: '.*' }] }), snip('use', { command: 'use {{id}}' }));
-    await runPipelineGraph([node('m', { snippetId: 'make' }), node('u', { snippetId: 'use' })], [edge('m', 'u')], { values: { id: 'typed' } });
+    await runPipelineGraph({ nodes: [node('m', { snippetId: 'make' }), node('u', { snippetId: 'use' })], edges: [edge('m', 'u')] }, 'P', { id: 'typed' });
     expect(commands()).toEqual(['make', 'use Z9']);
   });
 });

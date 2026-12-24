@@ -1,63 +1,62 @@
 // PipelineList.tsx — the saved pipelines, each with Run and Edit.
-import { ArrowLeft, Play, Pencil, Clock } from 'lucide-react';
-import { InfoHint } from '../../shared/InfoHint';
+import { ArrowLeft, Clock, Pencil, Play, Plus, Workflow } from 'lucide-react';
+import type { Pipeline } from '@shared/types';
+import { NO_NAME } from '../../../lib/pipelineText';
+import { scheduleDescription } from '../../../lib/scheduleOverview';
 import { usePipelinesStore, openPipelineEditor, closePipelines } from '../../../store/usePipelinesStore';
+import { EmptyState } from '../../shared/EmptyState';
+import { IconButton } from '../../shared/IconButton';
 import { useValuesForRun } from './useValuesForRun';
+
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+function PipelineRow({ pipeline, first, last, onRun }: { pipeline: Pipeline; first: boolean; last: boolean; onRun: () => void }) {
+  const name = pipeline.name || NO_NAME.pipeline;
+  const schedule = pipeline.schedule?.enabled ? pipeline.schedule : null;
+  return (
+    <div className={['rail-row entry', first && 'rail-first', last && 'rail-last'].filter(Boolean).join(' ')} role="group" aria-label={name}>
+      <span className="rail-node"><Workflow /></span>
+      <div className="rail-main">
+        <div className="entry-line">
+          <strong className="entry-name cut" data-tip-cut="">{name}</strong>
+          {schedule && <span className="card-badge" role="img" aria-label="Runs on a schedule" data-tip="Runs on a schedule"><Clock /></span>}
+          <span className="spacer" />
+          {schedule && <span className="entry-meta cut" data-tip-cut="">{scheduleDescription(schedule)}</span>}
+          <button type="button" className="btn entry-run" onClick={onRun}><Play fill="currentColor" stroke="none" /><span>Run</span></button>
+          <button type="button" className="btn" onClick={() => openPipelineEditor(pipeline)}><Pencil /><span>Edit</span></button>
+        </div>
+        <p className="entry-text">
+          {count(pipeline.nodes.length, 'step')}, {count(pipeline.edges.length, 'connection')}
+          {pipeline.description && ` · ${pipeline.description}`}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export function PipelineList() {
   const { pipelines } = usePipelinesStore();
-  const { runWithGate, gateModal } = useValuesForRun();
-
+  const { runPipeline, valuesDialog } = useValuesForRun();
   return (
     <>
       <div className="screen-header">
-        <button type="button" className="icon-btn" title="Back" onClick={closePipelines}>
-          <ArrowLeft size={16} />
-        </button>
+        <IconButton label="Back" onClick={closePipelines}><ArrowLeft /></IconButton>
         <div className="screen-header-title">
-          <h2>
-            Pipelines <InfoHint text="Chain snippets with branching — run different steps depending on whether the previous one succeeded." />
-          </h2>
+          <h2>Pipelines</h2>
+          <span className="field-hint">Steps that branch on success or failure</span>
         </div>
-        <button type="button" className="btn btn-small" onClick={() => openPipelineEditor(null)}>
-          + New pipeline
-        </button>
+        <button type="button" className="btn btn-primary" onClick={() => openPipelineEditor(null)}><Plus /><span>New pipeline</span></button>
       </div>
-      <div className="screen-body no-scrollbar">
+      <div className="screen-body">
         {pipelines.length === 0 ? (
-          <div className="variables-empty">No pipelines yet. Build a small graph of steps that branch on success/failure/output, then run it with one click.</div>
+          <EmptyState icon={<Workflow size={26} />} title="No pipelines yet" text="Connect snippets into steps, where the next one depends on how the last one ended." />
         ) : (
-          <div className="groups-list">
-            {pipelines.map((p) => (
-              <div className="group-row" key={p.id}>
-                <div className="group-row-info">
-                  <div className="group-row-name">
-                    {p.name || '(untitled pipeline)'}
-                    {p.schedule?.enabled && (
-                      <span className="schedule-badge" title="Runs automatically on a schedule">
-                        <Clock size={11} />
-                      </span>
-                    )}
-                  </div>
-                  <div className="group-row-count">
-                    {p.nodes.length} step{p.nodes.length === 1 ? '' : 's'} · {p.edges.length} connection{p.edges.length === 1 ? '' : 's'}
-                  </div>
-                  {p.description && <div className="group-row-description">{p.description}</div>}
-                </div>
-                <button type="button" className="btn btn-small btn-primary" onClick={() => runWithGate(p)}>
-                  <Play size={13} fill="currentColor" stroke="none" />
-                  <span>Run</span>
-                </button>
-                <button type="button" className="btn btn-small" onClick={() => openPipelineEditor(p)}>
-                  <Pencil size={13} />
-                  <span>Edit</span>
-                </button>
-              </div>
-            ))}
+          <div className="entries">
+            {pipelines.map((p, i) => <PipelineRow key={p.id} pipeline={p} first={i === 0} last={i === pipelines.length - 1} onRun={() => void runPipeline(p)} />)}
           </div>
         )}
       </div>
-      {gateModal}
+      {valuesDialog}
     </>
   );
 }

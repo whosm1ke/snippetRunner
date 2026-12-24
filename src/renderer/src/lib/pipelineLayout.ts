@@ -1,7 +1,7 @@
 // pipelineLayout.ts — auto-arranges a pipeline's nodes left-to-right via
 // `dagre`, replacing the previous hand-rolled Kahn's-algorithm layered
 // layout. Same one-click "fix a graph that's turned into a tangle" purpose
-// (see PipelinesModal.tsx's toolbar), but dagre's layout accounts for real
+// (the editor's "Arrange"), but dagre's layout accounts for real
 // edge routing/crossing-minimization instead of just bucketing nodes into
 // topological layers on a fixed grid — a real graph-layout library instead
 // of a from-scratch approximation of one.

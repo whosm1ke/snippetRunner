@@ -1,110 +1,67 @@
-// GroupsModal.tsx — named, saved sets of snippets ("groups") run together
-// on demand. Renders as a full-window "screen" (see style.css's `.screen`
-// section) rather than a small centered `.modal` dialog — replaces the
-// snippet list for as long as it's open, with its own header Back button
-// rather than a dimmed-backdrop dialog you click outside of to dismiss.
-// Kept the component/file name (not renamed to GroupsScreen.tsx) to avoid
-// unrelated import churn, even though it's no longer modal-shaped.
-//
-// Just the list view now — the editor moved out to its own GroupEditorModal.tsx
-// (a `.modal`, opened via useGroupsStore.ts's openGroupEditor()) since a
-// focused add/edit form doesn't need a full screen and layers more simply
-// above whatever else is open. Still calls straight into batch-runner.js's
-// openBatchConfig (not yet ported) to actually run a group — same as the
-// original.
-import { ArrowLeft, Play, Pencil, Layers, Copy, Clock, Info } from 'lucide-react';
-import type { Snippet, Group } from '@shared/types';
-import { snippetIcon, newId, tagColors, timeAgo } from '../../lib/utils';
-import { InfoHint } from '../shared/InfoHint';
+// GroupsModal.tsx — the Groups screen: saved sets of snippets that run
+// together. Editing one is a dialog of its own (GroupEditorModal.tsx).
+import { ArrowLeft, Clock, CopyPlus, Info, Layers, Pencil, Play, Plus, RotateCcw, TriangleAlert } from 'lucide-react';
+import type { Group } from '@shared/types';
+import { newId, timeAgo } from '../../lib/utils';
+import { NO_NAME } from '../../lib/pipelineText';
+import { scheduleDescription } from '../../lib/scheduleOverview';
 import { showToast } from '../../lib/toast';
-import { useSnippetsVersion, bumpSnippetsVersion } from '../../store/useSnippetsVersion';
-import { useGroupsStore, closeGroups, openGroupEditor } from '../../store/useGroupsStore';
-import { openGroupDetails } from '../../store/useGroupDetailsStore';
-import { state } from '../../../modules/state';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
-import { runGroup, useCountGroupRuns } from './runGroup';
+import { useSnippetsVersion, bumpSnippetsVersion } from '../../store/useSnippetsVersion';
+import { useGroupsStore, closeGroups, openGroupEditor, openGroups } from '../../store/useGroupsStore';
+import { openGroupDetails } from '../../store/useGroupDetailsStore';
+import { EmptyState } from '../shared/EmptyState';
+import { IconButton } from '../shared/IconButton';
+import { state } from '../../../modules/state';
+import { groupMembers, runGroup, useCountGroupRuns } from './runGroup';
 
 async function duplicateGroup(group: Group) {
-  const name = group.name || '(untitled group)';
+  const name = group.name || NO_NAME.group;
   // "Never ran" would make the scheduler start the copy within seconds; its
   // first run belongs at the next slot instead (same as a duplicated snippet).
   const schedule = group.schedule && { ...group.schedule, lastRunAt: new Date().toISOString() };
   const copy: Group = { ...group, id: newId('grp'), name: `${name.slice(0, 95)} copy`, runCount: 0, lastRunAt: null, schedule };
   try {
-    state.groups = await window.electronAPI.saveGroups([...(state.groups as Group[]), copy]);
+    state.groups = await window.electronAPI.saveGroups([...state.groups, copy]);
     bumpSnippetsVersion();
-    showToast(`Duplicated "${name}"`);
+    showToast(`Duplicated “${name}”`);
   } catch (err) {
     console.error('Duplicating a group failed:', err);
     showToast('Not duplicated: the groups file is read-only or in use. Try again in a moment.', 'error');
   }
 }
 
-// Cards show at most this many member chips before collapsing the rest
-// into a "+N" chip — a group can hold far more snippets than fit on one
-// card without this.
-const MAX_MEMBER_CHIPS = 6;
+/** A group can hold up to 200 snippets; the rest of them are in its details. */
+const SHOWN_MEMBERS = 6;
 
-function GroupCard({ group }: { group: Group }) {
-  const snippets = state.snippets as Snippet[];
-  const members = group.snippetIds.map((id) => snippets.find((s) => s.id === id)).filter((s): s is Snippet => Boolean(s));
-  const validCount = members.length;
-  // Groups don't carry their own icon/color in the data model — a
-  // hash-derived badge (same function Card.tsx uses for tag colors) gives
-  // each group a stable, distinct-enough look without adding a field.
-  const colors = tagColors(group.name || group.id);
-
+function GroupRow({ group, first, last }: { group: Group; first: boolean; last: boolean }) {
+  const name = group.name || NO_NAME.group;
+  const members = groupMembers(group);
+  const deleted = group.snippetIds.length - members.length;
+  const more = members.length - SHOWN_MEMBERS;
   return (
-    <div className="group-card">
-      <div className="group-card-top">
-        <div className="group-card-icon" style={{ background: colors.bg, color: colors.fg }}>
-          <Layers size={16} />
+    <div className={['rail-row entry', first && 'rail-first', last && 'rail-last'].filter(Boolean).join(' ')} role="group" aria-label={name}>
+      <span className="rail-node"><Layers /></span>
+      <div className="rail-main">
+        <div className="entry-line">
+          <strong className="entry-name cut" data-tip-cut="">{name}</strong>
+          {group.schedule?.enabled && <span className="card-badge" role="img" aria-label="Runs on a schedule" data-tip={`Runs ${scheduleDescription(group.schedule)}`}><Clock /></span>}
+          <span className="spacer" />
+          <span className="entry-meta">{group.runCount > 0 ? `ran ${group.runCount === 1 ? 'once' : `${group.runCount} times`}, ${timeAgo(group.lastRunAt)}` : 'not run yet'}</span>
+          <button type="button" className="btn entry-run" onClick={() => runGroup(group)}><Play fill="currentColor" stroke="none" /><span>Run</span></button>
+          <button type="button" className="btn icon-when-narrow" aria-label="Edit" data-tip="Edit" onClick={() => openGroupEditor(group)}><Pencil /><span>Edit</span></button>
+          <IconButton label="Duplicate" onClick={() => void duplicateGroup(group)}><CopyPlus /></IconButton>
+          <IconButton label="Details" hint="Details: ID, schedule, snippets and their IDs" onClick={() => openGroupDetails(group)}><Info /></IconButton>
         </div>
-        <div className="group-card-title-group">
-          <div className="group-card-name">
-            {group.name || '(untitled group)'}
-            {group.schedule?.enabled && (
-              <span className="schedule-badge" title="Runs automatically on a schedule">
-                <Clock size={11} />
-              </span>
-            )}
-          </div>
-          <div className="group-card-meta">
-            {validCount} snippet{validCount === 1 ? '' : 's'}
-            {validCount < group.snippetIds.length ? ' · some deleted' : ''}
-            {group.runCount > 0 ? ` · run ${group.runCount}× · ${timeAgo(group.lastRunAt)}` : ''}
-          </div>
-        </div>
-      </div>
-      {group.description && <div className="group-card-description">{group.description}</div>}
-      {members.length > 0 && (
-        <div className="group-card-members">
-          {members.slice(0, MAX_MEMBER_CHIPS).map((s) => (
-            <span key={s.id} className="group-card-member-chip" title={s.name}>
-              <span className="group-card-member-chip-icon">{snippetIcon(s)}</span>
-              <span className="group-card-member-chip-name">{s.name}</span>
-            </span>
+        {group.description && <p className="entry-text">{group.description}</p>}
+        <div className="group-members">
+          {members.slice(0, SHOWN_MEMBERS).map((s) => (
+            <span key={s.id} className="group-member"><span className="cut" data-tip-cut="">{s.icon ? `${s.icon} ` : ''}{s.name}</span></span>
           ))}
-          {members.length > MAX_MEMBER_CHIPS && (
-            <span className="group-card-member-chip group-card-member-more">+{members.length - MAX_MEMBER_CHIPS} more</span>
-          )}
+          {more > 0 && <span className="field-hint">{more} more</span>}
+          {deleted > 0 && <span className="field-hint">{deleted} deleted</span>}
+          {group.snippetIds.length === 0 && <span className="field-hint">No snippets in it</span>}
         </div>
-      )}
-      <div className="group-card-actions">
-        <button type="button" className="btn btn-small btn-primary" onClick={() => runGroup(group)}>
-          <Play size={13} fill="currentColor" stroke="none" />
-          <span>Run</span>
-        </button>
-        <button type="button" className="btn btn-small" onClick={() => openGroupEditor(group)}>
-          <Pencil size={13} />
-          <span>Edit</span>
-        </button>
-        <button type="button" className="btn btn-small btn-ghost" title="Duplicate group" onClick={() => duplicateGroup(group)}>
-          <Copy size={13} />
-        </button>
-        <button type="button" className="btn btn-small btn-ghost" title="Details (ID, schedule, member snippet IDs)" onClick={() => openGroupDetails(group)}>
-          <Info size={13} />
-        </button>
       </div>
     </div>
   );
@@ -117,33 +74,27 @@ export function GroupsModal() {
   const skipAnim = useScreenOpenAnimation(open);
   if (!open) return null;
 
-  const groups = state.groups as Group[];
-
+  const { groups } = state;
   return (
     <div className={'screen' + (skipAnim ? ' screen-no-anim' : '')}>
       <div className="screen-header">
-        <button type="button" className="icon-btn" title="Back" onClick={closeGroups}>
-          <ArrowLeft size={16} />
-        </button>
+        <IconButton label="Back" onClick={closeGroups}><ArrowLeft /></IconButton>
         <div className="screen-header-title">
-          <h2>
-            Groups <InfoHint text="Save a set of snippets once, then run them all together anytime — no reselecting." />
-          </h2>
+          <h2>Groups</h2>
+          <span className="field-hint">Snippets you run together</span>
         </div>
-        <button type="button" className="btn btn-small" disabled={unreadable} onClick={() => openGroupEditor(null)}>
-          + New group
-        </button>
+        <button type="button" className="btn btn-primary" disabled={unreadable} onClick={() => openGroupEditor(null)}><Plus /><span>New group</span></button>
       </div>
-      <div className="screen-body no-scrollbar">
+      <div className="screen-body">
         {unreadable ? (
-          <div className="variables-empty">Your groups could not be read: the file is in use by another program or access is denied. Go back and open Groups again to retry.</div>
+          <EmptyState icon={<TriangleAlert size={26} />} title="Can’t read your groups right now" text="The file is in use by another program, or access to it is denied. Nothing was changed.">
+            <button type="button" className="btn btn-outline" onClick={() => void openGroups()}><RotateCcw /><span>Try again</span></button>
+          </EmptyState>
         ) : groups.length === 0 ? (
-          <div className="variables-empty">No groups yet. Save a set of snippets once, then run them all together with one click.</div>
+          <EmptyState icon={<Layers size={26} />} title="No groups yet" text="Put snippets that belong together in a group and run them with one click." />
         ) : (
-          <div className="groups-grid">
-            {groups.map((g) => (
-              <GroupCard key={g.id} group={g} />
-            ))}
+          <div className="entries">
+            {groups.map((g, i) => <GroupRow key={g.id} group={g} first={i === 0} last={i === groups.length - 1} />)}
           </div>
         )}
       </div>

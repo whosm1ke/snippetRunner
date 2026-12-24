@@ -1,11 +1,7 @@
-// usePipelinesStore.ts — open/closed + list/editor view state for the
-// Pipelines screen, plus the saved pipelines list itself (nothing else in
-// the app reads it, unlike groups/variables — safe to keep fully local
-// here rather than split against modules/state.js). Ported from
-// modules/pipeline-editor.js. The *working copy* being edited
-// (nodes/edges/selection) is PipelinesModal.tsx's own local component
-// state, not here — see that file's header comment on why (Phase 10: the
-// migration plan's canvas-drag escape hatch needs it local, not global).
+// usePipelinesStore.ts — the Pipelines screen: whether it is open, on the
+// list or on the editor of one pipeline, and the saved pipelines themselves
+// (nothing else keeps a copy). The working copy being edited belongs to
+// PipelineEditor.tsx.
 import { create } from 'zustand';
 import type { Pipeline } from '@shared/types';
 import { reopenScreen, type ScreenReturnTarget } from '../lib/screenReturn';
@@ -18,17 +14,10 @@ interface PipelinesState {
   view: 'list' | 'editor';
   editingId: string | null;
   pipelines: Pipeline[];
-  // Set only by closePipelinesForRun() (never the header Back button's plain
-  // closePipelines()) — lets the onBatchModalClosed subscription in
-  // PipelinesModal.tsx tell "this screen closed to hand off to a run's
-  // results modal, reopen once that's dismissed" apart from "the user backed
-  // out on purpose, leave it closed."
-  pendingReopen: boolean;
   // Set only by openPipelineEditorByIdFrom() — which screen this editor was
   // opened from (Details' "used in pipeline" link, the Schedule screen's own
   // Edit button, …), so closing it jumps straight back there instead of the
-  // plain pipelines list. Mirrors useGroupsStore.ts's identical field — see
-  // lib/screenReturn.ts's own header comment.
+  // plain pipelines list (lib/screenReturn.ts).
   returnTo: ScreenReturnTarget | null;
 }
 
@@ -37,7 +26,6 @@ const useStore = create<PipelinesState>(() => ({
   view: 'list',
   editingId: null,
   pipelines: [],
-  pendingReopen: false,
   returnTo: null,
 }));
 
@@ -65,21 +53,7 @@ export function openPipelineEditor(pipeline: Pipeline | null): void {
   useStore.setState({ open: true, view: 'editor', editingId: pipeline ? pipeline.id : null });
 }
 
-/**
- * Opens straight to the editor for a pipeline id without requiring the
- * caller to already hold a fresh `pipelines` list — unlike
- * `openPipelineEditor` above (which trusts the store's current list, fine
- * when called from within the Pipelines screen itself), this re-fetches
- * first. Needed by DetailsModal.tsx's "used in pipeline" links: the
- * Pipelines screen may never have been opened yet this session, so the
- * store's `pipelines` could still be the empty initial array.
- */
-export async function openPipelineEditorById(pipelineId: string): Promise<void> {
-  const pipelines = await readPipelines();
-  useStore.setState({ open: true, view: 'editor', editingId: pipelineId, pipelines, returnTo: null });
-}
-
-/** Same as openPipelineEditorById, but for a link that should come from — and return to — some other screen (Details' "used in pipeline" link, the Schedule screen's own Edit button, …): closing this editor jumps straight back to `returnTo` instead of landing on the plain pipelines list. */
+/** For a link on another screen (Details' "used in pipeline", an Edit button in Schedule): closing the editor leads back to `returnTo`, not to the list. Reads the pipelines first — this screen may not have been open yet. */
 export async function openPipelineEditorByIdFrom(pipelineId: string, returnTo: ScreenReturnTarget): Promise<void> {
   // `returnTo` is what brings the user back. Details also remembers that it
   // was left for an editor and reopens when *any* editor closes — here that
@@ -89,14 +63,10 @@ export async function openPipelineEditorByIdFrom(pipelineId: string, returnTo: S
   useStore.setState({ open: true, view: 'editor', editingId: pipelineId, pipelines, returnTo });
 }
 
-export function showPipelinesListView(): void {
-  useStore.setState({ view: 'list', editingId: null });
-}
-
 /** The editor's own Back button: the plain pipelines list, unless this editor was opened via openPipelineEditorByIdFrom(), in which case it closes straight through to that screen instead. */
 export function backFromPipelineEditor(): void {
   if (useStore.getState().returnTo) closePipelines();
-  else showPipelinesListView();
+  else useStore.setState({ view: 'list', editingId: null });
 }
 
 export function closePipelines(): void {
@@ -105,14 +75,9 @@ export function closePipelines(): void {
   reopenScreen(returnTo);
 }
 
-/** Same as closePipelines(), but for the "hand off to a run's results modal" case — see pendingReopen's comment above. `view`/`editingId` are left untouched (already the case for a plain closePipelines()), so reopening lands back exactly where the run started from. */
-export function closePipelinesForRun(): void {
-  useStore.setState({ open: false, pendingReopen: true });
-}
-
-/** Wired to lib/events.ts's onBatchModalClosed by PipelinesModal.tsx — reopens iff the modal that just closed is the one closePipelinesForRun() itself handed off to; a no-op for every other batch/group/tag run's own results modal closing. */
-export function consumePendingReopen(): void {
-  if (useStore.getState().pendingReopen) useStore.setState({ open: true, pendingReopen: false });
+/** The list as last read or saved, for code outside React. */
+export function savedPipelines(): Pipeline[] {
+  return useStore.getState().pipelines;
 }
 
 export function isPipelinesOpen(): boolean {
