@@ -11,7 +11,8 @@ import { FormProvider, useForm, useWatch, type SubmitHandler } from 'react-hook-
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, BookMarked } from 'lucide-react';
 import type { Snippet } from '@shared/types';
-import { newId } from '../../lib/utils';
+import { forgetRun } from '../../lib/runEngine';
+import { newId, runnableTextOf } from '../../lib/utils';
 import { showSnippet } from '../../lib/listView';
 import { showToast } from '../../lib/toast';
 import { DiscardChangesDialog } from '../shared/ConfirmDialog';
@@ -78,6 +79,7 @@ function EditorForm({ editingId }: { editingId: string | null }) {
           ? list.map((s) => (s.id === editingId ? { ...s, ...fields } : s))
           : [...list, { id, ...fields, pinned: false, runCount: 0, lastRunAt: null, externalSource: null }]
       );
+      if (existing && runnableTextOf(existing) !== runnableTextOf({ ...existing, ...fields })) forgetRun(existing.id); // what is under the row is of another command now
       // A library sync can remove the snippet while it's open in here.
       if (editingId && !existing) showToast(`“${name}” had been removed meanwhile, so it was saved as a new snippet`);
       else showToast(`Saved “${name}”`, 'success');

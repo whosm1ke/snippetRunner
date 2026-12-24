@@ -28,6 +28,13 @@ export function isRunInProgress(snippetId: string): boolean {
   return Boolean(state.runs[snippetId]?.running);
 }
 
+/** Takes the output of a finished run off the list; the history keeps it. */
+export function forgetRun(snippetId: string): void {
+  if (isRunInProgress(snippetId)) return;
+  delete state.runs[snippetId];
+  bumpSnippetsVersion();
+}
+
 interface ChainContext {
   record: RunRecord;
   visited: Set<string>;
