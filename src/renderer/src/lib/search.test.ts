@@ -22,8 +22,19 @@ describe('searchSnippets', () => {
   it('still forgives typos in longer queries', () => {
     expect(names('staus')).toContain('Git status');
   });
-  it('returns nothing when nothing matches', () => {
+  it('does not add what is only close when something matches', () => {
+    const library = [snip('Battery status', 'Get-CimInstance Win32_Battery | Select-Object EstimatedChargeRemaining', 'utility'), snip('Recent Windows updates', 'Get-HotFix | Sort-Object InstalledOn -Descending', 'utility'), snip('Ping a host', 'Test-Connection {{host}} -Count 4', 'network')];
+    expect(searchSnippets(library, 'ping').map((s) => s.name)).toEqual(['Ping a host']);
+    expect(searchSnippets(library, 'batery').map((s) => s.name)).toContain('Battery status');
+  });
+  it('finds all the words, in any order, and the exact phrase first', () => {
+    const library = [snip('Status of git', 'git status'), snip('Git log', 'git log'), snip('Git status', 'git status')];
+    expect(searchSnippets(library, 'status git').map((s) => s.name)).toEqual(['Status of git', 'Git status']);
+    expect(searchSnippets(library, 'git status')[0].name).toBe('Git status');
+  });
+  it('returns nothing when nothing matches, rather than guess from three characters', () => {
     expect(names('zz')).toEqual([]);
+    expect(names('fls')).toEqual([]);
   });
 });
 
