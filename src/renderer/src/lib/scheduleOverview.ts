@@ -15,9 +15,8 @@ const SCHEDULE_CHECK_INTERVAL_MS = 30 * 1000;
  * real scheduler only checks every 30s), but that's the right precision to
  * show here — "in ~4h", not a false-precision timestamp.
  */
-export function computeNextRun(schedule: ScheduleConfig | null): Date | null {
+export function computeNextRun(schedule: ScheduleConfig | null, now: Date = new Date()): Date | null {
   if (!schedule || !schedule.enabled) return null;
-  const now = new Date();
 
   if (schedule.type === 'interval') {
     const intervalMs = schedule.intervalMinutes * 60000;
@@ -29,11 +28,15 @@ export function computeNextRun(schedule: ScheduleConfig | null): Date | null {
 
   if (schedule.type === 'daily') {
     const [h, m] = schedule.dailyTime.split(':').map(Number);
-    const todaySlot = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0);
-    const last = schedule.lastRunAt ? new Date(schedule.lastRunAt) : null;
-    const alreadyRanToday = last !== null && last >= todaySlot;
-    if (now < todaySlot && !alreadyRanToday) return todaySlot;
-    return new Date(todaySlot.getTime() + 24 * 60 * 60 * 1000); // tomorrow's slot
+    const slotOn = (day: number) => new Date(now.getFullYear(), now.getMonth(), day, h, m, 0, 0);
+    const todaySlot = slotOn(now.getDate());
+    if (now < todaySlot) return todaySlot;
+    // The same rule as the scheduler's own (isScheduleDue in main/scheduler.ts):
+    // today's slot is done with if it ran, or if the schedule was only switched
+    // on after it. Otherwise it was missed, and is caught up at the next tick.
+    const { lastRunAt, activeFrom } = schedule as ScheduleConfig & { activeFrom?: string | null };
+    const handled = [lastRunAt, activeFrom].some((at) => at && new Date(at) >= todaySlot);
+    return handled ? slotOn(now.getDate() + 1) : now;
   }
 
   if (schedule.type === 'cron') {
