@@ -21,12 +21,14 @@ interface ThemedSelectProps<T extends string> {
   onChange: (value: T) => void;
   options: ThemedSelectOption<T>[];
   id?: string;
+  /** Accessible name, for a select without a <label htmlFor>. */
+  label?: string;
 }
 
-export function ThemedSelect<T extends string>({ value, onChange, options, id }: ThemedSelectProps<T>) {
+export function ThemedSelect<T extends string>({ value, onChange, options, id, label }: ThemedSelectProps<T>) {
   return (
     <Select.Root value={value} onValueChange={(v) => onChange(v as T)}>
-      <Select.Trigger id={id} className="field-input select-trigger">
+      <Select.Trigger id={id} aria-label={label} className="field-input select-trigger">
         <Select.Value />
         <Select.Icon asChild>
           <ChevronDown size={10} strokeWidth={2.5} />
