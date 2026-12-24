@@ -36,6 +36,7 @@ import '@xyflow/react/dist/base.css';
 import type { PipelineNode, PipelineEdge } from '@shared/types';
 import { tryCreatePipelineEdge } from '../../../lib/utils';
 import { showToast } from '../../../lib/toast';
+import { isScreenCovered } from '../../../lib/surfaces';
 import { toFlowNode, fromFlowNode, toFlowEdge, fromFlowEdge, type FlowNode, type ConditionEdge } from '../../../lib/pipelineFlow';
 import { PipelineStepNode } from './PipelineStepNode';
 import { PipelineDelayNode } from './PipelineDelayNode';
@@ -62,6 +63,9 @@ const edgeTypes = { condition: PipelineConditionEdge };
 const FIT_VIEW_OPTIONS = { padding: 0.3, maxZoom: 1 };
 const PRO_OPTIONS = { hideAttribution: true };
 const DELETE_KEYS = ['Delete', 'Backspace'];
+// React Flow listens for them on the whole document, so without this Delete
+// pressed in the results window removed the selected step behind it.
+const handleBeforeDelete = async () => !isScreenCovered();
 
 /** `nodes` is two or more steps selected together (Shift+drag, Ctrl+click) — to move or delete them as one; the Inspector shows only a single step or connection. */
 export type Selection = { type: 'node' | 'edge'; id: string } | { type: 'nodes'; ids: string[] } | null;
@@ -302,6 +306,7 @@ export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdges
         onPaneClick={handlePaneClick}
         onSelectionStart={handleSelectionStart}
         onSelectionEnd={handleSelectionEnd}
+        onBeforeDelete={handleBeforeDelete}
         onNodeContextMenu={handleNodeContextMenu}
         deleteKeyCode={DELETE_KEYS}
         // React Flow's default (true) re-centers the viewport the instant a

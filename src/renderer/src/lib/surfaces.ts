@@ -73,6 +73,11 @@ export function isAnySurfaceOpen(): boolean {
   return layers.length > 0 || SURFACES.some((s) => s.isOpen());
 }
 
+/** Whether something lies over the current screen — keys meant for that screen (Delete on the pipeline canvas) are not for it then. */
+export function isScreenCovered(): boolean {
+  return layers.length > 0 || DIALOGS.some((s) => s.isOpen()) || DRAWER.isOpen();
+}
+
 /** Closes the topmost surface. Returns false if nothing was open; a surface that may not be closed right now still counts as open. */
 export function closeTopSurface(): boolean {
   const top = layers[layers.length - 1] ?? SURFACES.find((s) => s.isOpen());
