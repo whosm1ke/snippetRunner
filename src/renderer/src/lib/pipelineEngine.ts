@@ -73,10 +73,11 @@ interface RunOptions {
  */
 export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdge[], opts: RunOptions = {}): Promise<{ ran: number; skipped: number; total: number; success: boolean } | null> {
   const snippets = state.snippets as Snippet[];
-  // A 'step' node whose snippet was deleted is dead weight — same
-  // dangling-pointer rule groups/pipelines already follow elsewhere. Every
-  // other kind is self-contained enough to at least attempt (a broken
-  // sub-pipeline reference is caught per-node, below, as a skip).
+  // With every step's snippet deleted there is nothing to run. While
+  // something is left, the whole graph is walked, such steps included (see
+  // the 'step' case below for why). Every other kind is self-contained
+  // enough to at least attempt (a broken sub-pipeline reference is caught
+  // per-node, below, as a skip).
   const usable = nodes.filter((n) => n.kind !== 'step' || snippets.some((s) => s.id === n.snippetId));
   if (usable.length === 0) {
     if (!opts.isSubRun) showToast('This pipeline has no valid steps left to run — edit it first', 'error');
@@ -196,7 +197,14 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
     }
 
     // 'step'
-    const snippet = snippets.find((s) => s.id === node.snippetId)!;
+    const snippet = snippets.find((s) => s.id === node.snippetId);
+    if (!snippet) {
+      // A dead end, not dropped from the graph: without it, the steps after
+      // it would have nothing before them and start right away — a "roll
+      // back if the tests fail" running because the tests were deleted.
+      setRowSkipped(addLabelRow('⚠ Deleted snippet'));
+      return { kind: 'skipped' };
+    }
     const rowId = addRow(snippet);
     if (!hasAllValues(snippet, values)) {
       setRowSkipped(rowId);
@@ -217,7 +225,7 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
   }
 
   try {
-    return await walkPipeline(usable, edges, {
+    return await walkPipeline(nodes, edges, {
       runNode,
       maxConcurrency: opts.maxConcurrency,
       onEdgeWalked: markEdgeWalked,
