@@ -103,13 +103,13 @@ export function ScheduleModal() {
         </div>
       </div>
       <div className="segmented schedule-tabs">
-        <button type="button" className={'segmented-btn' + (tab === 'snippets' ? ' active' : '')} onClick={() => setTab('snippets')}>
+        <button type="button" className={'segmented-btn' + (tab === 'snippets' ? ' active' : '')} aria-pressed={tab === 'snippets'} onClick={() => setTab('snippets')}>
           Snippets {counts.snippets > 0 ? `(${counts.snippets})` : ''}
         </button>
-        <button type="button" className={'segmented-btn' + (tab === 'pipelines' ? ' active' : '')} onClick={() => setTab('pipelines')}>
+        <button type="button" className={'segmented-btn' + (tab === 'pipelines' ? ' active' : '')} aria-pressed={tab === 'pipelines'} onClick={() => setTab('pipelines')}>
           Pipelines {counts.pipelines > 0 ? `(${counts.pipelines})` : ''}
         </button>
-        <button type="button" className={'segmented-btn' + (tab === 'groups' ? ' active' : '')} onClick={() => setTab('groups')}>
+        <button type="button" className={'segmented-btn' + (tab === 'groups' ? ' active' : '')} aria-pressed={tab === 'groups'} onClick={() => setTab('groups')}>
           Groups {counts.groups > 0 ? `(${counts.groups})` : ''}
         </button>
       </div>

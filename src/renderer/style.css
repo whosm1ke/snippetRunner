@@ -1304,6 +1304,22 @@ kbd {
   color: var(--text-secondary);
 }
 
+/* The same text for the keyboard: shown while the glyph has focus. */
+.info-hint-bubble {
+  position: fixed;
+  z-index: 300;
+  max-width: 260px; /* InfoHint.tsx's BUBBLE_WIDTH */
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-solid);
+  box-shadow: var(--shadow);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
 .pipeline-editor-body {
   display: flex;
   gap: 10px;

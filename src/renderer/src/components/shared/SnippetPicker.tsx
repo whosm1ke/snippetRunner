@@ -163,6 +163,7 @@ export function SnippetPickerMenu({ picker, onClose }: { picker: SnippetPickerSt
           type="text"
           className="field-input pipeline-picker-search"
           placeholder="Search by name, tag, or command…"
+          aria-label="Search snippets"
           autoComplete="off"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -170,7 +171,7 @@ export function SnippetPickerMenu({ picker, onClose }: { picker: SnippetPickerSt
       )}
       {tags.length > 1 && (
         <div className="pipeline-picker-tags no-scrollbar">
-          <button type="button" className={'pipeline-picker-tag-chip' + (activeTag === null ? ' active' : '')} onClick={() => setActiveTag(null)}>
+          <button type="button" className={'pipeline-picker-tag-chip' + (activeTag === null ? ' active' : '')} aria-pressed={activeTag === null} onClick={() => setActiveTag(null)}>
             All
           </button>
           {tags.map((tag) => (
@@ -178,6 +179,7 @@ export function SnippetPickerMenu({ picker, onClose }: { picker: SnippetPickerSt
               type="button"
               key={tag}
               className={'pipeline-picker-tag-chip' + (activeTag === tag ? ' active' : '')}
+              aria-pressed={activeTag === tag}
               onClick={() => setActiveTag(activeTag === tag ? null : tag)}
             >
               {tag}
@@ -222,6 +224,7 @@ export function SnippetMultiPickerList({ items, selectedIds, onToggle, emptyLabe
           type="text"
           className="field-input pipeline-picker-search"
           placeholder="Search by name, tag, or command…"
+          aria-label="Search snippets"
           autoComplete="off"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -229,7 +232,7 @@ export function SnippetMultiPickerList({ items, selectedIds, onToggle, emptyLabe
       )}
       {tags.length > 1 && (
         <div className="pipeline-picker-tags no-scrollbar">
-          <button type="button" className={'pipeline-picker-tag-chip' + (activeTag === null ? ' active' : '')} onClick={() => setActiveTag(null)}>
+          <button type="button" className={'pipeline-picker-tag-chip' + (activeTag === null ? ' active' : '')} aria-pressed={activeTag === null} onClick={() => setActiveTag(null)}>
             All
           </button>
           {tags.map((tag) => (
@@ -237,6 +240,7 @@ export function SnippetMultiPickerList({ items, selectedIds, onToggle, emptyLabe
               type="button"
               key={tag}
               className={'pipeline-picker-tag-chip' + (activeTag === tag ? ' active' : '')}
+              aria-pressed={activeTag === tag}
               onClick={() => setActiveTag(activeTag === tag ? null : tag)}
             >
               {tag}
