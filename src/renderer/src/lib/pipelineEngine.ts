@@ -13,9 +13,10 @@
 // component — the same "imperative DOM escape hatch for fast-changing live
 // status" this app already uses for background-process output
 // (processEngine.ts) and a card's own run output (runEngine.ts).
-import type { PipelineNode, PipelineEdge, Snippet, Group, RunResult } from '@shared/types';
+import type { Pipeline, PipelineNode, PipelineEdge, Snippet, Group, RunResult } from '@shared/types';
 import { walkPipeline, withRetries, sleep, type NodeOutcome } from '@shared/pipelineWalk';
 import { hasAllValues, resolveSnippet } from './utils';
+import { errorText } from './errors';
 import { showToast } from './toast';
 import {
   openBatchResultsModal,
@@ -116,17 +117,23 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
     }
 
     if (node.kind === 'pipeline') {
-      const allPipelines = await window.electronAPI.getPipelines();
+      let allPipelines: Pipeline[];
+      try {
+        allPipelines = await window.electronAPI.getPipelines();
+      } catch (err) {
+        setRowSkipped(addLabelRow(node.label || '⚠ Sub-pipeline'), `your pipelines could not be read: ${errorText(err)}`);
+        return { kind: 'skipped' };
+      }
       const sub = allPipelines.find((p) => p.id === node.subPipelineId);
       if (!sub) {
         const rowId = addLabelRow(node.label || '⚠ Sub-pipeline not found');
-        setRowSkipped(rowId);
+        setRowSkipped(rowId, 'that pipeline no longer exists. Pick another one for this step.');
         return { kind: 'skipped' };
       }
       const visited = new Set(opts.visitedPipelineIds);
       if (visited.has(sub.id)) {
-        const rowId = addLabelRow(`⚠ "${sub.name}" — skipped (would create a cyclic reference)`);
-        setRowSkipped(rowId);
+        const rowId = addLabelRow(`▸ ${sub.name || '(untitled pipeline)'}`);
+        setRowSkipped(rowId, 'this pipeline is already running further up, so it would never end.');
         return { kind: 'skipped' };
       }
       visited.add(sub.id);
@@ -136,7 +143,7 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
       // Nothing ran, so there is no success to report — calling it one would
       // let "on success" steps (a deploy, say) go ahead on the strength of it.
       if (!subStats || subStats.ran === 0) {
-        setRowSkipped(rowId);
+        setRowSkipped(rowId, 'none of its steps could run.');
         return { kind: 'skipped' };
       }
       const result: RunResult = { code: subStats.success ? 0 : 1, stdout: '', stderr: '' };
@@ -148,13 +155,13 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
       const group = (state.groups as Group[]).find((g) => g.id === node.groupId);
       if (!group) {
         const rowId = addLabelRow(node.label || '⚠ Group not found');
-        setRowSkipped(rowId);
+        setRowSkipped(rowId, 'that group no longer exists. Pick another one for this step.');
         return { kind: 'skipped' };
       }
       const members = group.snippetIds.map((id) => snippets.find((s) => s.id === id)).filter((s): s is Snippet => Boolean(s));
       if (members.length === 0) {
-        const rowId = addLabelRow(`⚠ "${group.name || '(untitled group)'}" — no snippets left to run`);
-        setRowSkipped(rowId);
+        const rowId = addLabelRow(`▸ ${group.name || '(untitled group)'}`);
+        setRowSkipped(rowId, 'this group has no snippets left to run.');
         return { kind: 'skipped' };
       }
       // Each member gets its own row (unlike 'pipeline', which collapses to
@@ -194,7 +201,7 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
       // sub-run. A group node where every member was skipped never ran
       // anything real, so it's reported as skipped too, not a vacuous success.
       if (!anyRan) {
-        setRowSkipped(labelRowId);
+        setRowSkipped(labelRowId, 'none of its snippets could run.');
         return { kind: 'skipped' };
       }
       const groupResult: RunResult = { code: allOk ? 0 : 1, stdout: '', stderr: '' };
@@ -208,7 +215,7 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
       // A dead end, not dropped from the graph: without it, the steps after
       // it would have nothing before them and start right away — a "roll
       // back if the tests fail" running because the tests were deleted.
-      setRowSkipped(addLabelRow('⚠ Deleted snippet'));
+      setRowSkipped(addLabelRow('⚠ Deleted snippet'), 'its snippet was deleted. Pick another one for this step, or remove the step.');
       return { kind: 'skipped' };
     }
     const rowId = addRow(snippet);

@@ -130,8 +130,8 @@ export function setRowDone(id: string, result: RunResult): boolean {
   updateRow(id, { status: success ? 'ok' : 'error', output: text, bodyVisible: true });
   return success;
 }
-export function setRowSkipped(id: string): void {
-  updateRow(id, { status: 'skipped', output: 'Skipped — needs input (parameterized snippet).', bodyVisible: true });
+export function setRowSkipped(id: string, reason: string = 'needs input (parameterized snippet).'): void {
+  updateRow(id, { status: 'skipped', output: `Skipped — ${reason}`, bodyVisible: true });
 }
 export function setRowNotRun(id: string): void {
   updateRow(id, { status: 'not-run', output: 'Not run — an earlier snippet failed ("Stop if a snippet fails" is on).', bodyVisible: true });
