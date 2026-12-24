@@ -1,36 +1,40 @@
-// useHistoryStore.ts — the run-history drawer's data + open/closed state.
+// useHistoryStore.ts — the run history: what is on the History screen, and
+// whether that screen is open.
 import { create } from 'zustand';
 import type { HistoryEntry, Snippet } from '@shared/types';
 import { state } from '../../modules/state';
+import { errorText } from '../lib/errors';
 import { showToast } from '../lib/toast';
 import { planRerun } from './historyRerun';
 
 interface HistoryState {
   open: boolean;
   status: 'loading' | 'ready' | 'failed';
+  /** Why the file could not be read, for the user. */
+  error: string;
   entries: HistoryEntry[];
   query: string;
   rerunning: string[]; // ids of entries whose command is running again right now
 }
 
-const useStore = create<HistoryState>(() => ({ open: false, status: 'loading', entries: [], query: '', rerunning: [] }));
+const useStore = create<HistoryState>(() => ({ open: false, status: 'loading', error: '', entries: [], query: '', rerunning: [] }));
 
 export function useHistoryStore(): HistoryState {
   return useStore();
 }
 
-async function loadEntries(): Promise<void> {
+export async function loadHistory(): Promise<void> {
   try {
     useStore.setState({ entries: await window.electronAPI.getHistory(), status: 'ready' });
   } catch (err) {
     console.error('Reading run history failed:', err);
-    useStore.setState({ status: 'failed' });
+    useStore.setState({ status: 'failed', error: errorText(err) });
   }
 }
 
 export async function openHistory(): Promise<void> {
   useStore.setState({ open: true, query: '' });
-  await loadEntries();
+  await loadHistory();
 }
 
 export function closeHistory(): void {
@@ -67,10 +71,11 @@ export async function rerunFromHistory(entry: HistoryEntry): Promise<string | nu
     const code = steps
       ? (await window.electronAPI.runSequence({ ...how, steps, stopOnError: snippet.stopOnStepError })).overallCode
       : (await window.electronAPI.runCommand({ ...how, command, stdin: snippet.stdin })).code;
-    showToast(code === 0 ? `"${snippet.name}" finished successfully` : `"${snippet.name}" failed (exit code ${code})`, code === 0 ? 'info' : 'error');
+    if (code === (snippet.expect?.exitCode ?? 0)) showToast(`“${snippet.name}” finished successfully`, 'success');
+    else showToast(`“${snippet.name}” failed with exit code ${code}`, 'error');
   } finally {
     useStore.setState((s) => ({ rerunning: s.rerunning.filter((id) => id !== entry.id) }));
-    if (isHistoryOpen()) await loadEntries(); // closed meanwhile: don't pop up over whatever the user does now
+    if (isHistoryOpen()) await loadHistory(); // closed meanwhile: don't pop up over whatever the user does now
   }
   return null;
 }

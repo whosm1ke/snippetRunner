@@ -8,7 +8,7 @@ import { openGroups, useGroupsStore } from '../store/useGroupsStore';
 import { openPipelines, usePipelinesStore } from '../store/usePipelinesStore';
 import { openScheduleOverview, useScheduleOverviewStore } from '../store/useScheduleStore';
 import { openHealth, useHealthStore } from '../store/useHealthStore';
-import { openHistory, useHistoryStore } from '../store/useHistoryStore';
+import { isHistoryOpen, openHistory, useHistoryStore } from '../store/useHistoryStore';
 import { openTerminalHistory, useTerminalHistoryStore } from '../store/useTerminalHistoryStore';
 import { openSettings, useSettingsStore } from '../store/useSettingsStore';
 
@@ -22,6 +22,8 @@ export function NavBar() {
     { id: 'terminalHistoryBtn', label: 'Import', tip: 'Turn commands from your terminal history into snippets', current: useTerminalHistoryStore().open, open: openTerminalHistory },
     { id: 'settingsBtn', label: 'Settings', tip: '', current: useSettingsStore().open, open: () => openSettings() },
   ];
+  // The run history can lie over another screen (a clicked notification), and then it is the one in view.
+  if (isHistoryOpen()) for (const s of screens) s.current = s.id === 'historyBtn';
   return (
     <>
       {screens.map(({ id, label, tip, current, open }) => (

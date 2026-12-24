@@ -1,105 +1,64 @@
-// HealthModal.tsx — the Health panel: a read-only screen (see style.css's
-// `.screen` section, same pattern GroupsModal.tsx/PipelinesModal.tsx use)
-// that scans the current snippet library for problems that don't show up
-// until you actually run something: a working directory that no longer
-// exists, a run-before/run-after pointer left dangling by a deleted
-// snippet, or a snippet whose most recent run failed. Nothing here mutates
-// anything — every row just links out to the real editor/Details view for
-// the snippet in question, same "discoverable path, not the only path"
-// philosophy PipelinesModal's inspector panel uses.
+// HealthModal.tsx — the Health screen: looks through the library for problems
+// that don't show until something runs (healthIssues.ts says which). It
+// changes nothing itself; every row leads to the snippet's editor and Details.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, RefreshCw, FolderX, Unlink, XCircle, CheckCircle2 } from 'lucide-react';
-import type { Snippet, HistoryEntry } from '@shared/types';
-import { snippetIcon } from '../../lib/utils';
-import { useHealthStore, closeHealth } from '../../store/useHealthStore';
-import { InfoHint } from '../shared/InfoHint';
-import { openModal } from '../../store/useEditorStore';
-import { openDetails } from '../../store/useDetailsStore';
-import { state } from '../../../modules/state';
+import { CircleCheck, RotateCcw } from 'lucide-react';
+import type { Snippet } from '@shared/types';
+import { EmptyState } from '../shared/EmptyState';
+import { StateIcon } from '../shared/StateIcon';
+import { errorText } from '../../lib/errors';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
-import { lastRunProblem, localFolderToCheck } from './healthIssues';
+import { loadSnippets } from '../../lib/snippetsStore';
+import { openDetails } from '../../store/useDetailsStore';
+import { openModal } from '../../store/useEditorStore';
+import { useHealthStore, closeHealth } from '../../store/useHealthStore';
+import { state } from '../../../modules/state';
+import { CantRead } from './CantRead';
+import { Screen } from './Screen';
+import { findIssues, localFolderToCheck, type SnippetIssues } from './healthIssues';
 
-type IssueKind = 'missing-cwd' | 'dangling-run-before' | 'dangling-run-after' | 'last-run-failed';
+type Scan =
+  | { status: 'scanning'; found: SnippetIssues[] | null; checked: number }
+  | { status: 'done'; found: SnippetIssues[]; checked: number }
+  | { status: 'failed'; what: string; why: string };
 
-interface Issue {
-  kind: IssueKind;
-  label: string;
-}
-
-interface SnippetIssues {
-  snippet: Snippet;
-  issues: Issue[];
-}
-
-const ISSUE_ICON: Record<IssueKind, typeof FolderX> = {
-  'missing-cwd': FolderX,
-  'dangling-run-before': Unlink,
-  'dangling-run-after': Unlink,
-  'last-run-failed': XCircle,
-};
-
-async function scan(): Promise<SnippetIssues[]> {
-  const snippets = state.snippets as Snippet[];
-  const byId = new Map(snippets.map((s) => [s.id, s]));
-  const history = await window.electronAPI.getHistory();
-  // Newest-first (see storage/history.ts) — the first match per snippetId is its most recent run.
-  const lastResultBySnippet = new Map<string, HistoryEntry>();
-  for (const entry of history) {
-    if (entry.snippetId && !lastResultBySnippet.has(entry.snippetId)) lastResultBySnippet.set(entry.snippetId, entry);
+async function scan(): Promise<Scan> {
+  if (state.snippetsStatus === 'failed') await loadSnippets(); // the other file it depends on, and the only way to read it again from here
+  if (state.snippetsStatus === 'failed') return { status: 'failed', what: 'your snippets', why: state.snippetsError };
+  const snippets: Snippet[] = [...state.snippets];
+  try {
+    const history = await window.electronAPI.getHistory();
+    const folders = Array.from(new Set(snippets.map(localFolderToCheck).filter((f) => f !== null)));
+    const exists = await Promise.all(folders.map((f) => window.electronAPI.pathExists(f)));
+    const missing = new Set(folders.filter((_, i) => !exists[i]));
+    return { status: 'done', found: findIssues(snippets, history, missing), checked: snippets.length };
+  } catch (err) {
+    console.error('Health scan failed:', err);
+    return { status: 'failed', what: 'the run history', why: errorText(err) };
   }
-
-  const cwds = Array.from(new Set(snippets.map(localFolderToCheck).filter((c): c is string => Boolean(c))));
-  const existsByCwd = new Map<string, boolean>();
-  await Promise.all(cwds.map(async (cwd) => existsByCwd.set(cwd, await window.electronAPI.pathExists(cwd))));
-
-  const results: SnippetIssues[] = [];
-  for (const s of snippets) {
-    const issues: Issue[] = [];
-    const cwd = localFolderToCheck(s);
-    if (cwd && existsByCwd.get(cwd) === false) {
-      issues.push({ kind: 'missing-cwd', label: `Working directory doesn't exist: ${cwd}` });
-    }
-    if (s.runBefore && !byId.has(s.runBefore)) {
-      issues.push({ kind: 'dangling-run-before', label: 'Run-before points at a deleted snippet' });
-    }
-    if (s.runAfterThis && !byId.has(s.runAfterThis)) {
-      issues.push({ kind: 'dangling-run-after', label: 'Run-after points at a deleted snippet' });
-    }
-    const failure = lastRunProblem(s, lastResultBySnippet.get(s.id));
-    if (failure) issues.push({ kind: 'last-run-failed', label: failure });
-    if (issues.length > 0) results.push({ snippet: s, issues });
-  }
-  return results;
 }
 
-function IssueRow({ item }: { item: SnippetIssues }) {
-  const { snippet, issues } = item;
+function noteFor(result: Scan): string {
+  if (result.status === 'scanning') return 'Scanning…';
+  if (result.status === 'failed') return '';
+  const { length } = result.found;
+  if (length > 0) return length === 1 ? '1 snippet needs a look' : `${length} snippets need a look`;
+  return `${result.checked} snippet${result.checked === 1 ? '' : 's'} checked`;
+}
+
+function Row({ item, first, last }: { item: SnippetIssues; first: boolean; last: boolean }) {
+  const { snippet, state: icon, texts } = item;
+  const name = snippet.name || '(untitled)';
   return (
-    <div className="health-row">
-      <div className="health-row-main">
-        <span className="health-row-icon">{snippetIcon(snippet)}</span>
-        <div className="health-row-body">
-          <div className="health-row-name">{snippet.name || '(untitled)'}</div>
-          <div className="health-row-issues">
-            {issues.map((issue, i) => {
-              const Icon = ISSUE_ICON[issue.kind];
-              return (
-                <span className="health-issue-badge" key={i}>
-                  <Icon size={12} />
-                  <span>{issue.label}</span>
-                </span>
-              );
-            })}
-          </div>
+    <div className={['health-row rail-row', first && 'rail-first', last && 'rail-last'].filter(Boolean).join(' ')} role="group" aria-label={name}>
+      <div className="rail-node"><StateIcon state={icon} label={icon === 'error' ? 'Last run failed' : undefined} /></div>
+      <div className="rail-main two-line-row">
+        <div className="two-line-text">
+          <div className="health-row-name cut" data-tip-cut="">{snippet.icon && `${snippet.icon} `}{name}</div>
+          {texts.map((text) => <div className="health-row-issue cut" data-tip-cut="" key={text}>{text}</div>)}
         </div>
-      </div>
-      <div className="health-row-actions">
-        <button type="button" className="btn btn-small" onClick={() => openDetails(snippet)}>
-          Details
-        </button>
-        <button type="button" className="btn btn-small btn-primary" onClick={() => openModal(snippet)}>
-          Fix…
-        </button>
+        <button type="button" className="btn" onClick={() => openDetails(snippet)}>Details</button>
+        <button type="button" className="btn btn-outline" onClick={() => openModal(snippet)}>Fix…</button>
       </div>
     </div>
   );
@@ -107,80 +66,40 @@ function IssueRow({ item }: { item: SnippetIssues }) {
 
 export function HealthModal() {
   const { open } = useHealthStore();
-  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [results, setResults] = useState<SnippetIssues[]>([]);
+  const [result, setResult] = useState<Scan>({ status: 'scanning', found: null, checked: 0 });
   const latestScan = useRef(0); // a scan that was overtaken, or finished after closing, is ignored
-  const loading = status === 'loading';
 
   async function rescan() {
     const mine = ++latestScan.current;
-    setStatus('loading');
-    try {
-      const found = await scan();
-      if (mine !== latestScan.current) return;
-      setResults(found);
-      setStatus('ready');
-    } catch (err) {
-      console.error('Health scan failed:', err);
-      if (mine === latestScan.current) setStatus('failed');
-    }
+    setResult((r) => ({ status: 'scanning', found: r.status === 'failed' ? null : r.found, checked: 0 })); // what was found stays in view meanwhile
+    const next = await scan();
+    if (mine === latestScan.current) setResult(next);
   }
 
   useEffect(() => {
     if (open) void rescan();
+    else setResult({ status: 'scanning', found: null, checked: 0 });
     return () => { latestScan.current++; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const skipAnim = useScreenOpenAnimation(open);
   if (!open) return null;
 
-  const totalIssues = results.reduce((n, r) => n + r.issues.length, 0);
-
   return (
-    <div className={'screen' + (skipAnim ? ' screen-no-anim' : '')}>
-      <div className="screen-header">
-        <button type="button" className="icon-btn" title="Back" onClick={closeHealth}>
-          <ArrowLeft size={16} />
-        </button>
-        <div className="screen-header-title">
-          <h2>
-            Health <InfoHint text="Broken working directories, dangling run-before/run-after links, and recently-failing snippets." />
-          </h2>
-        </div>
-        <button
-          type="button"
-          className="btn btn-small"
-          disabled={loading}
-          onClick={rescan}
-        >
-          <RefreshCw size={13} className={loading ? 'spin' : undefined} />
-          <span>Rescan</span>
-        </button>
-      </div>
-      <div className="screen-body no-scrollbar">
-        {loading ? (
-          <div className="variables-empty">Scanning…</div>
-        ) : status === 'failed' ? (
-          <div className="variables-empty">The scan could not be finished: the run history could not be read. Click Rescan to try again.</div>
-        ) : results.length === 0 ? (
-          <div className="health-all-clear">
-            <CheckCircle2 size={28} />
-            <p>No issues found — everything looks healthy.</p>
-          </div>
-        ) : (
-          <>
-            <p className="field-hint" style={{ marginBottom: 10 }}>
-              {totalIssues} issue{totalIssues === 1 ? '' : 's'} across {results.length} snippet{results.length === 1 ? '' : 's'}.
-            </p>
-            <div className="health-list">
-              {results.map((r) => (
-                <IssueRow key={r.snippet.id} item={r} />
-              ))}
-            </div>
-          </>
+    <Screen
+      title="Health"
+      note={noteFor(result)}
+      skipAnim={skipAnim}
+      onBack={closeHealth}
+      actions={<button type="button" className="btn" disabled={result.status === 'scanning'} onClick={() => void rescan()}><RotateCcw /><span>Scan again</span></button>}
+    >
+      <div className="screen-body two-line-rows">
+        {result.status === 'failed' && <CantRead what={result.what} text={result.why} onRetry={() => void rescan()} />}
+        {result.status === 'done' && result.found.length === 0 && (
+          <EmptyState icon={<CircleCheck size={26} />} title="Everything looks fine" text="No missing folders, no broken links, and no snippet failed on its last run." />
         )}
+        {result.status !== 'failed' && result.found?.map((item, i, all) => <Row key={item.snippet.id} item={item} first={i === 0} last={i === all.length - 1} />)}
       </div>
-    </div>
+    </Screen>
   );
 }

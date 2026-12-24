@@ -3,11 +3,12 @@
 // shortcuts apply at all.
 //
 // The order is the one things are painted in, topmost first. Dialogs
-// (`.modal-overlay`) are above the history drawer, which is above every
-// full-window `.screen`; among dialogs, which all share one z-index, the one
-// later in App.tsx's JSX is on top — keep the two lists in step. Menus,
-// dropdowns and pickers are above all of it and close themselves:
-// keyboard.ts leaves their Escape alone.
+// (`.modal-overlay`) are above every full-window `.screen`; among dialogs,
+// which all share one z-index, the one later in App.tsx's JSX is on top —
+// keep the two lists in step. The same goes for the one screen that can lie
+// over another, the run history: it is the last screen in App.tsx and the
+// first one here. Menus, dropdowns and pickers are above all of it and close
+// themselves: keyboard.ts leaves their Escape alone.
 import { closeModal, isEditorOpen } from '../store/useEditorStore';
 import { closeDetails, isDetailsOpen } from '../store/useDetailsStore';
 import { closeHistory, isHistoryOpen } from '../store/useHistoryStore';
@@ -40,10 +41,9 @@ const DIALOGS: Surface[] = [
   { isOpen: isVariablesOpen, close: closeVariables },
 ];
 
-const DRAWER: Surface = { isOpen: isHistoryOpen, close: closeHistory };
-
-// Only one is open at a time, except on the way from one to another.
+// One at a time, except that a clicked notification opens the run history over any of the others.
 const SCREENS: Surface[] = [
+  { isOpen: isHistoryOpen, close: closeHistory },
   { isOpen: isPipelinesOpen, close: closePipelines },
   { isOpen: isGroupsOpen, close: closeGroups },
   { isOpen: isHealthOpen, close: closeHealth },
@@ -52,7 +52,7 @@ const SCREENS: Surface[] = [
   { isOpen: isSettingsOpen, close: closeSettings },
 ];
 
-const SURFACES = [...DIALOGS, DRAWER, ...SCREENS];
+const SURFACES = [...DIALOGS, ...SCREENS];
 
 // Dialogs that belong to one component's own state rather than a store (a
 // run's "fill in the values" step) add themselves while they are open. They
@@ -75,17 +75,21 @@ export function isAnySurfaceOpen(): boolean {
 
 /** Whether the list is covered by a screen — the nav bar is still in reach then, unlike under a dialog. */
 export function isAnyScreenOpen(): boolean {
-  return DRAWER.isOpen() || SCREENS.some((s) => s.isOpen());
+  return SCREENS.some((s) => s.isOpen());
 }
 
 /** Whether something lies over the current screen — keys meant for that screen (Delete on the pipeline canvas) are not for it then. */
 export function isScreenCovered(): boolean {
-  return layers.length > 0 || DIALOGS.some((s) => s.isOpen()) || DRAWER.isOpen();
+  return layers.length > 0 || DIALOGS.some((s) => s.isOpen()) || isHistoryOpen();
 }
 
 /** Closes the topmost surface. Returns false if nothing was open; a surface that may not be closed right now still counts as open. */
 export function closeTopSurface(): boolean {
   const top = layers[layers.length - 1] ?? SURFACES.find((s) => s.isOpen());
   top?.close();
+  // The nav item a screen was opened with still has the focus. Without it,
+  // hooks/useFocusReturn.ts puts the focus into the search box.
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && focused.closest('.nav-bar') && !isAnySurfaceOpen()) focused.blur();
   return Boolean(top);
 }

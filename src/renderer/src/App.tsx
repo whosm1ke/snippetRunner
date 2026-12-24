@@ -2,16 +2,14 @@
 // CLAUDE.md-to-be / the migration plan) this coexists with the original
 // app.js + modules/*.js, taking over one feature at a time; each ported
 // piece is added here and its old module deleted/shimmed in the same
-// change. Currently owns: the toast host, and the History/Variables/Details
-// modals (each renders its own full overlay — index.html no longer has
-// static markup for these three, unlike the inline-content pieces mounted
+// change. Currently owns: the toast host and every screen and dialog (each
+// renders its own full overlay, unlike the inline-content pieces mounted
 // separately by legacyMounts.tsx).
 //
 // Dialogs share one z-index, so a later one here is painted over an earlier
 // one — lib/surfaces.ts lists them in the same order for Escape.
 import { Toaster } from 'sonner';
 import { CircleCheck, Info, OctagonX, X } from 'lucide-react';
-import { HistoryDrawer } from './components/Modals/HistoryDrawer';
 import { VariablesModal } from './components/Modals/VariablesModal';
 import { DetailsModal } from './components/Modals/DetailsModal';
 import { GroupDetailsModal } from './components/Modals/GroupDetailsModal';
@@ -24,6 +22,7 @@ import { PipelinesModal } from './components/Modals/PipelinesModal';
 import { HealthModal } from './components/Modals/HealthModal';
 import { ScheduleModal } from './components/Modals/ScheduleModal';
 import { TerminalHistoryModal } from './components/Modals/TerminalHistoryModal';
+import { HistoryScreen } from './components/Modals/HistoryScreen';
 import { TemplateModal } from './components/Modals/TemplateModal';
 import { CommandPaletteModal } from './components/Modals/CommandPaletteModal';
 import { useGroupDetailsStore, closeGroupDetails } from './store/useGroupDetailsStore';
@@ -61,7 +60,6 @@ export function App() {
           classNames: { toast: 'toast', error: 'toast-error', success: 'toast-success', actionButton: 'toast-action-btn' },
         }}
       />
-      <HistoryDrawer />
       <VariablesModal />
       <DetailsModal />
       <GroupDetailsModal />
@@ -74,6 +72,7 @@ export function App() {
       <HealthModal />
       <ScheduleModal />
       <TerminalHistoryModal />
+      <HistoryScreen /> {/* after the other screens: it can open over one of them */}
       <TemplateModal />
       <CommandPaletteModal />
       <OverlayKeys />
