@@ -7,7 +7,8 @@
 // `safeStorage` (DPAPI-backed on Windows, tied to the current Windows user
 // account) — encrypted AFTER sanitizeVariable() on write (so the 2000-char
 // cap applies to the plaintext, not the inflated ciphertext) and decrypted
-// BEFORE being handed back on read. A non-secret variable's value is never
+// BEFORE being handed back on read; one that can't be decrypted reads as
+// empty but is kept on disk until it is given a new value. A non-secret variable's value is never
 // touched. This replaced the earlier "secret just means masked in the UI,
 // still plain JSON on disk" behavior — see the README's Global variables
 // section for the user-facing caveat that remains (no cross-machine sync,
@@ -34,27 +35,40 @@ function encryptSecret(value: string): string {
   return ENC_PREFIX + safeStorage.encryptString(value).toString('base64');
 }
 
-function decryptSecret(value: string): string {
+/** The plaintext, or null if it can't be decrypted here: corrupted, encrypted under a different Windows user/machine, or no keychain. */
+function decryptSecret(value: string): string | null {
   if (!value.startsWith(ENC_PREFIX)) return value; // plaintext from before encryption existed, or written while unavailable
-  if (!safeStorage.isEncryptionAvailable()) return '';
+  if (!safeStorage.isEncryptionAvailable()) return null;
   try {
     return safeStorage.decryptString(Buffer.from(value.slice(ENC_PREFIX.length), 'base64'));
   } catch {
-    return ''; // corrupted, or encrypted under a different Windows user/machine — fail closed rather than throw
+    return null;
   }
 }
+
+// Variable id -> its stored value, for secrets that can't be decrypted here.
+// Everyone sees those as empty, and the next save of any variable would
+// write that emptiness over a secret that may be fine on the machine, or
+// under the account, it came from.
+const undecryptable = new Map<string, string>();
 
 export function readVariables(): Variable[] {
   if (!fs.existsSync(VARIABLES_FILE)) return [];
   const parsed = readJsonFileSafe<Variable[]>(VARIABLES_FILE, [], Array.isArray);
-  const variables = parsed.map(sanitizeVariable).map((v) => (v.secret ? { ...v, value: decryptSecret(v.value) } : v));
+  const variables = parsed.map(sanitizeVariable).map((v) => {
+    undecryptable.delete(v.id);
+    if (!v.secret) return v;
+    const value = decryptSecret(v.value);
+    if (value === null) undecryptable.set(v.id, v.value);
+    return { ...v, value: value ?? '' };
+  });
   keepInventedIds(parsed, () => writeVariables(variables));
   return variables;
 }
 
 export function writeVariables(vars: unknown): Variable[] {
   const sanitized = Array.isArray(vars) ? vars.map(sanitizeVariable) : [];
-  const toDisk = sanitized.map((v) => (v.secret ? { ...v, value: encryptSecret(v.value) } : v));
+  const toDisk = sanitized.map((v) => (v.secret ? { ...v, value: (!v.value && undecryptable.get(v.id)) || encryptSecret(v.value) } : v));
   writeJsonFileAtomic(VARIABLES_FILE, toDisk);
   return sanitized; // callers always get plaintext back, never the on-disk ciphertext
 }

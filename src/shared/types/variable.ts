@@ -54,14 +54,14 @@ export const VariableSchema = z
       id: String(v.id ?? newId('var')),
       name: String(v.name ?? '').trim().slice(0, 100),
       // A secret's on-disk value is safeStorage-encrypted (storage/variables.ts)
-      // — base64 + AES-GCM overhead inflates a 2000-char plaintext to
-      // meaningfully more bytes, so an "enc:"-prefixed value gets a looser cap
-      // here rather than being truncated (which would corrupt the ciphertext).
-      // The 2000-char cap still applies to the plaintext itself, before it's
-      // ever encrypted.
+      // — a 2000-char plaintext is up to 6000 bytes in UTF-8 (4000 for
+      // Cyrillic), plus AES-GCM overhead, plus a third for base64. So an
+      // "enc:"-prefixed value gets a cap that always fits it: cutting it
+      // would corrupt the ciphertext and lose the secret. The 2000-char cap
+      // still applies to the plaintext itself, before it's ever encrypted.
       value: (() => {
         const raw = String(v.value ?? '');
-        return raw.startsWith('enc:') ? raw.slice(0, 4000) : raw.slice(0, 2000);
+        return raw.startsWith('enc:') ? raw.slice(0, 9000) : raw.slice(0, 2000);
       })(),
       secret: Boolean(v.secret),
       computed: ComputedConfigSchema.parse(v.computed),
