@@ -1,15 +1,13 @@
-// DetailsModal.tsx — a read-only "Details"/impact panel per snippet:
-// shell/cwd/elevation, its Run after/Run before dependencies (in both
-// directions), which groups AND pipelines reference it, schedule,
-// assertions, and usage stats — the one place that answers "what breaks if
-// I delete or rename this?" before you actually do it. Ported from
-// modules/details-modal.js. Still calls straight into
-// editor-modal.js/groups-modal.js (not yet ported) for the dependency/group
-// links — same as Card.tsx does for its own not-yet-ported neighbors.
-import { useEffect, useState } from 'react';
-import { Layers, Waypoints } from 'lucide-react';
+// DetailsModal.tsx — everything about one snippet that its row doesn't show:
+// how it is set up, what runs before and after it (in both directions), which
+// groups and pipelines use it, its schedule, how often it ran and its ID. The
+// place that answers "what breaks if I delete this?".
+import { useEffect, useState, type ReactNode } from 'react';
+import { Copy, Layers, Link2, Waypoints } from 'lucide-react';
 import type { Snippet, Group, Pipeline } from '@shared/types';
-import { snippetIcon, SHELL_LABELS, timeAgo } from '../../lib/utils';
+import { SHELL_LABELS, timeAgo, timeUntil } from '../../lib/utils';
+import { lastRunOf } from '../../lib/lastRuns';
+import { computeNextRun, scheduleDescription } from '../../lib/scheduleOverview';
 import { useDetailsStore, closeDetails, hideDetailsForNavigation } from '../../store/useDetailsStore';
 import { state } from '../../../modules/state';
 import { openModal } from '../../store/useEditorStore';
@@ -20,195 +18,127 @@ import { closeAllScreens } from '../../lib/screens';
 import { showToast } from '../../lib/toast';
 import { DetailsRow as Row } from '../shared/DetailsRow';
 import { Dialog } from '../shared/Dialog';
+import { IconButton } from '../shared/IconButton';
 
-function SnippetLink({ target, originId }: { target: Snippet; originId: string }) {
+function Link({ icon, name, tip, onClick }: { icon: ReactNode; name: string; tip?: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      className="details-link-btn"
-      onClick={() => {
-        hideDetailsForNavigation(originId); // hide without clearing pendingReturnId
-        openModal(target);
-      }}
-    >
-      {snippetIcon(target)} {target.name}
+    <button type="button" className="details-link-btn" data-tip={tip || undefined} onClick={onClick}>
+      {icon}
+      <span className="cut" data-tip-cut="">{name}</span>
     </button>
   );
 }
 
-function GroupLink({ group, originId }: { group: Group; originId: string }) {
-  return (
-    <button
-      type="button"
-      className="details-link-btn"
-      title={group.description || undefined}
-      onClick={() => {
-        // The group editor is a `.modal` (GroupEditorModal.tsx), same as
-        // this Details panel itself — hiding Details rather than leaving it
-        // open avoids the same z-index-tie ambiguity two `.screen`s used to
-        // have (see useGroupsStore.ts's own header comment); the editor
-        // firing the shared onEditorClosed bus event on close is what
-        // reopens Details again once it's dismissed.
-        hideDetailsForNavigation(originId);
-        openGroupEditor(group);
-      }}
-    >
-      <Layers size={12} /> {group.name || '(untitled group)'}
-    </button>
-  );
+function scheduleText(snippet: Snippet): string {
+  const { schedule } = snippet;
+  if (!schedule?.enabled) return 'Off';
+  const next = computeNextRun(schedule);
+  const text = scheduleDescription(schedule);
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}${next ? `, next ${timeUntil(next)}` : ''}`;
 }
 
-function PipelineLink({ pipeline, originId }: { pipeline: Pipeline; originId: string }) {
+function runsText(snippet: Snippet): string {
+  if (!snippet.runCount) return 'Not run yet';
+  const short = state.runs[snippet.id]?.short ?? lastRunOf(snippet)?.short;
+  return [String(snippet.runCount), snippet.lastRunAt && `last one ${timeAgo(snippet.lastRunAt)}`, short].filter(Boolean).join(', ');
+}
+
+function DetailsView({ snippet }: { snippet: Snippet }) {
+  // Fetched each time: unlike groups, pipelines aren't kept in memory. Null
+  // means the file could not be read, which must not look like "none".
+  const [pipelines, setPipelines] = useState<Pipeline[] | null | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    window.electronAPI.getPipelines().then(
+      (p) => { if (!cancelled) setPipelines(p); },
+      (err) => {
+        console.error('Reading pipelines failed:', err);
+        if (!cancelled) setPipelines(null);
+      }
+    );
+    return () => { cancelled = true; };
+  }, []);
+
+  const snippets = state.snippets as Snippet[];
+  const before = snippets.filter((s) => s.id === snippet.runBefore);
+  const after = snippets.filter((s) => s.id === snippet.runAfterThis);
+  const runThisNext = snippets.filter((s) => s.runAfterThis === snippet.id);
+  const runThisFirst = snippets.filter((s) => s.runBefore === snippet.id);
+  const groups = groupsForSnippet(snippet.id);
+  const memberOf = pipelines?.filter((p) => p.nodes.some((n) => n.snippetId === snippet.id));
+  const { env, expect, schedule, steps } = snippet;
+
+  const snippetLinks = (list: Snippet[]) =>
+    list.length === 0
+      ? 'Nothing'
+      : list.map((s) => (
+          <Link
+            key={s.id}
+            icon={<Link2 />}
+            name={s.name}
+            onClick={() => {
+              hideDetailsForNavigation(snippet.id); // it comes back when the editor closes
+              openModal(s);
+            }}
+          />
+        ));
+  const pipelineLinks = () => {
+    if (!memberOf) return pipelines === null ? 'Can’t read the pipelines right now' : '';
+    return memberOf.length === 0 ? 'None' : memberOf.map((p) => <Link key={p.id} icon={<Waypoints />} name={p.name || '(untitled pipeline)'} tip={p.description} onClick={() => openPipeline(p)} />);
+  };
+  const openGroup = (group: Group) => {
+    hideDetailsForNavigation(snippet.id);
+    openGroupEditor(group);
+  };
+  const openPipeline = (pipeline: Pipeline) => {
+    // Closed for good, not hidden for the next editor that closes: the way
+    // back is the `returnTo` below. Hidden, Details popped up over the
+    // canvas as soon as a step's own snippet editor was closed.
+    closeDetails();
+    closeAllScreens();
+    void openPipelineEditorByIdFrom(pipeline.id, { screen: 'details', snippetId: snippet.id });
+  };
+
   return (
-    <button
-      type="button"
-      className="details-link-btn"
-      title={pipeline.description || undefined}
-      onClick={() => {
-        // Closed for good, not hidden for the next editor that closes: the way
-        // back is the `returnTo` below. Hidden, Details popped up over the
-        // canvas as soon as a step's own snippet editor was closed.
-        closeDetails();
-        closeAllScreens(); // see GroupLink's own comment just above
-        void openPipelineEditorByIdFrom(pipeline.id, { screen: 'details', snippetId: originId });
-      }}
-    >
-      <Waypoints size={12} /> {pipeline.name || '(untitled pipeline)'}
-    </button>
+    <Dialog labelledBy="detailsTitle" className="modal modal-details" onRequestClose={closeDetails}>
+      <div className="modal-title-row">
+        <h2 id="detailsTitle" className="cut" data-tip-cut="">{[snippet.icon, snippet.name].filter(Boolean).join(' ')}</h2>
+        <span className="field-hint cut" data-tip-cut="">{snippet.tag} · {SHELL_LABELS[snippet.shell] || snippet.shell}</span>
+      </div>
+      <div className="details-body">
+        {snippet.cwd && <Row label="Working directory"><span className="mono">{snippet.cwd}</span></Row>}
+        {snippet.elevated && <Row label="Runs as">Administrator, Windows asks for permission on every run</Row>}
+        {steps && steps.length > 0 && <Row label="Steps">{steps.length}, {snippet.stopOnStepError ? 'stops if one fails' : 'all of them run even if one fails'}</Row>}
+        {env && env.length > 0 && <Row label="Environment variables"><span className="mono">{env.map((e) => e.key).join(', ')}</span></Row>}
+        {snippet.stdin && <Row label="Input">Text is sent to the command as it runs</Row>}
+        {expect && <Row label="Checks">{[expect.exitCode !== null && `exit code ${expect.exitCode}`, expect.outputContains && `output contains “${expect.outputContains}”`].filter(Boolean).join(', ')}</Row>}
+        <Row label="Runs before it">{snippetLinks(before)}</Row>
+        <Row label="Runs after it">{snippetLinks(after)}</Row>
+        {runThisNext.length > 0 && <Row label="Runs this one next">{snippetLinks(runThisNext)}</Row>}
+        {runThisFirst.length > 0 && <Row label="Runs this one first">{snippetLinks(runThisFirst)}</Row>}
+        <Row label="In groups">{groups.length === 0 ? 'None' : groups.map((g) => <Link key={g.id} icon={<Layers />} name={g.name || '(untitled group)'} tip={g.description} onClick={() => openGroup(g)} />)}</Row>
+        <Row label="In pipelines">{pipelineLinks()}</Row>
+        <Row label="Schedule">{scheduleText(snippet)}</Row>
+        {schedule?.enabled && schedule.lastRunAt && <Row label="Last scheduled run">{timeAgo(schedule.lastRunAt)}</Row>}
+        <Row label="Runs">{runsText(snippet)}</Row>
+        <Row label="Pinned">{snippet.pinned ? 'Yes' : 'No'}</Row>
+        <Row label="Snippet ID">
+          <span className="details-id">
+            <span className="mono">{snippet.id}</span>
+            <IconButton label="Copy ID" hint="Copy ID, to run it over HTTP" onClick={async () => { await window.electronAPI.copyText(snippet.id); showToast('Snippet ID copied', 'success'); }}><Copy /></IconButton>
+          </span>
+        </Row>
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="btn btn-primary" onClick={closeDetails}>Close</button>
+      </div>
+    </Dialog>
   );
 }
 
 export function DetailsModal() {
   useSnippetsVersion(); // redraws when a scheduled run changes the stats shown here
   const opened = useDetailsStore().snippet;
-  const snippet = opened && ((state.snippets as Snippet[]).find((s) => s.id === opened.id) ?? opened);
-  const snippetId = snippet?.id;
-  // Fetched fresh each time Details opens for a snippet rather than kept on
-  // the shared state.ts object — pipelines aren't preloaded at app boot the
-  // way groups are (nothing else needs them that early), so this is the one
-  // place that needs them and the cheapest way to get a current list.
-  const [pipelines, setPipelines] = useState<Pipeline[]>([]);
-  useEffect(() => {
-    if (!snippetId) return;
-    let cancelled = false;
-    window.electronAPI.getPipelines().then((p) => { if (!cancelled) setPipelines(p); });
-    return () => { cancelled = true; };
-  }, [snippetId]);
-
-  if (!snippet) return null;
-
-  const snippets = state.snippets as Snippet[];
-  const before = snippet.runBefore ? snippets.find((s) => s.id === snippet.runBefore) : null;
-  const after = snippet.runAfterThis ? snippets.find((s) => s.id === snippet.runAfterThis) : null;
-  const runsAfterThis = snippets.filter((s) => s.runAfterThis === snippet.id);
-  const runsBeforeThis = snippets.filter((s) => s.runBefore === snippet.id);
-  const memberGroups: Group[] = groupsForSnippet(snippet.id);
-  const memberPipelines: Pipeline[] = pipelines.filter((p) => p.nodes.some((n) => n.snippetId === snippet.id));
-  const noLinks = !before && !after && runsAfterThis.length === 0 && runsBeforeThis.length === 0;
-
-  return (
-    <Dialog labelledBy="detailsTitle" onRequestClose={closeDetails}>
-      <h2 id="detailsTitle">
-        {snippetIcon(snippet)} {snippet.name}
-      </h2>
-      <div className="details-body">
-        <Row label="Tag">{snippet.tag}</Row>
-        <Row label="Shell">{SHELL_LABELS[snippet.shell] || snippet.shell}</Row>
-        {snippet.cwd && <Row label="Working directory">{snippet.cwd}</Row>}
-        {snippet.elevated && <Row label="Elevation">Runs as Administrator (UAC prompt)</Row>}
-        {snippet.stdin && <Row label="Stdin">Provides input as the command runs</Row>}
-        {snippet.env && snippet.env.length > 0 && <Row label="Environment variables">{snippet.env.map((e) => e.key).join(', ')}</Row>}
-        {snippet.steps && snippet.steps.length > 0 && (
-          <Row label="Steps">
-            {snippet.steps.length} steps · {snippet.stopOnStepError ? 'stops on the first failed step' : 'runs every step regardless of failures'}
-          </Row>
-        )}
-        {snippet.expect && (
-          <Row label="Expects">
-            {[
-              snippet.expect.exitCode !== null ? `exit code ${snippet.expect.exitCode}` : null,
-              snippet.expect.outputContains ? `output contains "${snippet.expect.outputContains}"` : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </Row>
-        )}
-
-        <div className="details-section-heading">Dependencies</div>
-        <Row label="Runs before it">{before ? <SnippetLink target={before} originId={snippet.id} /> : '— (none)'}</Row>
-        <Row label="Runs after it">{after ? <SnippetLink target={after} originId={snippet.id} /> : '— (none)'}</Row>
-        {runsAfterThis.length > 0 && (
-          <Row label="Runs this one next">
-            {runsAfterThis.map((s) => (
-              <SnippetLink key={s.id} target={s} originId={snippet.id} />
-            ))}
-          </Row>
-        )}
-        {runsBeforeThis.length > 0 && (
-          <Row label="Runs this one first">
-            {runsBeforeThis.map((s) => (
-              <SnippetLink key={s.id} target={s} originId={snippet.id} />
-            ))}
-          </Row>
-        )}
-        {noLinks && <Row label="">No run-before/run-after links to or from this snippet.</Row>}
-
-        {snippet.schedule?.enabled && (
-          <>
-            <div className="details-section-heading">Schedule</div>
-            <Row label="Runs">
-              {snippet.schedule.type === 'interval'
-                ? `every ${snippet.schedule.intervalMinutes} minute(s)`
-                : snippet.schedule.type === 'daily'
-                  ? `daily at ${snippet.schedule.dailyTime}`
-                  : `cron "${snippet.schedule.cronExpr}"`}
-            </Row>
-            {snippet.schedule.lastRunAt && <Row label="Last scheduled run">{timeAgo(snippet.schedule.lastRunAt)}</Row>}
-          </>
-        )}
-
-        {memberGroups.length > 0 && (
-          <>
-            <div className="details-section-heading">Groups</div>
-            <Row label="In groups">
-              {memberGroups.map((g) => (
-                <GroupLink key={g.id} group={g} originId={snippet.id} />
-              ))}
-            </Row>
-          </>
-        )}
-
-        {memberPipelines.length > 0 && (
-          <>
-            <div className="details-section-heading">Pipelines</div>
-            <Row label="Used in">
-              {memberPipelines.map((p) => (
-                <PipelineLink key={p.id} pipeline={p} originId={snippet.id} />
-              ))}
-            </Row>
-          </>
-        )}
-
-        <div className="details-section-heading">Stats</div>
-        <Row label="Pinned">{snippet.pinned ? 'Yes' : 'No'}</Row>
-        <Row label="Run count">{String(snippet.runCount || 0)}</Row>
-        {snippet.lastRunAt && <Row label="Last run">{timeAgo(snippet.lastRunAt)}</Row>}
-        <Row label="Snippet ID">
-          <button
-            type="button"
-            className="details-link-btn"
-            title="Copy — needed for an external trigger URL (Settings → Triggers)"
-            onClick={async () => { await window.electronAPI.copyText(snippet.id); showToast('Snippet ID copied'); }}
-          >
-            {snippet.id}
-          </button>
-        </Row>
-      </div>
-      <div className="modal-actions">
-        <button type="button" className="btn btn-primary" onClick={closeDetails}>
-          Close
-        </button>
-      </div>
-    </Dialog>
-  );
+  if (!opened) return null;
+  return <DetailsView key={opened.id} snippet={(state.snippets as Snippet[]).find((s) => s.id === opened.id) ?? opened} />;
 }

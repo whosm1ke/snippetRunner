@@ -39,14 +39,14 @@ export function applyVariablePatches(saved: Variable[], unsaved: Variable[], pat
 /** What can't be stored, and would be cut if it were. */
 export function tooLongProblem(patch: VariablePatch): string | null {
   const name = tooLongMessage(patch.name ?? '', VARIABLE_LIMITS.name);
-  return name ? `Name — ${name.toLowerCase()}` : tooLongMessage(patch.value ?? '', VARIABLE_LIMITS.value);
+  return name ? `The name is ${name.charAt(0).toLowerCase()}${name.slice(1)}` : tooLongMessage(patch.value ?? '', VARIABLE_LIMITS.value);
 }
 
 /** Why this variable is saved but won't fill in anything. */
 export function nameProblem(variable: Variable, all: Variable[]): string | null {
   const { name } = variable;
-  if (!name) return variable.value || variable.computed ? 'Give it a name: {{name}} in a snippet is how its value gets used' : null;
+  if (!name) return variable.value || variable.computed ? 'Give it a name. {{name}} in a snippet is how its value gets used' : null;
   if (!isUsableName(name)) return `{{${name}}} will not be filled in: a name can only have ${NAME_RULE}`;
   const first = all.find((v) => v.name === name);
-  return first && first.id !== variable.id ? `There is already a variable called "${name}" — only the first one is used` : null;
+  return first && first.id !== variable.id ? `There is already a variable called “${name}”, and only the first one is used` : null;
 }

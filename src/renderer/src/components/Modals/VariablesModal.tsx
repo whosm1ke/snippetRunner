@@ -1,8 +1,8 @@
-// VariablesModal.tsx — the global variables manager (name/value pairs that
-// pre-fill matching {{placeholder}} forms across every snippet). The list and
-// every change to it are useVariablesStore.ts's; this draws the rows.
+// VariablesModal.tsx — the global variables: names and values that fill in
+// the matching {{placeholder}} of every snippet. The list and every change to
+// it are useVariablesStore.ts's; this draws the rows.
 import { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, Trash2, Link2, RefreshCw } from 'lucide-react';
+import { Braces, Eye, EyeOff, Link2, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import type { Variable, Snippet, ComputedRefreshMode } from '@shared/types';
 import {
   useVariablesStore,
@@ -19,91 +19,86 @@ import {
   typedPatch,
 } from '../../store/useVariablesStore';
 import { useSnippetsVersion } from '../../store/useSnippetsVersion';
-import { nameProblem, tooLongProblem } from '../../store/variableEdits';
+import { VARIABLE_LIMITS, nameProblem, tooLongProblem } from '../../store/variableEdits';
+import { timeAgo } from '../../lib/utils';
 import { showToast } from '../../lib/toast';
 import { state } from '../../../modules/state';
 import { DiscardChangesDialog } from '../shared/ConfirmDialog';
 import { Dialog } from '../shared/Dialog';
+import { EmptyState } from '../shared/EmptyState';
 import { FieldError } from '../shared/FieldError';
+import { IconButton } from '../shared/IconButton';
+import { InfoHint } from '../shared/InfoHint';
 import { ThemedSelect } from '../shared/ThemedSelect';
 import { SnippetPickerField } from '../shared/SnippetPicker';
-import { InfoHint } from '../shared/InfoHint';
 
-const REFRESH_MODE_OPTIONS: [ComputedRefreshMode, string][] = [
-  ['manual', 'Manual — click Refresh'],
-  ['interval', 'Automatically, every…'],
+const REFRESH_MODES: { value: ComputedRefreshMode; label: string }[] = [
+  { value: 'manual', label: 'By hand' },
+  { value: 'interval', label: 'Every N minutes' },
 ];
 
-/** Keeps its own text while you type: written straight to the variable, an emptied field snapped to 1 and "5" became "15". */
-function RefreshIntervalField({ id, minutes }: { id: string; minutes: number }) {
-  const [text, setText] = useState(String(minutes));
-  const value = Number(text);
-  const valid = Number.isInteger(value) && value >= 1;
-  return (
-    <>
-      <div className="schedule-field-row">
-        <input
-          type="number"
-          className={'field-input' + (valid ? '' : ' field-invalid')}
-          min={1}
-          aria-label="Minutes between refreshes"
-          aria-invalid={!valid || undefined}
-          aria-describedby={valid ? undefined : `refresh-${id}-error`}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            const next = Number(e.target.value);
-            // Anything else is not saved; the last good number stays in force.
-            if (Number.isInteger(next) && next >= 1) typeVariable(id, { computed: { intervalMinutes: next } });
-          }}
-          onBlur={() => saveTyped()}
-        />
-        <span className="field-hint">minutes</span>
-      </div>
-      <FieldError id={`refresh-${id}`} message={valid ? null : `Enter a whole number of minutes, 1 or more. Until then it refreshes every ${minutes}.`} />
-    </>
-  );
-}
-
+/** Where the value of a variable comes from, when a snippet's output is it. */
 function ComputedPanel({ variable }: { variable: Variable }) {
+  const { id, computed } = variable;
   const [refreshing, setRefreshing] = useState(false);
-  const computed = variable.computed;
+  // Its own text while it is typed: written straight to the variable, an
+  // emptied field snapped to 1 and "5" became "15". Anything that isn't a
+  // number of minutes is not saved; the last good one stays in force.
+  const [minutes, setMinutes] = useState(String(computed?.intervalMinutes ?? 60));
+  const validMinutes = Number.isInteger(Number(minutes)) && Number(minutes) >= 1;
+  const errorId = `refresh-${id}`;
+  const everyN = computed?.refreshMode === 'interval';
 
   async function refreshNow() {
     setRefreshing(true);
     try {
-      if (!(await refreshVariable(variable.id))) showToast('Not refreshed: the source snippet failed or was deleted. The old value is kept — run that snippet to see why.', 'error');
+      if (!(await refreshVariable(id))) showToast('Not refreshed: the snippet failed or was deleted. The old value is kept. Run that snippet to see why.', 'error');
     } catch (err) {
       console.error('Refreshing a variable failed:', err);
-      showToast('Not refreshed. The old value is kept — run the source snippet to see why.', 'error');
+      showToast('Not refreshed. The old value is kept. Run the snippet it comes from to see why.', 'error');
     } finally {
       setRefreshing(false);
     }
   }
 
   return (
-    <div className="variable-computed-panel">
-      <label className="field-label">Source snippet</label>
-      <SnippetPickerField value={computed?.snippetId || ''} onChange={(snippetId) => changeVariable(variable.id, { computed: { snippetId } })} snippets={state.snippets as Snippet[]} label="Source snippet" />
+    <div className="variable-source">
+      <div className="variable-source-snippet">
+        <span className="field-label">Output of</span>
+        <SnippetPickerField value={computed?.snippetId || ''} onChange={(snippetId) => changeVariable(id, { computed: { snippetId } })} snippets={state.snippets as Snippet[]} label="Output of" />
+      </div>
       {computed?.snippetId && (
         <>
-          <label className="field-label">Refresh</label>
-          <ThemedSelect
-            value={computed.refreshMode}
-            options={REFRESH_MODE_OPTIONS.map(([value, label]) => ({ value, label }))}
-            onChange={(refreshMode) => changeVariable(variable.id, { computed: { refreshMode } })}
-            label="When to refresh"
-          />
-          {computed.refreshMode === 'interval' && <RefreshIntervalField id={variable.id} minutes={computed.intervalMinutes} />}
-          <div className="variable-computed-actions">
-            <button type="button" className="btn btn-small" disabled={refreshing} onClick={refreshNow}>
-              <RefreshCw size={12} />
-              <span>{refreshing ? 'Refreshing…' : 'Refresh now'}</span>
-            </button>
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => changeVariable(variable.id, { computed: null })}>
-              Remove link
-            </button>
+          <div className="variable-source-refresh">
+            <label className="field-label" htmlFor={`refresh-mode-${id}`}>Refresh</label>
+            <ThemedSelect id={`refresh-mode-${id}`} value={computed.refreshMode} options={REFRESH_MODES} onChange={(refreshMode) => changeVariable(id, { computed: { refreshMode } })} />
           </div>
+          {everyN && (
+            <div className="field-port">
+              <label className="field-label" htmlFor={errorId}>Minutes</label>
+              <input
+                type="number"
+                id={errorId}
+                className="field-input"
+                min={1}
+                aria-invalid={!validMinutes || undefined}
+                aria-describedby={validMinutes ? undefined : `${errorId}-error`}
+                value={minutes}
+                onChange={(e) => {
+                  setMinutes(e.target.value);
+                  const next = Number(e.target.value);
+                  if (Number.isInteger(next) && next >= 1) typeVariable(id, { computed: { intervalMinutes: next } });
+                }}
+                onBlur={() => saveTyped()}
+              />
+            </div>
+          )}
+          <button type="button" className="btn btn-outline" disabled={refreshing} onClick={refreshNow}>
+            <RefreshCw />{refreshing ? 'Refreshing…' : 'Refresh now'}
+          </button>
+          <button type="button" className="btn" data-tip="Keep the value and stop taking it from the snippet" onClick={() => changeVariable(id, { computed: null })}>Remove link</button>
+          <span className="field-hint">{computed.lastRefreshedAt ? `updated ${timeAgo(computed.lastRefreshedAt)}` : 'not refreshed yet'}</span>
+          <FieldError id={errorId} message={everyN && !validMinutes ? `Enter a whole number of minutes, 1 or more. Until then it refreshes every ${computed.intervalMinutes}.` : null} />
         </>
       )}
     </div>
@@ -111,86 +106,91 @@ function ComputedPanel({ variable }: { variable: Variable }) {
 }
 
 function VariableRow({ variable, all }: { variable: Variable; all: Variable[] }) {
-  const { id } = variable;
+  const { id, secret, computed } = variable;
   const nameRef = useRef<HTMLInputElement>(null);
   const valueRef = useRef<HTMLInputElement>(null);
-  const [computedOpen, setComputedOpen] = useState(Boolean(variable.computed));
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [sourceOpen, setSourceOpen] = useState(Boolean(computed));
 
-  // Both inputs below are deliberately uncontrolled (defaultValue, not
-  // value), avoiding a full re-render (and the resulting cursor-position
-  // reset) on every keystroke. But it means a change from OUTSIDE — a
-  // computed variable's refresh, a captured value — never reaches the
-  // already-mounted DOM node, since React only reads `defaultValue` once, on
-  // first mount. Re-synced here instead, unless something is being typed
-  // here right now: that is newer.
+  // Both inputs are deliberately uncontrolled, so that typing redraws
+  // nothing. But then a change from outside — a refresh, a value saved by a
+  // run — never reaches them, since React reads `defaultValue` only once. It
+  // is put in here, unless something is being typed right now: that is newer.
   useEffect(() => {
     const patch = typedPatch(id);
     if (valueRef.current && patch?.value === undefined && valueRef.current.value !== variable.value) valueRef.current.value = variable.value;
     if (nameRef.current && patch?.name === undefined && nameRef.current.value.trim() !== variable.name) nameRef.current.value = variable.name;
   }, [id, variable.name, variable.value]);
 
-  const problem = tooLongProblem(typedPatch(id) ?? {}) ?? nameProblem(variable, all);
+  // A row that has just been added is the one to type into.
+  const blank = !variable.name && !variable.value && !computed;
+  useEffect(() => {
+    if (blank) nameRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const patch = typedPatch(id) ?? {};
+  const tooLong = tooLongProblem(patch);
+  const valueWrong = tooLong !== null && (patch.name ?? '').length <= VARIABLE_LIMITS.name;
+  const problem = tooLong ?? nameProblem(variable, all);
   const describedBy = problem ? `variable-${id}-error` : undefined;
 
   // The message goes under the row, which in the last one is below the edge of the scrolling list.
-  const wrapRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (problem && wrapRef.current?.contains(document.activeElement)) wrapRef.current.scrollIntoView({ block: 'nearest' });
+    if (problem && rowRef.current?.contains(document.activeElement)) rowRef.current.scrollIntoView({ block: 'nearest' });
   }, [problem]);
 
   return (
-    <div className="variable-row-wrap" ref={wrapRef}>
+    <div className="variable-row-wrap" ref={rowRef}>
       <div className="variable-row">
         <input
           ref={nameRef}
           type="text"
-          className="variable-name-input"
+          className="field-input mono variable-name-input"
           placeholder="name"
-          aria-label="Variable name"
-          aria-describedby={describedBy}
+          aria-label="Name"
+          aria-invalid={(problem && !valueWrong) || undefined}
+          aria-describedby={valueWrong ? undefined : describedBy}
+          autoComplete="off"
           defaultValue={variable.name}
           onChange={(e) => typeVariable(id, { name: e.target.value.trim() })}
           onBlur={() => saveTyped()}
         />
         <input
           ref={valueRef}
-          type={variable.secret ? 'password' : 'text'}
-          className="variable-value-input"
+          type={secret ? 'password' : 'text'}
+          className={computed ? 'field-input mono variable-value-input from-snippet' : 'field-input mono variable-value-input'}
           placeholder="value"
-          aria-label={variable.name ? `Value of ${variable.name}` : 'Variable value'}
+          aria-label={variable.name ? `Value of ${variable.name}` : 'Value'}
+          aria-invalid={valueWrong || undefined}
+          aria-describedby={valueWrong ? describedBy : undefined}
+          autoComplete="off"
           defaultValue={variable.value}
-          title={variable.computed ? "Refreshed automatically — hand-edits last until the next refresh" : undefined}
+          data-tip={computed ? 'Taken from a snippet: what you type here lasts until the next refresh' : undefined}
           onChange={(e) => typeVariable(id, { value: e.target.value })}
           onBlur={() => saveTyped()}
         />
-        <button
-          type="button"
-          className={'variable-secret-btn' + (variable.secret ? ' active' : '')}
-          aria-pressed={variable.secret}
-          title={
-            variable.secret
-              ? 'Secret: hidden here and encrypted at rest (Windows DPAPI, tied to this device/account). Click to show it and store it as plain text'
-              : 'Hide value in the UI and encrypt it at rest (Windows DPAPI, tied to this device/account)'
-          }
-          onClick={() => changeVariable(id, { secret: !variable.secret })}
+        <IconButton
+          label="Secret"
+          hint={secret ? 'Secret: hidden here and encrypted on disk, for this Windows account only. Press to show it and store it as plain text' : 'Make it a secret: hidden here and encrypted on disk, for this Windows account only'}
+          aria-pressed={secret}
+          onClick={() => changeVariable(id, { secret: !secret })}
         >
-          {variable.secret ? <EyeOff size={12} /> : <Eye size={12} />}
-        </button>
-        <button
-          type="button"
-          className={'variable-secret-btn' + (variable.computed ? ' active' : '')}
-          aria-expanded={computedOpen}
-          title={variable.computed ? 'This value is computed by running a snippet — show or hide its settings' : 'Compute this value by running a snippet, instead of typing it in by hand'}
-          onClick={() => setComputedOpen((v) => !v)}
+          {secret ? <EyeOff /> : <Eye />}
+        </IconButton>
+        <IconButton
+          label="Take from a snippet"
+          hint={computed ? 'The value is the output of a snippet. Show or hide which' : 'Take the value from the output of a snippet'}
+          className={computed ? 'on' : undefined}
+          aria-expanded={sourceOpen}
+          onClick={() => setSourceOpen((v) => !v)}
         >
-          <Link2 size={12} />
-        </button>
-        <button type="button" className="variable-remove-btn" title={variable.name ? `Remove variable ${variable.name}` : 'Remove variable'} onClick={() => removeVariable(id)}>
-          <Trash2 size={13} />
-        </button>
+          <Link2 />
+        </IconButton>
+        <IconButton label={variable.name ? `Delete ${variable.name}` : 'Delete'} className="icon-btn-danger" onClick={() => removeVariable(id)}><Trash2 /></IconButton>
       </div>
       <FieldError id={`variable-${id}`} message={problem} />
-      {computedOpen && <ComputedPanel variable={variable} />}
+      {sourceOpen && <ComputedPanel variable={variable} />}
     </div>
   );
 }
@@ -204,34 +204,28 @@ export function VariablesModal() {
 
   return (
     <>
-      <Dialog labelledBy="variablesTitle" className="modal modal-wide" onRequestClose={closeVariables}>
-        <h2 id="variablesTitle">
-          Global variables{' '}
-          <InfoHint text="Give a value a name once, and it pre-fills any {{name}} placeholder that matches — across every snippet." />
-        </h2>
-        <div className="variables-list no-scrollbar">
-          {unreadable ? (
-            <div className="variables-empty">Your variables could not be read: the file is in use by another program or access is denied. Close this and open it again to retry.</div>
-          ) : variables.length === 0 ? (
-            <div className="variables-empty">
-              No variables yet. Add one below — its value will auto-fill any matching {'{{placeholder}}'} across every snippet.
-            </div>
-          ) : (
-            variables.map((v) => <VariableRow key={v.id} variable={v} all={variables} />)
-          )}
+      <Dialog labelledBy="variablesTitle" className="modal modal-variables" onRequestClose={closeVariables}>
+        <div className="modal-title-row">
+          <h2 id="variablesTitle">Variables</h2>
+          <InfoHint text="Give a value a name once, and it fills in every {{name}} like it, in every snippet." />
+          <span className="field-hint">Saved as you type</span>
         </div>
-        <div className="modal-actions modal-actions-left">
-          <button type="button" className="btn btn-small" disabled={unreadable} onClick={addVariable}>
-            + Add variable
-          </button>
-        </div>
+        {unreadable ? (
+          <EmptyState icon={<TriangleAlert size={26} />} title="Can’t read your variables right now" text="The file is in use by another program or access to it is denied. Close this and open it again to retry." />
+        ) : variables.length === 0 ? (
+          <EmptyState icon={<Braces size={26} />} title="No variables yet" text="Give a value a name once, and it fills in every {{name}} like it, in every snippet." />
+        ) : (
+          <div className="variables-list">
+            {variables.map((v) => <VariableRow key={v.id} variable={v} all={variables} />)}
+          </div>
+        )}
         <div className="modal-actions">
-          <button type="button" className="btn btn-primary" onClick={closeVariables}>
-            Done
-          </button>
+          <button type="button" className="btn add-row" disabled={unreadable} onClick={addVariable}><Plus />Add variable</button>
+          <span className="spacer" />
+          <button type="button" className="btn btn-primary" onClick={closeVariables}>Done</button>
         </div>
       </Dialog>
-      {confirmDiscard && <DiscardChangesDialog onDiscard={closeVariablesNow} onKeep={keepEditingVariables} />}
+      {confirmDiscard && <DiscardChangesDialog text="A name or a value is too long to be saved." onDiscard={closeVariablesNow} onKeep={keepEditingVariables} />}
     </>
   );
 }

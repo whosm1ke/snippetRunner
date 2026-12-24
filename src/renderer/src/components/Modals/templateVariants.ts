@@ -49,10 +49,10 @@ export function createVariants(snippet: Snippet, placeholder: string, values: st
 export function variantsProblem(variants: Snippet[]): string | null {
   for (const v of variants) {
     const name = tooLongMessage(v.name, LIMITS.name);
-    if (name) return `The name "${v.name.slice(0, 40)}…" does not fit. ${name}.`;
+    if (name) return `The name “${v.name.slice(0, 40)}…” does not fit. ${name}.`;
     // `command` of a sequence is only its steps joined for searching
     const text = v.steps ? v.steps.map((s) => tooLongMessage(s, LIMITS.step)).find(Boolean) : tooLongMessage(v.command, LIMITS.command);
-    if (text) return `The command of "${v.name}" does not fit. ${text}.`;
+    if (text) return `The command of “${v.name}” does not fit. ${text}.`;
   }
   return null;
 }
