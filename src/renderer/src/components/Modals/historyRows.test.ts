@@ -24,6 +24,8 @@ describe('an entry', () => {
   it('says what started it, apart from the name', () => {
     expect(row(run({ snippetName: 'Backup (scheduled)' }))).toMatchObject({ name: 'Backup', meta: '09:05 · scheduled · 0.29 s' });
     expect(row(run({ snippetName: 'Backup (file-watch)' }))).toMatchObject({ name: 'Backup', meta: '09:05 · file changed · 0.29 s' });
+    expect(row(run({ snippetName: 'Backup (in pipeline my pipe (old))' }))).toMatchObject({ name: 'Backup', meta: '09:05 · my pipe (old) · 0.29 s' });
+    expect(row(run({ snippetName: 'Copy (2) (in group Morning)' }))).toMatchObject({ name: 'Copy (2)', meta: '09:05 · Morning · 0.29 s' });
     expect(row(run({ snippetName: 'Copy (2)' }))).toMatchObject({ name: 'Copy (2)', meta: '09:05 · 0.29 s' });
   });
 

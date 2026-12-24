@@ -182,9 +182,9 @@ export function toggleRowBody(id: string): void {
   useStore.setState((s) => ({ rows: s.rows.map((r) => (r.id === id ? { ...r, bodyVisible: !r.bodyVisible } : r)) }));
 }
 
-/** Runs one snippet; its placeholders must already be filled in. */
-export async function runOne(snippet: Snippet): Promise<RunResult> {
-  return overallResult(await executeSnippet(snippet));
+/** Runs one snippet; its placeholders must already be filled in. `startedBy` is what the history says next to its name. */
+export async function runOne(snippet: Snippet, startedBy?: string): Promise<RunResult> {
+  return overallResult(await executeSnippet(snippet, { startedBy }));
 }
 
 /**
@@ -193,7 +193,7 @@ export async function runOne(snippet: Snippet): Promise<RunResult> {
  * missing: then it is skipped. Counts the run on the snippet itself; saving
  * that is the caller's.
  */
-export async function runInRow(id: string, snippet: Snippet, known: Record<string, string>, run: (resolved: Snippet) => Promise<RunResult> = runOne): Promise<RunResult | null> {
+export async function runInRow(id: string, snippet: Snippet, known: Record<string, string>, run: (resolved: Snippet) => Promise<RunResult>): Promise<RunResult | null> {
   if (!hasAllValues(snippet, known)) {
     const missing = snippetPlaceholders(snippet).filter((name) => !Object.hasOwn(known, name));
     setRowSkipped(id, `It needs a value for ${missing.join(', ')}, and this run didn’t ask for one.`);
@@ -246,11 +246,13 @@ export async function runBatchList(
   startRun(`${list.length} snippet${list.length === 1 ? '' : 's'}, ${mode === 'parallel' ? 'all at once' : 'in order'}`);
   const rows = list.map((snippet) => ({ snippet, id: addRow(snippet) }));
   const known = { ...values };
+  const { title } = useStore.getState();
+  const startedBy = title === BATCH_TITLE ? undefined : `in group ${title}`;
   let ran = 0;
   let notRun = 0;
 
   async function runRow({ id, snippet }: (typeof rows)[number]): Promise<RunResult | null> {
-    const result = await runInRow(id, snippet, known);
+    const result = await runInRow(id, snippet, known, (resolved) => runOne(resolved, startedBy));
     if (result) ran++;
     return result;
   }

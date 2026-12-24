@@ -6,7 +6,7 @@
 import type { Pipeline, PipelineNode, PipelineEdge, Snippet, RunResult } from '@shared/types';
 import { edgeSatisfied, walkPipeline, withRetries, sleep, type NodeOutcome, type WalkStats } from '@shared/pipelineWalk';
 import { errorText } from './errors';
-import { gateText, nodeText, waitsFor } from './pipelineText';
+import { gateText, nodeText, waitsFor, whyNotRun } from './pipelineText';
 import { clearRunState, setEdgeFollowed, setNodeRunState } from './pipelineRunState';
 import { addRow, askAtGate, finishRun, runInRow, runOne, setRowEnded, setRowNotRun, setRowRunning, setRowSkipped, startPipelineRun } from '../store/useBatchStore';
 import { state } from '../../modules/state';
@@ -46,13 +46,16 @@ interface Parent {
   pipelineIds: Set<string>;
 }
 
+/** What the history says next to the name of each snippet: the pipeline the user started, also for steps of a sub-pipeline. */
+type StartedBy = string;
+
 interface Graph {
   nodes: PipelineNode[];
   edges: PipelineEdge[];
   maxConcurrency?: number;
 }
 
-async function runGraph({ nodes, edges, maxConcurrency }: Graph, values: Record<string, string>, parent: Parent | null): Promise<WalkStats> {
+async function runGraph({ nodes, edges, maxConcurrency }: Graph, values: Record<string, string>, startedBy: StartedBy, parent: Parent | null): Promise<WalkStats> {
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const incoming = (node: PipelineNode) => edges.filter((e) => e.to === node.id && nodeById.has(e.from));
   const rowIds = new Map<string, string>();
@@ -61,6 +64,7 @@ async function runGraph({ nodes, edges, maxConcurrency }: Graph, values: Record<
     rowIds.set(node.id, addRow({ name: title, icon, note: waitsFor(node, incoming(node)), parentId: parent?.rowId }));
   }
   const reached = new Set<string>();
+  const ended = new Map<string, 'ok' | 'error' | 'skipped'>();
 
   function skip(rowId: string, reason: string): NodeOutcome {
     setRowSkipped(rowId, reason);
@@ -92,7 +96,7 @@ async function runGraph({ nodes, edges, maxConcurrency }: Graph, values: Record<
     if (!sub) return skip(rowId, 'This pipeline no longer exists. Pick another one for this step.');
     if (parent?.pipelineIds.has(sub.id)) return skip(rowId, 'This pipeline is already running further up, so it would never end.');
     setRowRunning(rowId);
-    const stats = hasRunnableNodes(sub.nodes) ? await runGraph(sub, values, { rowId, pipelineIds: new Set(parent?.pipelineIds).add(sub.id) }) : null;
+    const stats = hasRunnableNodes(sub.nodes) ? await runGraph(sub, values, startedBy, { rowId, pipelineIds: new Set(parent?.pipelineIds).add(sub.id) }) : null;
     // Nothing ran, so there is no success to report — calling it one would
     // let "on success" steps (a deploy, say) go ahead on the strength of it.
     if (!stats?.ran) return skip(rowId, 'None of its steps could run.');
@@ -111,7 +115,7 @@ async function runGraph({ nodes, edges, maxConcurrency }: Graph, values: Record<
     const codes: number[] = [];
     for (const { snippet, id } of rows) {
       // eslint-disable-next-line no-await-in-loop
-      const result = await runInRow(id, snippet, values);
+      const result = await runInRow(id, snippet, values, (resolved) => runOne(resolved, startedBy));
       if (result) codes.push(result.code);
     }
     if (codes.length === 0) return skip(rowId, 'None of its snippets could run.');
@@ -126,7 +130,7 @@ async function runGraph({ nodes, edges, maxConcurrency }: Graph, values: Record<
     // would have nothing before them and start right away — a "roll back if
     // the tests fail" running because the tests were deleted.
     if (!snippet) return skip(rowId, 'Its snippet was deleted. Pick another one for this step, or remove the step.');
-    const withStepRetries = (resolved: Snippet) => withRetries(() => runOne(resolved), (r) => r.code === 0, node.retries, node.retryDelaySeconds);
+    const withStepRetries = (resolved: Snippet) => withRetries(() => runOne(resolved, startedBy), (r) => r.code === 0, node.retries, node.retryDelaySeconds);
     const result = await runInRow(rowId, snippet, values, withStepRetries);
     return result ? { kind: 'ran', result } : SKIPPED;
   }
@@ -137,7 +141,9 @@ async function runGraph({ nodes, edges, maxConcurrency }: Graph, values: Record<
     reached.add(node.id);
     setNodeRunState(node.id, 'running');
     const outcome = await RUN[node.kind](node, rowIds.get(node.id)!);
-    setNodeRunState(node.id, outcome.kind === 'skipped' ? 'skipped' : outcome.result.code === 0 ? 'ok' : 'error');
+    const how = outcome.kind === 'skipped' ? 'skipped' : outcome.result.code === 0 ? 'ok' : 'error';
+    ended.set(node.id, how);
+    setNodeRunState(node.id, how);
     return outcome;
   }
 
@@ -146,8 +152,7 @@ async function runGraph({ nodes, edges, maxConcurrency }: Graph, values: Record<
   } finally {
     for (const node of nodes) {
       if (reached.has(node.id)) continue;
-      const onlyOnFailure = incoming(node).every((e) => e.condition === 'failure');
-      setRowNotRun(rowIds.get(node.id)!, onlyOnFailure ? 'not needed' : 'not reached');
+      setRowNotRun(rowIds.get(node.id)!, whyNotRun(incoming(node), ended));
     }
   }
 }
@@ -164,7 +169,7 @@ export async function runPipelineGraph(graph: Graph, title: string, values: Reco
   startPipelineRun(title);
   clearRunState();
   try {
-    return await runGraph(graph, { ...values }, null);
+    return await runGraph(graph, { ...values }, `in pipeline ${title}`, null);
   } finally {
     finishRun(); // whatever happened, the results must become closable again
   }

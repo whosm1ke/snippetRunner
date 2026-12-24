@@ -6,6 +6,7 @@
 import { useEffect, useRef } from 'react';
 import { ArrowLeft, Check, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { formatDuration } from '@shared/duration';
+import { NOT_NEEDED } from '../../lib/pipelineText';
 import { useBatchStore, closeBatchModal, resolveGate, toggleRowBody, type BatchRow, type RowStatus } from '../../store/useBatchStore';
 import { Dialog } from '../shared/Dialog';
 import { IconButton } from '../shared/IconButton';
@@ -80,7 +81,10 @@ function summary(rows: BatchRow[], running: boolean): { text: string; failed: bo
   const aborted = rows.find((r) => r.status === 'aborted');
   if (aborted) return { text: `Aborted at “${aborted.name}”`, failed: false };
   const done = count('ok');
-  return { text: done === rows.length ? 'All done' : `${done} of ${rows.length} done`, failed: false };
+  if (done === rows.length) return { text: 'All done', failed: false };
+  const notNeeded = rows.filter((r) => r.status === 'not-run' && r.note === NOT_NEEDED).length;
+  const parts = [`${done} ran`, notNeeded && `${notNeeded} not needed`, count('not-run') > notNeeded && `${count('not-run') - notNeeded} not run`, count('skipped') && `${count('skipped')} skipped`];
+  return { text: parts.filter(Boolean).join(', '), failed: false };
 }
 
 export function RunResults() {

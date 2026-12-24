@@ -87,6 +87,15 @@ function names(nodes: PipelineNode[]): string {
   return titles.length < 2 ? titles.join() : `${titles.slice(0, -1).join(', ')} and ${titles[titles.length - 1]}`;
 }
 
+export const NOT_NEEDED = 'not needed';
+
+/** Why a step never started, once the run is over. `ended` says how the steps that did start ended. */
+export function whyNotRun(incoming: PipelineEdge[], ended: Map<string, 'ok' | 'error' | 'skipped'>): string {
+  if (incoming.every((e) => e.condition === 'failure')) return NOT_NEEDED;
+  if (incoming.some((e) => ended.get(e.from) === 'error')) return 'not run, the step before it failed';
+  return incoming.some((e) => ended.get(e.from) !== 'ok') ? 'not run, the step before it didn’t run' : NOT_NEEDED;
+}
+
 /** Under an approval gate's question: which steps follow each answer. */
 export function gateText(onContinue: PipelineNode[], onAbort: PipelineNode[]): string {
   if (onContinue.length + onAbort.length === 0) return 'The pipeline is paused. No step comes after this one.';

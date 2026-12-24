@@ -56,7 +56,7 @@ describe('runPipelineGraph', () => {
     api.runCommand.mockResolvedValueOnce({ code: 0, stdout: '', stderr: '' }).mockResolvedValueOnce({ code: 3, stdout: '', stderr: 'no' });
     const nodes = [node('b', { snippetId: 'build' }), node('r', { snippetId: 'rollback' }), node('d', { snippetId: 'deploy' }), node('x', { snippetId: 'gone' })];
     await runPipelineGraph({ nodes, edges: [edge('b', 'r', 'failure'), edge('b', 'd'), edge('d', 'x')] }, 'P');
-    expect(rows()).toEqual(['build: N s', 'rollback: not needed', 'deploy: exit 3 · N s', 'Deleted snippet: not reached']);
+    expect(rows()).toEqual(['build: N s', 'rollback: not needed', 'deploy: exit 3 · N s', 'Deleted snippet: not run, the step before it failed']);
     expect(batch.isBatchRunning()).toBe(false);
   });
   it('lists the snippets of a group under it', async () => {

@@ -6,7 +6,8 @@ import type { RunState } from '../shared/StateIcon';
 import { clock, dayHeading } from '../../lib/dayTime';
 import { lastRunFrom } from '../../lib/lastRuns';
 
-// Main adds what started a run to the name: "Nightly backup (scheduled)".
+// What started a run is a part of the name: "Nightly backup (scheduled)"
+// written by main, "Build (in pipeline Release)" by lib/executeSnippet.ts.
 const STARTED_BY: Record<string, string> = {
   scheduled: 'scheduled',
   triggered: 'triggered',
@@ -14,7 +15,13 @@ const STARTED_BY: Record<string, string> = {
   'scheduled group': 'scheduled',
   'scheduled pipeline': 'scheduled',
 };
-const NAME_AND_LABEL = new RegExp(`^(.*) \\((${Object.keys(STARTED_BY).join('|')})\\)$`, 's');
+const NAME_AND_LABEL = new RegExp(`^(.*?) \\((${Object.keys(STARTED_BY).join('|')}|in (?:pipeline|group) .*)\\)$`, 's');
+
+function startedBy(label: string): string {
+  const name = /^in (?:pipeline|group) (.*)$/s.exec(label)?.[1];
+  if (name === undefined) return STARTED_BY[label];
+  return name.length > 30 ? `${name.slice(0, 29)}…` : name;
+}
 
 // A long script in a cell that shows one line would only make its tooltip cover the window.
 const COMMAND_SHOWN = 300;
@@ -58,7 +65,7 @@ function readEntry(entry: HistoryEntry, snippets: Snippet[]): Omit<HistoryRow, '
     name,
     command: readCommand(entry, label),
     state: run.state,
-    meta: [clock(new Date(entry.startedAt)), STARTED_BY[label], run.short].filter(Boolean).join(' · '),
+    meta: [clock(new Date(entry.startedAt)), label && startedBy(label), run.short].filter(Boolean).join(' · '),
   };
 }
 

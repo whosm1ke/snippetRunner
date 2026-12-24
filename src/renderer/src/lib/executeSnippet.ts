@@ -9,11 +9,11 @@ import { errorText } from './errors';
 
 export type ExecResult = { isSequence: true; stepCount: number; raw: SequenceResult } | { isSequence: false; raw: RunResult };
 
-/** Never rejects: a request that could not even be made comes back as a failed run that says why. Callers show live rows and spinners, and an exception between "running" and "done" would leave those spinning forever. */
-export async function executeSnippet(snippet: Snippet, { debug = false }: { debug?: boolean } = {}): Promise<ExecResult> {
+/** Never rejects: a request that could not even be made comes back as a failed run that says why. `startedBy`: "in group Morning", for the history. Callers show live rows and spinners, and an exception between "running" and "done" would leave those spinning forever. */
+export async function executeSnippet(snippet: Snippet, { debug = false, startedBy }: { debug?: boolean; startedBy?: string } = {}): Promise<ExecResult> {
   const common = {
     snippetId: snippet.id,
-    snippetName: snippet.name,
+    snippetName: startedBy ? `${snippet.name} (${startedBy})` : snippet.name, // as main writes "Backup (scheduled)"; historyRows.ts reads it back
     cwd: snippet.cwd,
     shell: snippet.shell,
     elevated: snippet.elevated,
