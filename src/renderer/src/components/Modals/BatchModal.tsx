@@ -83,7 +83,7 @@ function ConfigView() {
   async function runNow(values?: Record<string, string>) {
     showResultsView();
     const { ran, skipped, notRun } = await runBatchList(order, mode, { stopOnError, values });
-    await persistSnippets();
+    await persistSnippets().catch(() => {}); // only the run counters; already reported, and the batch did run
     state.selectMode = false;
     (state.selectedIds as Set<string>).clear();
     dom.selectModeBtn?.classList.remove('active');
