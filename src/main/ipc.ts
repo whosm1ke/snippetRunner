@@ -361,7 +361,7 @@ export function registerIpcHandlers(): void {
       const port = Number.isFinite(patch.port) ? Math.min(65535, Math.max(1024, Math.round(patch.port as number))) : settings.trigger.port;
       return { ...settings, trigger: { ...settings.trigger, port, enabled: Boolean(patch.enabled ?? settings.trigger.enabled) } };
     });
-    if (trigger.enabled) startTriggerServer(trigger.port);
+    if (trigger.enabled) await startTriggerServer(trigger.port);
     else stopTriggerServer();
     return { ...trigger, running: isTriggerServerRunning() };
   });

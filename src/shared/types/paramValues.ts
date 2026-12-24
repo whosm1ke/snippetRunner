@@ -22,8 +22,11 @@ export function sanitizeParamValues(raw: unknown): ParamValues {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const entries: [string, string][] = [];
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!k.trim() || typeof v !== 'string') continue;
-    entries.push([k.trim().slice(0, MAX_KEY_LEN), v.slice(0, MAX_VALUE_LEN)]);
+    // Numbers and booleans count: {"port": 8080} is the natural way to write
+    // a port in a trigger's JSON body.
+    const isValue = typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+    if (!k.trim() || !isValue) continue;
+    entries.push([k.trim().slice(0, MAX_KEY_LEN), String(v).slice(0, MAX_VALUE_LEN)]);
     if (entries.length >= MAX_ENTRIES) break;
   }
   return entries.length > 0 ? Object.fromEntries(entries) : null;
