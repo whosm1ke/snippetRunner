@@ -8,14 +8,16 @@
 // DetailsModal/VariablesModal.
 import { useEffect, useState } from 'react';
 import type { Snippet } from '@shared/types';
-import { extractPlaceholders, runnableTextOf, substituteAll, newId, snippetIcon } from '../../lib/utils';
+import { extractPlaceholders, runnableTextOf, snippetIcon } from '../../lib/utils';
 import { showToast } from '../../lib/toast';
 import { DiscardChangesDialog } from '../shared/ConfirmDialog';
 import { Dialog } from '../shared/Dialog';
+import { FieldError } from '../shared/FieldError';
 import { ThemedSelect } from '../shared/ThemedSelect';
 import { useTemplateStore, closeTemplateGenerator, closeTemplateNow, keepEditingTemplate, templateGuard } from '../../store/useTemplateStore';
 import { changeSnippets } from '../shared/saveSnippets';
 import { useSaveOnce } from '../shared/useSaveOnce';
+import { createVariants, parseValues, variantsProblem } from './templateVariants';
 
 /** The form itself. Mounted only while the dialog is open, so nothing typed for one snippet can leak into the next one's variants. */
 function TemplateForm({ snippet }: { snippet: Snippet }) {
@@ -30,7 +32,8 @@ function TemplateForm({ snippet }: { snippet: Snippet }) {
   useEffect(() => templateGuard.watch(() => typed), [typed]);
 
   const activePlaceholder = placeholderName || placeholders[0] || '';
-  const values = valuesText.split('\n').map((v) => v.trim()).filter(Boolean);
+  const values = parseValues(valuesText);
+  const problem = variantsProblem(createVariants(snippet, activePlaceholder, values, namePattern));
 
   async function generate() {
     if (!activePlaceholder) {
@@ -41,18 +44,8 @@ function TemplateForm({ snippet }: { snippet: Snippet }) {
       showToast('Add at least one value, one per line', 'error');
       return;
     }
-    const pattern = namePattern.trim() || `${snippet.name} ({{value}})`;
-    const created: Snippet[] = values.map((value) => ({
-      ...snippet,
-      id: newId('snip'),
-      name: pattern.replace(/\{\{\s*value\s*\}\}/gi, value) || `${snippet.name} (${value})`,
-      command: substituteAll(snippet.command, { [activePlaceholder]: value }),
-      steps: snippet.steps ? snippet.steps.map((s) => substituteAll(s, { [activePlaceholder]: value })) : null,
-      pinned: false,
-      runCount: 0,
-      lastRunAt: null,
-      externalSource: null,
-    }));
+    if (problem) return; // already shown under the fields
+    const created = createVariants(snippet, activePlaceholder, values, namePattern);
     await changeSnippets((list) => [...list, ...created]);
     showToast(`Created ${created.length} snippet${created.length === 1 ? '' : 's'} from "${snippet.name}"`);
     closeTemplateNow();
@@ -73,7 +66,7 @@ function TemplateForm({ snippet }: { snippet: Snippet }) {
             {placeholders.length > 1 && (
               <>
                 <label className="field-label">Placeholder to vary</label>
-                <ThemedSelect value={activePlaceholder} options={placeholders.map((p) => ({ value: p, label: p }))} onChange={setPlaceholderName} />
+                <ThemedSelect value={activePlaceholder} options={placeholders.map((p) => ({ value: p, label: p }))} onChange={setPlaceholderName} label="Placeholder to vary" />
               </>
             )}
             <label className="field-label" htmlFor="templateValues" title="One per line">
@@ -98,7 +91,8 @@ function TemplateForm({ snippet }: { snippet: Snippet }) {
               value={namePattern}
               onChange={(e) => setNamePattern(e.target.value)}
             />
-            {values.length > 0 && <p className="field-hint">Will create {values.length} snippet{values.length === 1 ? '' : 's'}.</p>}
+            <FieldError id="template" message={problem} />
+            {values.length > 0 && !problem && <p className="field-hint">Will create {values.length} snippet{values.length === 1 ? '' : 's'}.</p>}
           </>
         )}
 
