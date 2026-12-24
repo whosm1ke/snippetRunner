@@ -18,9 +18,10 @@ import { applyVariablePatches, tooLongProblem, type VariablePatch } from './vari
 interface VariablesState {
   open: boolean;
   confirmDiscard: boolean; // asked to close with text that is too long to save — VariablesModal.tsx shows the question
+  unreadable: boolean; // the file could not be read: there is nothing to show, and saving would replace it
 }
 
-const useStore = create<VariablesState>(() => ({ open: false, confirmDiscard: false }));
+const useStore = create<VariablesState>(() => ({ open: false, confirmDiscard: false, unreadable: false }));
 
 let typed = new Map<string, VariablePatch>();
 let blankRows: Variable[] = []; // added with "+ Add variable", nothing entered yet
@@ -122,7 +123,15 @@ export async function openVariables(): Promise<void> {
   // or anything else Variables gets opened from) and leave it alone.
   useStore.setState({ open: true, confirmDiscard: false });
   await saves; // closed a moment ago: the file may not have the last edit yet
-  if (!fileIsBehind) state.variables = await window.electronAPI.getVariables();
+  if (!fileIsBehind) {
+    try {
+      state.variables = await window.electronAPI.getVariables();
+      useStore.setState({ unreadable: false });
+    } catch (err) {
+      console.error('Reading variables failed:', err);
+      useStore.setState({ unreadable: true });
+    }
+  }
   bumpSnippetsVersion(); // ParamForm/Card reads state.variables too — keep them fresh
 }
 

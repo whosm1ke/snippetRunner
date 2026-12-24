@@ -26,12 +26,13 @@ import { createCloseGuard } from './closeGuard';
 
 interface GroupsState {
   open: boolean; // the groups list screen
+  unreadable: boolean; // the file could not be read: there is nothing to show, and saving would replace it
   editorOpen: boolean; // the group editor modal
   editingId: string | null; // which group the editor modal is for; null = "new group"
   confirmDiscard: boolean; // asked to close the editor with unsaved edits — GroupEditorModal.tsx shows the question
 }
 
-const useStore = create<GroupsState>(() => ({ open: false, editorOpen: false, editingId: null, confirmDiscard: false }));
+const useStore = create<GroupsState>(() => ({ open: false, unreadable: false, editorOpen: false, editingId: null, confirmDiscard: false }));
 
 export const groupEditorGuard = createCloseGuard();
 
@@ -53,7 +54,13 @@ export function groupsForSnippet(snippetId: string): Group[] {
 
 export async function openGroups(): Promise<void> {
   useStore.setState({ open: true });
-  state.groups = await window.electronAPI.getGroups();
+  try {
+    state.groups = await window.electronAPI.getGroups();
+    useStore.setState({ unreadable: false });
+  } catch (err) {
+    console.error('Reading groups failed:', err);
+    useStore.setState({ unreadable: true });
+  }
   bumpSnippetsVersion();
 }
 

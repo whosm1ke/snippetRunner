@@ -191,7 +191,7 @@ function VariableRow({ variable, all }: { variable: Variable; all: Variable[] })
 
 export function VariablesModal() {
   useSnippetsVersion();
-  const { open, confirmDiscard } = useVariablesStore();
+  const { open, confirmDiscard, unreadable } = useVariablesStore();
   if (!open) return null;
 
   const variables = shownVariables();
@@ -204,7 +204,9 @@ export function VariablesModal() {
           <InfoHint text="Give a value a name once, and it pre-fills any {{name}} placeholder that matches — across every snippet." />
         </h2>
         <div className="variables-list no-scrollbar">
-          {variables.length === 0 ? (
+          {unreadable ? (
+            <div className="variables-empty">Your variables could not be read: the file is in use by another program or access is denied. Close this and open it again to retry.</div>
+          ) : variables.length === 0 ? (
             <div className="variables-empty">
               No variables yet. Add one below — its value will auto-fill any matching {'{{placeholder}}'} across every snippet.
             </div>
@@ -213,7 +215,7 @@ export function VariablesModal() {
           )}
         </div>
         <div className="modal-actions modal-actions-left">
-          <button type="button" className="btn btn-small" onClick={addVariable}>
+          <button type="button" className="btn btn-small" disabled={unreadable} onClick={addVariable}>
             + Add variable
           </button>
         </div>

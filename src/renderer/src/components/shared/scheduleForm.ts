@@ -75,6 +75,7 @@ export function buildSchedule(fields: ScheduleFields, existing: ScheduleConfig |
   // The two types that aren't chosen may hold anything half-typed; those fall back.
   const minutes = Math.round(Number(fields.intervalMinutes));
   return {
+    ...existing, // anything else main keeps in there goes back as it came
     enabled: scheduleEnabled,
     type: scheduleType,
     intervalMinutes: minutes >= 1 ? minutes : Number(defaults.intervalMinutes),

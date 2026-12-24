@@ -113,7 +113,7 @@ function GroupCard({ group }: { group: Group }) {
 export function GroupsModal() {
   useSnippetsVersion();
   useCountGroupRuns();
-  const { open } = useGroupsStore();
+  const { open, unreadable } = useGroupsStore();
   const skipAnim = useScreenOpenAnimation(open);
   if (!open) return null;
 
@@ -130,12 +130,14 @@ export function GroupsModal() {
             Groups <InfoHint text="Save a set of snippets once, then run them all together anytime — no reselecting." />
           </h2>
         </div>
-        <button type="button" className="btn btn-small" onClick={() => openGroupEditor(null)}>
+        <button type="button" className="btn btn-small" disabled={unreadable} onClick={() => openGroupEditor(null)}>
           + New group
         </button>
       </div>
       <div className="screen-body no-scrollbar">
-        {groups.length === 0 ? (
+        {unreadable ? (
+          <div className="variables-empty">Your groups could not be read: the file is in use by another program or access is denied. Go back and open Groups again to retry.</div>
+        ) : groups.length === 0 ? (
           <div className="variables-empty">No groups yet. Save a set of snippets once, then run them all together with one click.</div>
         ) : (
           <div className="groups-grid">

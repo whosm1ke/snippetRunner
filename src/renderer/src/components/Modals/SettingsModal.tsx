@@ -550,9 +550,13 @@ function WatchTriggerRow({ trigger, missing, snippets, onChange, onRemove }: { t
 
 function WatchTriggersSection() {
   const [triggers, setTriggers] = useState<WatchTrigger[]>([]);
+  const [unreadable, setUnreadable] = useState(false); // adding one now would replace the ones in the file
 
   useEffect(() => {
-    window.electronAPI.getWatchTriggers().then(setTriggers);
+    window.electronAPI.getWatchTriggers().then(setTriggers, (err) => {
+      console.error('Reading file-watch triggers failed:', err);
+      setUnreadable(true);
+    });
   }, []);
 
   // A watch on a path that isn't there fails without the user seeing it.
@@ -608,10 +612,11 @@ function WatchTriggersSection() {
           await persist([...triggers, { id: newId('watch'), path: res.path, snippetId: '', debounceMs: 800, enabled: true, paramValues: null }]);
         }}
       >
-        <button type="button" className="btn btn-small">
+        <button type="button" className="btn btn-small" disabled={unreadable}>
           + Add file-watch trigger
         </button>
       </FileOrFolderMenu>
+      <FieldError id="watchTriggers" message={unreadable ? 'Your triggers could not be read: the file is in use by another program or access is denied. Open this tab again to retry.' : null} />
     </div>
   );
 }
