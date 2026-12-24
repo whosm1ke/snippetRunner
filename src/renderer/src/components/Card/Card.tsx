@@ -1,16 +1,10 @@
 // Card.tsx — one snippet card: header badges, command/steps body, actions,
-// output panel. Ported from modules/cards.js's buildCard() + its
-// buildXxx() helpers. Still calls straight into several lib/store modules
-// for anything that isn't "build this card's own DOM" — runEngine
-// (actually running it), processEngine (background start/stop/status),
-// menus (context menu / copy-as dropdown), useEditorStore, useDetailsStore,
-// snippetsStore (pin/duplicate/delete) — exactly the same functions the
-// old buildCard() called, just from JSX handlers instead of
-// addEventListener. Those modules manipulate real DOM nodes (querySelector
-// against class names, direct property/className writes) which works
-// identically whether React or vanilla JS created the node — see the
-// migration plan's Phase 7 notes.
-import { useEffect, useRef, useState } from 'react';
+// output panel. Everything but the output panel is ordinary React; that one
+// is drawn into real DOM nodes by runView.ts (a one-shot run) or
+// processEngine.ts (a background process), from state that outlives the
+// card — see the layout effect below. So nothing in here may hold a result,
+// and class names those two files look up must stay.
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Lock, Clock, SquareTerminal, Layers, Folder, Info, Star, Play, RotateCcw, Check, Copy, ChevronDown, Pencil, CopyPlus, Trash2, X, BookMarked } from 'lucide-react';
@@ -20,7 +14,8 @@ import { showToast } from '../../lib/toast';
 import { ParamForm } from './ParamForm';
 import { state } from '../../../modules/state';
 import { togglePin, duplicateSnippet, deleteSnippet, undoDelete } from '../../lib/snippetsStore';
-import { runSingleSnippet, runSequenceSnippet } from '../../lib/runEngine';
+import { runSnippet } from '../../lib/runEngine';
+import { syncCardRunUI } from '../../lib/runView';
 import { syncVariablesFromValues, refreshComputedVariablesFor } from '../../lib/variables';
 import { CardContextMenu } from './CardContextMenu';
 import { CopyAsDropdown } from './CopyAsDropdown';
@@ -51,11 +46,8 @@ interface CardProps {
 
 export function Card({ snippet, index, reorderable, selected, selectMode, selectedForBatch, dropIndicator, onSelectForBatch, onSelectCard }: CardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
-  const outputRef = useRef<HTMLDivElement>(null);
-  const runBtnRef = useRef<HTMLButtonElement>(null);
   const startStopBtnRef = useRef<HTMLButtonElement>(null);
   const restartBtnRef = useRef<HTMLButtonElement>(null);
-  const copyOutputBtnRef = useRef<HTMLButtonElement>(null);
   const copyBtnRef = useRef<HTMLButtonElement>(null);
   const copyCaretBtnRef = useRef<HTMLButtonElement>(null);
   const [paramNames, setParamNames] = useState<string[] | null>(null);
@@ -78,23 +70,21 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
     disabled: !reorderable,
   });
 
-  // Mirrors buildCard()'s post-construction call: patch Start/Stop label,
-  // Restart's disabled state, and the output panel to match whatever's
-  // already known about this snippet's background process (state lives in
-  // process-engine.js's state.runningProcesses, not this component).
-  useEffect(() => {
+  // Fills this card in with whatever is already known about its snippet's
+  // run or process. On every render, since a card that a filter had removed
+  // comes back empty; both calls do nothing when the card is up to date.
+  // Layout effect, so a returning card is never seen without its output.
+  useLayoutEffect(() => {
     if (snippet.background) syncCardBackgroundUI(cardRef.current, snippet.id);
+    else syncCardRunUI(cardRef.current, snippet.id);
   });
 
   function proceedRun(values: Record<string, string> | null) {
-    if (!cardRef.current || !outputRef.current || !copyOutputBtnRef.current || !runBtnRef.current) return;
-    if (snippet.steps && snippet.steps.length) {
-      const steps = snippet.steps.map((s) => substituteAll(s, values));
-      runSequenceSnippet(snippet, cardRef.current, steps, outputRef.current, copyOutputBtnRef.current, runBtnRef.current);
-    } else {
-      const command = substituteAll(snippet.command, values);
-      runSingleSnippet(snippet, cardRef.current, command, outputRef.current, copyOutputBtnRef.current, runBtnRef.current);
-    }
+    void runSnippet({
+      ...snippet,
+      command: substituteAll(snippet.command, values),
+      steps: snippet.steps && snippet.steps.map((s) => substituteAll(s, values)),
+    });
   }
 
   async function handleRunClick(e: React.MouseEvent) {
@@ -344,7 +334,7 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
             </button>
           </>
         ) : (
-          <button ref={runBtnRef} type="button" className="btn btn-primary" onClick={handleRunClick}>
+          <button type="button" className="btn btn-primary card-run-btn" onClick={handleRunClick}>
             <Play size={13} fill="currentColor" stroke="none" />
             <span>Run</span>
           </button>
@@ -434,7 +424,8 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
           />
         ))}
 
-      <div className="card-output" ref={outputRef} hidden>
+      {/* The header and everything in the body are written by runView.ts/processEngine.ts — keep .card-output-body free of React children. */}
+      <div className="card-output" hidden>
         <div className="card-output-header">
           <span>
             <span className="status-dot" />
@@ -442,15 +433,14 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
           </span>
           <div className="card-output-header-actions">
             <button
-              ref={copyOutputBtnRef}
               type="button"
               className="copy-output-btn"
               title="Copy output"
               hidden
               onClick={async (e) => {
                 e.stopPropagation();
-                const text = (cardRef.current as unknown as { _lastOutputText?: string } | null)?._lastOutputText || '';
-                await window.electronAPI.copyText(text);
+                const text = snippet.background ? state.runningProcesses[snippet.id]?.outputBuffer : state.runs[snippet.id]?.copyText;
+                await window.electronAPI.copyText(text || '');
                 setCopyOutputCopied(true);
                 setTimeout(() => setCopyOutputCopied(false), 1000);
               }}
@@ -463,7 +453,10 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
               title="Close output"
               onClick={(e) => {
                 e.stopPropagation();
-                if (outputRef.current) outputRef.current.hidden = true;
+                const record = state.runs[snippet.id];
+                if (record) record.closed = true;
+                const output = cardRef.current?.querySelector<HTMLElement>('.card-output');
+                if (output) output.hidden = true;
               }}
             >
               <X size={11} />

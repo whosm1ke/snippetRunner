@@ -97,9 +97,9 @@ export function syncCardBackgroundUI(card: HTMLElement | null, snippetId: string
     const body = output.querySelector<HTMLElement>('.card-output-body');
     if (body && body.textContent !== entry.outputBuffer) {
       body.textContent = entry.outputBuffer;
+      body.dataset.shows = 'process'; // see runView.ts
       body.scrollTop = body.scrollHeight;
     }
-    (card as unknown as { _lastOutputText?: string })._lastOutputText = entry.outputBuffer;
     const copyBtn = output.querySelector<HTMLButtonElement>('.copy-output-btn');
     if (copyBtn) copyBtn.hidden = !entry.outputBuffer;
   }
@@ -114,7 +114,6 @@ function onProcessOutput({ snippetId, chunk }: ProcessOutputEvent): void {
   if (body && card) {
     body.textContent += chunk;
     body.scrollTop = body.scrollHeight;
-    (card as unknown as { _lastOutputText?: string })._lastOutputText = entry.outputBuffer;
     const copyBtn = card.querySelector<HTMLButtonElement>('.copy-output-btn');
     if (copyBtn) copyBtn.hidden = false;
   }

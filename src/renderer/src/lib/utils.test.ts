@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractPlaceholders, substituteAll } from './utils';
+import { extractPlaceholders, substituteAll, trimOutput } from './utils';
 
 describe('placeholders', () => {
   it('accepts names in any alphabet, and hyphens', () => {
@@ -14,5 +14,11 @@ describe('placeholders', () => {
   });
   it('leaves names without a value in place', () => {
     expect(substituteAll('robocopy {{src}} {{dst}}', { src: 'a' })).toBe('robocopy a {{dst}}');
+  });
+});
+
+describe('trimOutput', () => {
+  it('drops blank lines around the output but keeps the first line aligned', () => {
+    expect(trimOutput('\r\n\r\n   N Name\r\n   - ----\r\n1000 a\r\n\r\n')).toBe('   N Name\r\n   - ----\r\n1000 a');
   });
 });

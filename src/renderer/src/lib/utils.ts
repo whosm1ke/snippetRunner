@@ -126,6 +126,11 @@ export function escapeHtml(str: unknown): string {
   return String(str).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
 }
 
+/** A command's output as shown on screen: blank lines around it removed, but not the first line's own leading spaces — those line up a table's header with its columns. */
+export function trimOutput(text: string | null | undefined): string {
+  return (text || '').replace(/^(?:[ \t]*\r?\n)+/, '').trimEnd();
+}
+
 /**
  * Detects a cycle in the combined runBefore/runAfterThis precedence graph.
  * Both fields point from a snippet to another one it has a fixed run-order
@@ -343,7 +348,7 @@ export function pipelineReferenceCreatesCycle(pipelines: Pipeline[], editingId: 
   return false;
 }
 
-/** The "PowerShell · 3-step sequence · ran 4× · last 2m ago"-style meta line under a card's title. Shared by cards.js (initial render) and run-engine.js (in-place patch after a run, so a run doesn't need a full card rebuild just to update this text). */
+/** The "PowerShell · 3-step sequence · ran 4× · last 2m ago"-style meta line under a card's title. */
 export function buildCardMetaText(snippet: Snippet): string {
   const parts: string[] = [];
   if (snippet.shell !== 'powershell') parts.push(SHELL_LABELS[snippet.shell] || snippet.shell);

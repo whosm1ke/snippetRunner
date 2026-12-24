@@ -8,7 +8,8 @@
 import { create } from 'zustand';
 import type { Snippet, RunResult } from '@shared/types';
 import { prettyMaybeJson } from '../lib/prettyJson';
-import { newId, runnableTextOf, extractPlaceholders, substituteAll } from '../lib/utils';
+import { joinedOutput } from '../lib/runRecord';
+import { newId, trimOutput, runnableTextOf, extractPlaceholders, substituteAll } from '../lib/utils';
 import { executeSnippet, overallResult } from '../lib/executeSnippet';
 import { applyCaptures } from '../lib/variables';
 import { emitBatchModalClosed } from '../lib/events';
@@ -121,7 +122,7 @@ export function setRowRunning(id: string): void {
 /** Returns whether the run succeeded (exit code 0). */
 export function setRowDone(id: string, result: RunResult): boolean {
   const success = result.code === 0;
-  const text = prettyMaybeJson((result.stdout || '').trim()) || (result.stderr || '').trim() || '(no output)';
+  const text = joinedOutput(prettyMaybeJson(trimOutput(result.stdout)), trimOutput(result.stderr)) || '(no output)';
   updateRow(id, { status: success ? 'ok' : 'error', output: text, bodyVisible: true });
   return success;
 }

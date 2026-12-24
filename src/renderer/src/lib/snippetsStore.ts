@@ -17,6 +17,7 @@ import { emitSnippetsChanged, onSnippetsChanged } from './events';
 import { adoptList } from './adoptList';
 import { errorText, ReportedError } from './errors';
 import { showToast } from './toast';
+import { bumpSnippetsVersion } from '../store/useSnippetsVersion';
 import { state } from '../../modules/state';
 
 export type SortMode = 'manual' | 'az' | 'most-used' | 'recent';
@@ -72,12 +73,10 @@ function undoUnsavedChange(): void {
 }
 
 /**
- * Saves state.snippets to disk. By default also fires 'snippets-changed',
- * which redraws the whole card list — pass `silent: true` when a caller is
- * mid-way through updating one card's own live output panel (e.g. the
- * runCount/lastRunAt bump after a run) and a full rebuild would tear out
- * DOM the user is actively looking at. A silent save still reaches disk;
- * it just doesn't trigger a redraw.
+ * Saves state.snippets to disk, then fires 'snippets-changed', which
+ * re-derives the visible list. Pass `silent: true` for a change that must
+ * not move cards around (the run counter after a run) — cards are still
+ * redrawn, but the order and filters stay as they are.
  *
  * On failure the change is undone on screen too, the user is told, and the
  * promise rejects — so a form that awaits this stays open with its text.
@@ -109,7 +108,8 @@ export async function persistSnippets({ silent = false }: { silent?: boolean } =
     adoptList(state.snippets, saved);
     lastSaved = structuredClone(state.snippets);
   }
-  if (!silent) emitSnippetsChanged();
+  if (silent) bumpSnippetsVersion();
+  else emitSnippetsChanged();
 }
 
 function comparatorFor(mode: SortMode): (a: Snippet, b: Snippet) => number {
@@ -196,6 +196,14 @@ export async function moveSnippet(id: string, targetId: string): Promise<void> {
   const [moved] = state.snippets.splice(from, 1);
   state.snippets.splice(to, 0, moved);
   await persistSnippets();
+}
+
+/** Counts a finished run of snippet `id`. Doesn't save — a batch saves once at the end. */
+export function countRun(id: string): void {
+  const target = state.snippets.find((s) => s.id === id);
+  if (!target) return;
+  target.runCount = (target.runCount || 0) + 1;
+  target.lastRunAt = new Date().toISOString();
 }
 
 /** A copy of `source` as a new, independent snippet. */

@@ -3,6 +3,7 @@
 // mutating a property from any module is instantly visible to every other
 // module holding the same reference — no getters/setters needed.
 import type { Snippet, Variable, Group, ProcessStatusValue } from '@shared/types';
+import type { RunRecord } from '../src/lib/runRecord';
 
 export interface RunningProcessEntry {
   status: ProcessStatusValue;
@@ -62,6 +63,13 @@ export const state = {
   // listeners update it and opportunistically patch the *current* DOM if
   // that card happens to be rendered right now.
   runningProcesses: {} as Record<string, RunningProcessEntry>,
+
+  // The latest one-shot run of each snippet, keyed by snippetId: status and
+  // output. Here for the same reason as runningProcesses above — a card
+  // disappears the moment a search or tag filter hides it, and a command
+  // that is still running (or its result) must not disappear with it.
+  // runEngine.ts writes it, runView.ts draws it.
+  runs: {} as Record<string, RunRecord>,
 
   // Appearance/behavior settings (theme, accent, density, blur, uiScale,
   // sound, notifications, devMode) moved to src/renderer/src/store/useUiStore.ts
