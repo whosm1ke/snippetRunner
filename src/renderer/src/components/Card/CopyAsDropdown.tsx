@@ -16,7 +16,8 @@ export function CopyAsDropdown({ snippet, children }: { snippet: Snippet; childr
     <DropdownMenu.Root onOpenChange={setCopyDropdownOpen}>
       <DropdownMenu.Trigger asChild>{children}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="copy-dropdown" align="start" sideOffset={4} onEscapeKeyDown={(e) => e.stopPropagation()}>
+        {/* `static` for the same reason as in CardContextMenu.tsx: without it the menu of a card near the bottom opens past the window's edge. */}
+        <DropdownMenu.Content className="copy-dropdown" style={{ position: 'static' }} align="start" sideOffset={4} collisionPadding={6} onEscapeKeyDown={(e) => e.stopPropagation()}>
           <DropdownMenu.Item
             className="copy-dropdown-item"
             onSelect={async () => {

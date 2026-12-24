@@ -29,7 +29,8 @@ export function CardContextMenu({ snippet, cardRef, onDelete, children }: CardCo
     <ContextMenu.Root onOpenChange={setContextMenuOpen}>
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
-        <ContextMenu.Content className="context-menu">
+        {/* `static`: Radix positions a wrapper around this element and measures that wrapper to keep the menu inside the window. .context-menu's own `position: fixed` takes the menu out of the wrapper, which then measures 0×0. */}
+        <ContextMenu.Content className="context-menu" style={{ position: 'static' }}>
           <ContextMenu.Item
             className="context-menu-item"
             onSelect={() => (cardRef.current?.querySelector('.btn-primary') as HTMLElement | null)?.click()}
