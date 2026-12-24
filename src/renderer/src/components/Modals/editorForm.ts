@@ -10,6 +10,7 @@ import { z } from 'zod';
 import type { Snippet } from '@shared/types';
 import { VALID_SHELLS, VALID_SCHEDULE_TYPES } from '@shared/types';
 import { extractPlaceholders } from '../../lib/utils';
+import { tooLongMessage } from '../shared/tooLong';
 import { DEFAULT_SCHEDULE_FIELDS, buildSchedule, scheduleFieldsFrom, scheduleProblem } from '../shared/scheduleForm';
 
 /**
@@ -41,10 +42,6 @@ export const LIMITS = {
   paramValue: 2000,
   paramValues: 20,
 } as const;
-
-export function tooLongMessage(value: string, limit: number): string | null {
-  return value.length > limit ? `Too long: ${value.length} characters, the limit is ${limit}` : null;
-}
 
 function tooManyMessage(count: number, limit: number, what: string): string | null {
   return count > limit ? `Too many: ${count} ${what}, the limit is ${limit}` : null;

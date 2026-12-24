@@ -3,6 +3,7 @@
 // and the group editor: what's wrong with them, and the way from a saved
 // ScheduleConfig and back.
 import { Cron } from 'croner';
+import { tooLongMessage } from './tooLong';
 import type { ParamValues, ScheduleConfig, ScheduleType } from '@shared/types';
 
 export interface ScheduleFields {
@@ -36,7 +37,8 @@ export function scheduleFieldsFrom(schedule: ScheduleConfig | null | undefined):
 
 function cronProblem(expr: string): string | null {
   if (!expr) return 'Enter a cron expression, e.g. 0 9 * * 1-5 for 9:00 on weekdays';
-  if (expr.length > MAX_CRON_LENGTH) return `Too long: ${expr.length} characters, the limit is ${MAX_CRON_LENGTH}`;
+  const tooLong = tooLongMessage(expr, MAX_CRON_LENGTH);
+  if (tooLong) return tooLong;
   try {
     // Paused: only parsed, never scheduled.
     const next = new Cron(expr, { paused: true }).nextRun();
