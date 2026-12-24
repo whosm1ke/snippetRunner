@@ -4,6 +4,7 @@
 // #navBar.
 import { closeAllScreens } from '../lib/screens';
 import { isAnyScreenOpen } from '../lib/surfaces';
+import { openCommandPalette } from '../store/useCommandPaletteStore';
 import { openGroups, useGroupsStore } from '../store/useGroupsStore';
 import { openPipelines, usePipelinesStore } from '../store/usePipelinesStore';
 import { openScheduleOverview, useScheduleOverviewStore } from '../store/useScheduleStore';
@@ -44,7 +45,7 @@ export function NavBar() {
         </button>
       ))}
       <span className="spacer" />
-      <span className="nav-hint" data-tip="Find any snippet or screen by name">Ctrl K</span>
+      <button type="button" id="findBtn" className="nav-item nav-find" data-tip="Find any snippet or screen by name" onClick={openCommandPalette}>Find <kbd>Ctrl K</kbd></button>
     </>
   );
 }

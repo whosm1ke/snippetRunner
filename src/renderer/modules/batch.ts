@@ -28,13 +28,14 @@ onSnippetsChanged(() => {
   updateBatchBar();
 });
 
-dom.selectModeBtn.addEventListener('click', () => {
-  state.selectMode = !state.selectMode;
-  dom.selectModeBtn.ariaPressed = String(state.selectMode);
-  if (!state.selectMode) state.selectedIds.clear();
+export function setSelectMode(on: boolean): void {
+  state.selectMode = on;
+  dom.selectModeBtn.ariaPressed = String(on);
+  if (!on) state.selectedIds.clear();
   updateBatchBar();
   refresh();
-});
+}
+dom.selectModeBtn.addEventListener('click', () => setSelectMode(!state.selectMode));
 
 dom.batchClearBtn.addEventListener('click', () => {
   state.selectedIds.clear();

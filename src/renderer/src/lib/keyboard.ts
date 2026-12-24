@@ -6,10 +6,11 @@
 // a focused control or a text field, is left alone. Without that, Enter on
 // "Copy command" in a card's menu also ran a snippet.
 import { dom } from '../../modules/dom';
+import { setSelectMode } from '../../modules/batch';
 import { state } from '../../modules/state';
 import { runnableTextOf } from './utils';
 import { ctrlLetter, digitIndex } from './shortcuts';
-import { closeTopSurface, isAnySurfaceOpen } from './surfaces';
+import { closeTopSurface, isAnySurfaceOpen, isDialogOpen } from './surfaces';
 import { runFromCard } from './cardActions';
 import { openModal } from '../store/useEditorStore';
 import { openHistory } from '../store/useHistoryStore';
@@ -43,7 +44,15 @@ document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.isComposing || menuWasOpen || state.dragging) return;
 
   if (e.key === 'Escape') {
-    if (!e.repeat && !closeTopSurface()) window.electronAPI.hideWindow();
+    if (e.repeat || closeTopSurface()) return;
+    if (state.selectMode) setSelectMode(false);
+    else window.electronAPI.hideWindow();
+    return;
+  }
+
+  if (ctrlLetter(e) === 'k' && !e.repeat && !isDialogOpen()) { // from a screen, too: the nav bar offers it there
+    e.preventDefault();
+    openCommandPalette();
     return;
   }
 
@@ -55,6 +64,9 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
+  // No row is open while snippets are being chosen, and none has its number.
+  const running = !state.selectMode;
+
   if (e.repeat) return; // a held key must not run or duplicate something over and over
 
   const focused = document.activeElement;
@@ -64,12 +76,12 @@ document.addEventListener('keydown', (e) => {
 
   if (e.key === 'Enter') {
     // Enter on a focused control presses that control, and nothing else.
-    if (selected && (inSearch || !focused?.closest(CONTROL))) void runFromCard(selected);
+    if (running && selected && (inSearch || !focused?.closest(CONTROL))) void runFromCard(selected);
     return;
   }
 
   const digit = digitIndex(e);
-  if (digit !== null) {
+  if (digit !== null && running) {
     const target = state.filtered[digit];
     if (inSearch || inOtherField || focused?.closest('.param-form') || !target) return;
     e.preventDefault();
@@ -101,10 +113,6 @@ document.addEventListener('keydown', (e) => {
     case 'h':
       e.preventDefault();
       void openHistory();
-      return;
-    case 'k':
-      e.preventDefault();
-      openCommandPalette();
       return;
     default:
   }

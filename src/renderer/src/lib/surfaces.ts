@@ -15,7 +15,7 @@ import { closeHistory, isHistoryOpen } from '../store/useHistoryStore';
 import { closeSettings, isSettingsOpen } from '../store/useSettingsStore';
 import { closeVariables, isVariablesOpen } from '../store/useVariablesStore';
 import { closeGroups, isGroupsOpen, closeGroupEditor, isGroupEditorOpen } from '../store/useGroupsStore';
-import { closePipelines, isPipelinesOpen } from '../store/usePipelinesStore';
+import { closePipelines, isPipelineEditorOpen, isPipelinesOpen } from '../store/usePipelinesStore';
 import { closeHealth, isHealthOpen } from '../store/useHealthStore';
 import { closeScheduleOverview, isScheduleOverviewOpen } from '../store/useScheduleStore';
 import { closeTerminalHistory, isTerminalHistoryOpen } from '../store/useTerminalHistoryStore';
@@ -71,6 +71,11 @@ export function pushLayer(close: () => void): () => void {
 
 export function isAnySurfaceOpen(): boolean {
   return layers.length > 0 || SURFACES.some((s) => s.isOpen());
+}
+
+/** Whether something is open that has to be finished first: a dialog, or the pipeline editor, a screen with unsaved work in it. */
+export function isDialogOpen(): boolean {
+  return layers.length > 0 || DIALOGS.some((s) => s.isOpen()) || isPipelineEditorOpen();
 }
 
 /** Whether the list is covered by a screen — the nav bar is still in reach then, unlike under a dialog. */

@@ -118,6 +118,11 @@ export function isPipelinesOpen(): boolean {
   return useStore.getState().open;
 }
 
+export function isPipelineEditorOpen(): boolean {
+  const { open, view } = useStore.getState();
+  return open && view === 'editor';
+}
+
 /** Takes over a list the main process changed on its own (a scheduled run). An open editor isn't disturbed: its working copy is its own state. */
 export function setPipelines(pipelines: Pipeline[]): void {
   useStore.setState({ pipelines });

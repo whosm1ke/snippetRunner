@@ -759,9 +759,8 @@ svg.lucide[width="26"] {
   background: linear-gradient(var(--accent), var(--accent)) 0 calc(100% - 7px) / 100% 2px no-repeat;
 }
 
-.nav-hint {
-  font: var(--type-note);
-  color: var(--ink-3);
+.nav-find kbd {
+  margin-left: 4px;
 }
 
 @media (max-width: 620px) {
@@ -769,7 +768,7 @@ svg.lucide[width="26"] {
     gap: 11px;
   }
 
-  .nav-hint {
+  .nav-find kbd {
     display: none;
   }
 

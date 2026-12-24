@@ -10,7 +10,9 @@ import { latestResult } from '../../lib/latestResult';
 import { StateIcon } from '../shared/StateIcon';
 import { quickRunSnippet } from '../../lib/quickRun';
 import { Dialog } from '../shared/Dialog';
+import { closeAllScreens } from '../../lib/screens';
 import { searchLabelled } from '../../lib/search';
+import { isAnyScreenOpen } from '../../lib/surfaces';
 import { useCommandPaletteStore, closeCommandPalette } from '../../store/useCommandPaletteStore';
 import { openModal } from '../../store/useEditorStore';
 import { openGroups } from '../../store/useGroupsStore';
@@ -32,7 +34,13 @@ interface PaletteItem {
 }
 
 function actionItems(): PaletteItem[] {
-  const screen = (id: string, icon: ReactNode, label: string, keywords: string, run: () => void, hint = 'screen'): PaletteItem => ({ id, icon, label, hint, keywords, run });
+  const screen = (id: string, icon: ReactNode, label: string, keywords: string, run: () => void, hint = 'screen'): PaletteItem => ({
+    id, icon, label, hint, keywords,
+    run: () => {
+      if (isAnyScreenOpen()) closeAllScreens(); // one at a time, as from the nav bar
+      run();
+    },
+  });
   return [
     { id: 'action-new', icon: <Plus />, label: 'New snippet', hint: 'Ctrl N', keywords: 'new snippet add create', run: () => openModal(null) },
     screen('action-groups', <Layers />, 'Groups', 'open groups saved sets', openGroups),
