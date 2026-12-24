@@ -114,7 +114,7 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
   }
 
   return (
-    <CardContextMenu snippet={snippet} cardRef={cardRef} onDelete={doDelete}>
+    <CardContextMenu snippet={snippet} onDelete={doDelete}>
     <div
       ref={(el) => { cardRef.current = el; setNodeRef(el); }}
       className={

@@ -6,7 +6,7 @@
 // automatic viewport-collision positioning, and Escape/outside-click
 // dismissal all come from the primitive instead of hand-rolled clamping math
 // and a document-level click listener.
-import type { ReactNode, RefObject } from 'react';
+import type { ReactNode } from 'react';
 import * as ContextMenu from '@radix-ui/react-context-menu';
 import { Play, SquareTerminal, Copy, Pencil, CopyPlus, Trash2, Layers as LayersIcon } from 'lucide-react';
 import type { Snippet } from '@shared/types';
@@ -15,26 +15,23 @@ import { showToast } from '../../lib/toast';
 import { duplicateSnippet, togglePin } from '../../lib/snippetsStore';
 import { openModal } from '../../store/useEditorStore';
 import { openTemplateGenerator } from '../../store/useTemplateStore';
+import { runFromCard } from '../../lib/cardActions';
 import { setContextMenuOpen } from '../../lib/menuState';
 
 interface CardContextMenuProps {
   snippet: Snippet;
-  cardRef: RefObject<HTMLDivElement | null>;
   onDelete: () => void;
   children: ReactNode;
 }
 
-export function CardContextMenu({ snippet, cardRef, onDelete, children }: CardContextMenuProps) {
+export function CardContextMenu({ snippet, onDelete, children }: CardContextMenuProps) {
   return (
     <ContextMenu.Root onOpenChange={setContextMenuOpen}>
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
         {/* `static`: Radix positions a wrapper around this element and measures that wrapper to keep the menu inside the window. .context-menu's own `position: fixed` takes the menu out of the wrapper, which then measures 0×0. */}
         <ContextMenu.Content className="context-menu" style={{ position: 'static' }}>
-          <ContextMenu.Item
-            className="context-menu-item"
-            onSelect={() => (cardRef.current?.querySelector('.btn-primary') as HTMLElement | null)?.click()}
-          >
+          <ContextMenu.Item className="context-menu-item" onSelect={() => void runFromCard(snippet)}>
             <Play size={13} fill="currentColor" stroke="none" />
             <span>Run</span>
           </ContextMenu.Item>

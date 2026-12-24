@@ -1,17 +1,14 @@
-// FavoritesBar.tsx — ported from modules/favorites.js. Mounted into
-// index.html's existing #favoritesBar element. Clicking a favorite still
-// finds the now-React-rendered card by data-index and clicks its primary
-// button (Run, or a background snippet's Start/Stop — both carry
-// .btn-primary) rather than duplicating run-engine.js's logic here — same
-// approach as the original, and it works unchanged since real DOM doesn't
-// care who created it.
+// FavoritesBar.tsx — the pinned snippets' one-click icons. Mounted into
+// index.html's existing #favoritesBar element. Running one brings its card
+// into view, since that is where its form and output are.
 import { useEffect } from 'react';
 import type { Snippet } from '@shared/types';
 import { snippetIcon, tagColors } from '../lib/utils';
-import { useSnippetsVersion } from '../store/useSnippetsVersion';
+import { runFromCard } from '../lib/cardActions';
+import { useSnippetsVersion, bumpSnippetsVersion } from '../store/useSnippetsVersion';
 import { state } from '../../modules/state';
 import { dom } from '../../modules/dom';
-import { refresh, updateSelectionStyles } from './Card/SnippetList';
+import { refresh } from './Card/SnippetList';
 
 export function FavoritesBar() {
   useSnippetsVersion();
@@ -28,28 +25,18 @@ export function FavoritesBar() {
   });
 
   function runFromFavorites(snippet: Snippet) {
-    let filtersChanged = false;
-    if (state.activeTag && state.activeTag !== snippet.tag.toLowerCase()) {
+    if (!state.filtered.includes(snippet)) {
       state.activeTag = null;
-      filtersChanged = true;
-    }
-    if (dom.searchInput!.value.trim()) {
-      dom.searchInput!.value = '';
-      filtersChanged = true;
-    }
-    if (filtersChanged) {
-      refresh();
-    } else if ((state.filtered as Snippet[]).length === 0) {
+      dom.searchInput.value = '';
       refresh();
     }
-
-    const idx = (state.filtered as Snippet[]).findIndex((s) => s.id === snippet.id);
-    if (idx < 0) return;
-    state.selectedIndex = idx;
-    updateSelectionStyles();
-    const card = dom.snippetList!.querySelector(`.card[data-index="${idx}"]`);
-    card?.scrollIntoView({ block: 'center' });
-    (card?.querySelector('.btn-primary') as HTMLElement | null)?.click();
+    state.selectedIndex = state.filtered.indexOf(snippet);
+    bumpSnippetsVersion();
+    // The next frame: the list is drawn again only after this handler returns.
+    requestAnimationFrame(() => {
+      dom.snippetList.querySelector(`.card[data-snippet-id="${CSS.escape(snippet.id)}"]`)?.scrollIntoView({ block: 'center' });
+    });
+    void runFromCard(snippet);
   }
 
   if (pinned.length === 0) return null;
@@ -65,7 +52,7 @@ export function FavoritesBar() {
             className="favorite-item"
             style={{ background: colors.bg }}
             title={snippet.name}
-            onClick={() => runFromFavorites(snippet)}
+            onClick={(e) => { if (e.detail <= 1) runFromFavorites(snippet); /* the second click of a double click isn't a second run */ }}
           >
             {snippetIcon(snippet)}
           </button>
