@@ -8,6 +8,12 @@ import type { RunRecord } from '../src/lib/runRecord';
 export interface RunningProcessEntry {
   status: ProcessStatusValue;
   outputBuffer: string;
+  /** Counts Starts, so output of the current one is never added to a previous one's text. */
+  start: number;
+  /** Characters received since the last Start, including those already cut from outputBuffer — tells processEngine.ts how much of the buffer a card doesn't show yet. */
+  received: number;
+  /** The user closed the output panel; stays closed until the next Start. */
+  outputClosed: boolean;
   pid: number | null;
   _restarting?: boolean;
 }

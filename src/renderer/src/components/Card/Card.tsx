@@ -24,7 +24,6 @@ import { openDetails } from '../../store/useDetailsStore';
 import { groupsForSnippet } from '../../store/useGroupsStore';
 import {
   startBackground,
-  startBackgroundWithValues,
   stopBackground,
   restartBackground,
   syncCardBackgroundUI,
@@ -106,10 +105,12 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
       return;
     }
     if (paramNames) return;
-    const names = startBackground(snippet);
+    const names = snippetPlaceholders(snippet);
     if (names.length > 0) {
       await refreshComputedVariablesFor(names);
       setParamNames(names);
+    } else {
+      void startBackground(snippet, null);
     }
   }
 
@@ -405,7 +406,8 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
             onCancel={() => setParamNames(null)}
             onRun={(values) => {
               setParamNames(null);
-              startBackgroundWithValues(snippet, values);
+              void syncVariablesFromValues(values);
+              void startBackground(snippet, values);
             }}
           />
         ) : (
@@ -449,8 +451,8 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
               title="Close output"
               onClick={(e) => {
                 e.stopPropagation();
-                const record = state.runs[snippet.id];
-                if (record) record.closed = true;
+                if (snippet.background) state.runningProcesses[snippet.id].outputClosed = true;
+                else if (state.runs[snippet.id]) state.runs[snippet.id].closed = true;
                 const output = cardRef.current?.querySelector<HTMLElement>('.card-output');
                 if (output) output.hidden = true;
               }}
