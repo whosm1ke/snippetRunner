@@ -29,7 +29,8 @@ export function useFocusReturn(): void {
   const wasOpen = useRef(false);
   useEffect(() => {
     const open = isAnySurfaceOpen();
-    if (wasOpen.current && !open) dom.searchInput.focus();
+    // A dialog gives the focus back to the button that opened it (dialogFocus.ts); this is for when that is gone too.
+    if (wasOpen.current && !open && (!document.activeElement || document.activeElement === document.body)) dom.searchInput.focus();
     wasOpen.current = open;
   });
 }
