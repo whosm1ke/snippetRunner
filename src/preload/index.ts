@@ -9,6 +9,15 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { ElectronAPI, UpdateStatusEvent, ProcessOutputEvent, ProcessStatusEvent, Variable } from '@shared/types';
 
+/** One subscribe-style API method over a main → renderer channel that carries a single payload. */
+function subscribe<T>(channel: string) {
+  return (callback: (payload: T) => void) => {
+    const listener = (_event: unknown, payload: T) => callback(payload);
+    ipcRenderer.on(channel, listener);
+    return () => { ipcRenderer.removeListener(channel, listener); };
+  };
+}
+
 const electronAPI = {
   /** Executes a command in the main process under one of several shells. */
   runCommand: (payload) => ipcRenderer.invoke('run-command', payload),
@@ -27,6 +36,12 @@ const electronAPI = {
 
   /** Persists the full snippet list to disk (returns the sanitized copy). */
   saveSnippets: (snippets) => ipcRenderer.invoke('save-snippets', snippets),
+
+  /** Subscribes to snippet changes made by the main process itself (scheduled/triggered runs, library syncs). */
+  onSnippetsChanged: subscribe('snippets-changed'),
+
+  /** Applies capture patterns to a run's output in the main process, time-limited. */
+  extractCaptures: (captures, text) => ipcRenderer.invoke('extract-captures', captures, text),
 
   /** Loads the persisted run-history log (newest first). */
   getHistory: () => ipcRenderer.invoke('get-history'),
@@ -74,11 +89,20 @@ const electronAPI = {
   /** Persists the full groups list. */
   saveGroups: (groups) => ipcRenderer.invoke('save-groups', groups),
 
+  /** Subscribes to group changes made by the main process itself. */
+  onGroupsChanged: subscribe('groups-changed'),
+
   /** Loads the saved pipelines (small snippet graphs with branching conditions). */
   getPipelines: () => ipcRenderer.invoke('get-pipelines'),
 
   /** Persists the full pipelines list. */
   savePipelines: (pipelines) => ipcRenderer.invoke('save-pipelines', pipelines),
+
+  /** Subscribes to pipeline changes made by the main process itself. */
+  onPipelinesChanged: subscribe('pipelines-changed'),
+
+  /** Subscribes to data files that could not be read or written. */
+  onStorageError: subscribe('storage-error'),
 
   /** Loads the subscribed external snippet libraries (URL + last-sync info, not their snippets). */
   getLibraries: () => ipcRenderer.invoke('get-libraries'),
@@ -102,7 +126,7 @@ const electronAPI = {
   saveWatchTriggers: (triggers) => ipcRenderer.invoke('save-watch-triggers', triggers),
 
   /** Opens a native file/folder picker for a watch trigger's path. */
-  pickWatchPath: (defaultPath) => ipcRenderer.invoke('pick-watch-path', defaultPath),
+  pickWatchPath: (defaultPath, kind) => ipcRenderer.invoke('pick-watch-path', defaultPath, kind),
 
   /** Opens a filesystem path in the OS file explorer. */
   openPath: (targetPath) => ipcRenderer.invoke('open-path', targetPath),

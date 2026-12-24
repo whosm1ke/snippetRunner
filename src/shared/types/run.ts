@@ -60,6 +60,7 @@ export interface OpenTerminalPayload {
   command?: string;
   cwd?: string;
   shell?: ShellType;
+  ssh?: SshConfig | null;
 }
 
 export interface OkResult {

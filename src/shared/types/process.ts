@@ -1,7 +1,7 @@
 // Background/long-running-process types — src/main/shell/process-manager.js.
 // The registry is keyed by snippetId (at most one live instance per
 // snippet), not a separately-minted process id.
-import type { EnvVar } from './snippet';
+import type { EnvVar, SshConfig } from './snippet';
 import type { ShellType } from './shell';
 
 // 'idle' is never sent by main — it's the renderer's own default for a
@@ -25,6 +25,8 @@ export interface StartProcessPayload {
   shell?: ShellType;
   env?: EnvVar[] | null;
   autoRestart?: boolean;
+  stdin?: string | null;
+  ssh?: SshConfig | null;
 }
 
 // A snapshot row from list-processes — used at renderer boot to reconcile UI

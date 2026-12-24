@@ -9,7 +9,8 @@
 // methods (hideWindow/showWindow), and 5 subscribe-style event listeners
 // (onOpenHistoryRequest, onWindowShown, onUpdateStatus, onProcessOutput,
 // onProcessStatus) — each returns an unsubscribe function.
-import type { Snippet } from './snippet';
+import type { Snippet, Capture } from './snippet';
+import type { CapturedValue } from '../captures';
 import type { Variable } from './variable';
 import type { Group } from './group';
 import type { Pipeline } from './pipeline';
@@ -35,6 +36,7 @@ import type {
   UpdateStatusEvent,
   LibrarySyncResult,
   RemoveLibraryResult,
+  StorageErrorEvent,
 } from './misc';
 
 // A subscribe-style method's return value: call it to unsubscribe.
@@ -48,6 +50,10 @@ export interface ElectronAPI {
 
   loadSnippets(): Promise<Snippet[]>;
   saveSnippets(snippets: Snippet[]): Promise<Snippet[]>;
+  /** Fired when the MAIN process changed snippets.json itself (a scheduled/triggered run's stats, a library sync) — never as an echo of the renderer's own saveSnippets(). Carries the full fresh list; the renderer must adopt it, or its next whole-list save reverts the change. */
+  onSnippetsChanged(callback: (snippets: Snippet[]) => void): Unsubscribe;
+  /** Applies a snippet's capture patterns to a run's output, in the main process, with a time limit — a pathological regex must not freeze either process. */
+  extractCaptures(captures: Capture[] | null, text: string): Promise<CapturedValue[]>;
 
   getHistory(): Promise<HistoryEntry[]>;
   clearHistory(): Promise<HistoryEntry[]>;
@@ -69,9 +75,16 @@ export interface ElectronAPI {
 
   getGroups(): Promise<Group[]>;
   saveGroups(groups: Group[]): Promise<Group[]>;
+  /** Same contract as onSnippetsChanged, for groups.json. */
+  onGroupsChanged(callback: (groups: Group[]) => void): Unsubscribe;
 
   getPipelines(): Promise<Pipeline[]>;
   savePipelines(pipelines: Pipeline[]): Promise<Pipeline[]>;
+  /** Same contract as onSnippetsChanged, for pipelines.json. */
+  onPipelinesChanged(callback: (pipelines: Pipeline[]) => void): Unsubscribe;
+
+  /** Fired when a data file could not be read or written (locked, read-only) — says what happened and what to do. */
+  onStorageError(callback: (error: StorageErrorEvent) => void): Unsubscribe;
 
   getLibraries(): Promise<Library[]>;
   addLibrary(url: string): Promise<LibrarySyncResult>;
@@ -82,7 +95,8 @@ export interface ElectronAPI {
 
   getWatchTriggers(): Promise<WatchTrigger[]>;
   saveWatchTriggers(triggers: WatchTrigger[]): Promise<WatchTrigger[]>;
-  pickWatchPath(defaultPath?: string): Promise<{ ok: boolean; path?: string }>;
+  /** Windows can't offer files and folders in one native dialog, so the caller says which one it wants. */
+  pickWatchPath(defaultPath?: string, kind?: 'file' | 'folder'): Promise<{ ok: boolean; path?: string }>;
 
   openPath(targetPath: string): Promise<OkResult>;
   pathExists(targetPath: string): Promise<boolean>;

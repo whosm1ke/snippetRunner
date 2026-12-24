@@ -85,3 +85,11 @@ export interface UpdateStatusEvent {
   percent?: number;
   message?: string;
 }
+
+// The storage-error event: a data file main could not read or write. `message`
+// is ready to show as is; `file` is just the file name, e.g. 'snippets.json'.
+export interface StorageErrorEvent {
+  file: string;
+  operation: 'read' | 'write';
+  message: string;
+}
