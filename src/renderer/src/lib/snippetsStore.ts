@@ -189,20 +189,29 @@ export async function moveSnippet(id: string, targetId: string): Promise<void> {
   await persistSnippets();
 }
 
-export async function duplicateSnippet(id: string): Promise<Snippet | null> {
-  const source = (state.snippets as Snippet[]).find((s) => s.id === id);
-  if (!source) return null;
-  const clone: Snippet = {
-    ...source,
+/** A copy of `source` as a new, independent snippet. */
+export function copyOfSnippet(source: Snippet, now: Date): Snippet {
+  return {
+    ...structuredClone(source),
     id: newId('snip'),
     name: `${source.name} (copy)`,
     pinned: false,
     runCount: 0,
     lastRunAt: null,
-    schedule: source.schedule ? { ...source.schedule, lastRunAt: null } : null,
+    // "Never ran" would make the scheduler start the copy within seconds;
+    // its first run belongs at the next slot instead.
+    schedule: source.schedule && { ...source.schedule, lastRunAt: now.toISOString() },
+    // The copy is the user's own. Still marked as the library's, the next
+    // sync or unsubscribe would delete it along with the edits made to it.
+    externalSource: null,
   };
-  const idx = (state.snippets as Snippet[]).findIndex((s) => s.id === id);
-  (state.snippets as Snippet[]).splice(idx + 1, 0, clone);
+}
+
+export async function duplicateSnippet(id: string): Promise<Snippet | null> {
+  const index = state.snippets.findIndex((s) => s.id === id);
+  if (index < 0) return null;
+  const source = state.snippets[index];
+  state.snippets.splice(index + 1, 0, copyOfSnippet(source, new Date()));
   await persistSnippets();
   return source;
 }
