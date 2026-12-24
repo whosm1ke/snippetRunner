@@ -20,6 +20,11 @@ export function ProcessOutput({ snippet, entry }: { snippet: Snippet; entry: Run
       text={view.text}
       note={entry.note || view.note}
       copyText={entry.outputBuffer}
+      takeReveal={() => {
+        const { reveal } = entry;
+        entry.reveal = false;
+        return reveal;
+      }}
       onClose={() => {
         entry.outputClosed = true;
         bumpSnippetsVersion();

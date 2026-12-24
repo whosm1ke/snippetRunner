@@ -6,3 +6,8 @@ export function isOutputInView(snippetId: string): boolean {
   const panel = document.querySelector(`.card[data-snippet-id="${CSS.escape(snippetId)}"] .card-output`)?.getBoundingClientRect();
   return Boolean(list && panel && panel.top < list.bottom && panel.bottom > list.top);
 }
+
+/** The same, and nothing lies over the list. */
+export function isOutputOnScreen(snippetId: string): boolean {
+  return isOutputInView(snippetId) && !document.hidden && !document.querySelector('.screen, .modal-overlay');
+}

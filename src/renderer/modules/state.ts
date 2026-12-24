@@ -16,6 +16,8 @@ export interface RunningProcessEntry {
   received: number;
   /** The user closed the output panel; stays closed until the next Start. */
   outputClosed: boolean;
+  /** Set by a Start: the next time the panel is drawn it scrolls into view. */
+  reveal: boolean;
   pid: number | null;
   _restarting?: boolean;
 }

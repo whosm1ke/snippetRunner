@@ -9,6 +9,7 @@ import type { Snippet, ProcessStatusValue, ProcessOutputEvent, ProcessStatusEven
 import { showToast } from './toast';
 import { errorText } from './errors';
 import { playTone, maybeNotify } from './appearance';
+import { isOutputInView, isOutputOnScreen } from './outputView';
 import { resolveSnippet } from './utils';
 import { bumpSnippetsVersion } from '../store/useSnippetsVersion';
 import { state, type RunningProcessEntry } from '../../modules/state';
@@ -48,7 +49,7 @@ export function showsProcess(snippet: Snippet): boolean {
 }
 
 function ensureEntry(snippetId: string): RunningProcessEntry {
-  return (state.runningProcesses[snippetId] ??= { status: 'idle', note: '', outputBuffer: '', start: 0, received: 0, outputClosed: false, pid: null });
+  return (state.runningProcesses[snippetId] ??= { status: 'idle', note: '', outputBuffer: '', start: 0, received: 0, outputClosed: false, reveal: false, pid: null });
 }
 
 function clearOutput(entry: RunningProcessEntry): void {
@@ -100,7 +101,13 @@ function queueRedraw(snippetId: string): void {
       redrawQueue.clear();
       ids.forEach((id) => {
         const body = panels.get(id);
-        if (body) drawOutput(body, ensureEntry(id));
+        if (!body) return;
+        const panel = body.closest<HTMLElement>('.card-output');
+        const height = panel?.offsetHeight;
+        const inView = isOutputInView(id);
+        drawOutput(body, ensureEntry(id));
+        // It opened with nothing in it. As it fills, its end — where an error is — must not slip under the edge of the list.
+        if (inView && panel && panel.offsetHeight !== height) panel.scrollIntoView({ block: 'nearest' });
       });
     });
   }
@@ -131,7 +138,8 @@ function onProcessStatus(data: ProcessStatusEvent): void {
   const name = snippet ? snippet.name : snippetId;
   switch (status) {
     case 'crashed':
-      showToast(`"${name}" crashed (exit ${data.code})`, 'error');
+      // On screen the panel says it already, and the message would lie on top of the reason.
+      if (!isOutputOnScreen(snippetId)) showToast(`"${name}" crashed (exit ${data.code})`, 'error');
       playTone(false);
       maybeNotify(name, 'Background process crashed');
       break;
@@ -179,7 +187,9 @@ export async function bootstrapRunningProcesses(): Promise<void> {
 export async function startBackground(snippet: Snippet, values: Record<string, string> | null): Promise<void> {
   if (isProcessRunning(snippet.id)) return;
   const { command, cwd, shell, env, stdin, ssh, autoRestart } = resolveSnippet(snippet, values);
-  clearOutput(ensureEntry(snippet.id));
+  const entry = ensureEntry(snippet.id);
+  clearOutput(entry);
+  entry.reveal = true;
   setStatus(snippet.id, 'starting');
   const res = await window.electronAPI
     .startProcess({ snippetId: snippet.id, command, cwd, shell, env, stdin, ssh, autoRestart })
