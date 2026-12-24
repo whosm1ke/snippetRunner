@@ -69,6 +69,10 @@ export function closeBatchModal(): void {
 export function isBatchModalOpen(): boolean {
   return useStore.getState().open;
 }
+/** True from the start of a batch, group or pipeline run until its last row is done — including while it waits at an approval gate. */
+export function isBatchRunning(): boolean {
+  return useStore.getState().running;
+}
 
 /** Seeds order/mode/stopOnError from `list` and opens the modal at the config step, ready for the shared "Run" button to start it. */
 export function openBatchConfig(list: Snippet[]): void {

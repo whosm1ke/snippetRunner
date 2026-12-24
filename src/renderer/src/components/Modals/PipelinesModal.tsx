@@ -35,6 +35,7 @@ import { openModal } from '../../store/useEditorStore';
 import { state } from '../../../modules/state';
 import { persistSnippets } from '../../lib/snippetsStore';
 import { runPipelineGraph } from '../../lib/pipelineEngine';
+import { useEscapeLayer } from '../../hooks/useEscapeLayer';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
 import { openGroupEditor } from '../../store/useGroupsStore';
 import { refreshComputedVariablesFor } from '../../lib/variables';
@@ -93,6 +94,7 @@ function usePipelineParamGate() {
     usedBy: Record<string, string[]>;
     closeScreenFirst: boolean;
   } | null>(null);
+  useEscapeLayer(gate !== null, () => setGate(null));
 
   async function runWithGate(pipeline: Pick<Pipeline, 'nodes' | 'edges' | 'maxConcurrency'>, closeScreenFirst = true) {
     const names = collectPipelinePlaceholders(pipeline.nodes, state.snippets as Snippet[]);

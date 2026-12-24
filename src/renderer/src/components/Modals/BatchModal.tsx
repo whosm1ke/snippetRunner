@@ -4,7 +4,10 @@
 // modules/pipeline-engine.js, not yet ported). Two views (config/results)
 // in one modal, same pattern GroupsModal.tsx uses. The actual "start the
 // run" logic — previously modules/batch.js's dom.startBatchBtn handler —
-// lives here now since that button is part of this modal.
+// lives here now since that button is part of this modal. While a run is
+// going the results view can't be closed, by the button or by Escape
+// (lib/surfaces.ts): it is the only place to watch the run and to answer a
+// pipeline's approval gate.
 import { useState } from 'react';
 import {
   DndContext,
@@ -24,6 +27,7 @@ import type { Snippet } from '@shared/types';
 import { snippetIcon, collectPlaceholders, collectPlaceholdersUsedBy } from '../../lib/utils';
 import { refreshComputedVariablesFor } from '../../lib/variables';
 import { showToast } from '../../lib/toast';
+import { useEscapeLayer } from '../../hooks/useEscapeLayer';
 import { ParamForm } from '../Card/ParamForm';
 import {
   useBatchStore,
@@ -74,6 +78,7 @@ function ConfigView() {
   // up front — see PipelinesModal.tsx's own param-gate (usePipelineParamGate)
   // for the identical shape of this pattern. `null` = not gating right now.
   const [gateNames, setGateNames] = useState<string[] | null>(null);
+  useEscapeLayer(gateNames !== null, () => setGateNames(null));
 
   async function runNow(values?: Record<string, string>) {
     showResultsView();

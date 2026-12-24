@@ -6,6 +6,9 @@
 // modals (each renders its own full overlay — index.html no longer has
 // static markup for these three, unlike the inline-content pieces mounted
 // separately by legacyMounts.tsx).
+//
+// Dialogs share one z-index, so a later one here is painted over an earlier
+// one — lib/surfaces.ts lists them in the same order for Escape.
 import { Toaster } from 'sonner';
 import { HistoryDrawer } from './components/Modals/HistoryDrawer';
 import { VariablesModal } from './components/Modals/VariablesModal';
@@ -22,6 +25,15 @@ import { ScheduleModal } from './components/Modals/ScheduleModal';
 import { TerminalHistoryModal } from './components/Modals/TerminalHistoryModal';
 import { TemplateModal } from './components/Modals/TemplateModal';
 import { CommandPaletteModal } from './components/Modals/CommandPaletteModal';
+import { useGroupDetailsStore, closeGroupDetails } from './store/useGroupDetailsStore';
+import { useEscapeLayer } from './hooks/useEscapeLayer';
+
+/** Behaviour that belongs to the overlays as a whole rather than to any one of them. */
+function OverlayKeys() {
+  const { group } = useGroupDetailsStore();
+  useEscapeLayer(group !== null, closeGroupDetails); // always opened from another surface, always on top of it
+  return null;
+}
 
 export function App() {
   return (
@@ -55,6 +67,8 @@ export function App() {
       <ScheduleModal />
       <TerminalHistoryModal />
       <TemplateModal />
-      <CommandPaletteModal /></>
+      <CommandPaletteModal />
+      <OverlayKeys />
+    </>
   );
 }

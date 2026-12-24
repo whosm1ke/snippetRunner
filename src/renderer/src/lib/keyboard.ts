@@ -9,20 +9,11 @@ import { dom } from '../../modules/dom';
 import { state } from '../../modules/state';
 import { runnableTextOf } from './utils';
 import { ctrlLetter, digitIndex } from './shortcuts';
+import { closeTopSurface, isAnySurfaceOpen } from './surfaces';
 import { runFromCard } from './cardActions';
-import { closeModal, openModal, isEditorOpen } from '../store/useEditorStore';
-import { closeDetails, isDetailsOpen } from '../store/useDetailsStore';
-import { openHistory, closeHistory, isHistoryOpen } from '../store/useHistoryStore';
-import { closeSettings, isSettingsOpen } from '../store/useSettingsStore';
-import { closeVariables, isVariablesOpen } from '../store/useVariablesStore';
-import { closeGroups, isGroupsOpen, closeGroupEditor, isGroupEditorOpen } from '../store/useGroupsStore';
-import { closePipelines, isPipelinesOpen } from '../store/usePipelinesStore';
-import { closeHealth, isHealthOpen } from '../store/useHealthStore';
-import { closeScheduleOverview, isScheduleOverviewOpen } from '../store/useScheduleStore';
-import { closeTerminalHistory, isTerminalHistoryOpen } from '../store/useTerminalHistoryStore';
-import { closeTemplateGenerator, isTemplateGeneratorOpen } from '../store/useTemplateStore';
-import { openCommandPalette, closeCommandPalette, isCommandPaletteOpen } from '../store/useCommandPaletteStore';
-import { isBatchModalOpen, closeBatchModal } from '../store/useBatchStore';
+import { openModal } from '../store/useEditorStore';
+import { openHistory } from '../store/useHistoryStore';
+import { openCommandPalette } from '../store/useCommandPaletteStore';
 import { bumpSnippetsVersion } from '../store/useSnippetsVersion';
 import { duplicateSnippet, togglePin } from './snippetsStore';
 
@@ -50,42 +41,12 @@ window.addEventListener('keydown', () => { menuWasOpen = document.querySelector(
 document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.isComposing || menuWasOpen || state.dragging) return;
 
-  const anySurfaceOpen =
-    isEditorOpen() ||
-    isGroupEditorOpen() ||
-    isDetailsOpen() ||
-    isHistoryOpen() ||
-    isSettingsOpen() ||
-    isVariablesOpen() ||
-    isGroupsOpen() ||
-    isPipelinesOpen() ||
-    isHealthOpen() ||
-    isScheduleOverviewOpen() ||
-    isTerminalHistoryOpen() ||
-    isTemplateGeneratorOpen() ||
-    isCommandPaletteOpen() ||
-    isBatchModalOpen();
-
   if (e.key === 'Escape') {
-    if (isEditorOpen()) closeModal();
-    else if (isGroupEditorOpen()) closeGroupEditor();
-    else if (isDetailsOpen()) closeDetails();
-    else if (isBatchModalOpen()) closeBatchModal();
-    else if (isVariablesOpen()) closeVariables();
-    else if (isGroupsOpen()) closeGroups();
-    else if (isPipelinesOpen()) closePipelines();
-    else if (isHealthOpen()) closeHealth();
-    else if (isScheduleOverviewOpen()) closeScheduleOverview();
-    else if (isTerminalHistoryOpen()) closeTerminalHistory();
-    else if (isTemplateGeneratorOpen()) closeTemplateGenerator();
-    else if (isCommandPaletteOpen()) closeCommandPalette();
-    else if (isHistoryOpen()) closeHistory();
-    else if (isSettingsOpen()) closeSettings();
-    else window.electronAPI.hideWindow();
+    if (!e.repeat && !closeTopSurface()) window.electronAPI.hideWindow();
     return;
   }
 
-  if (anySurfaceOpen) return; // let that surface own the keyboard
+  if (isAnySurfaceOpen()) return; // let that surface own the keyboard
 
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
