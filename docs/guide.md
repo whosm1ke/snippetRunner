@@ -31,7 +31,7 @@ Click a row to open it: you see the whole command, everything you can do with it
 
 | To do this | Do that |
 |---|---|
-| Find a snippet | Type. Search looks at names, tags, commands, steps, folders and notes |
+| Find a snippet | Type. Search looks at names, tags, commands, steps, folders and notes for every word you type. If nothing has them, it looks for something close, in case of a typo |
 | Show one tag | Click it under the search box |
 | Sort | Choose *Pinned first*, *A–Z*, *Most used* or *Recently run* |
 | Split the list by tag | Click the button next to the sorting. Each tag then has its own **Run all** |
@@ -56,7 +56,7 @@ Output that is JSON is shown with indents. After the second run, **What changed*
 
 ## The editor
 
-**New** or <kbd>Ctrl</kbd> <kbd>N</kbd> opens an empty form, **Edit** an existing snippet. Only the name and the command are required. Sections you need less often are folded, and each says in one line what is set in it.
+**New**, or <kbd>Ctrl</kbd> <kbd>N</kbd> on any screen, opens an empty form, **Edit** an existing snippet. Only the name and the command are required. Sections you need less often are folded, and each says in one line what is set in it.
 
 - **Name, icon, tag.** Any tag you type appears under the search box. A new snippet starts with the one that is open there.
 - **Command.** What the shell gets.
@@ -149,7 +149,7 @@ A pipeline is like a group, but each step decides what comes next: go on if it s
 2. Click a connection to choose when it is followed: the step *succeeds*, *fails*, *either way*, *exits with* a code, or its output *contains* a text.
 3. If several connections lead to one step, choose in its settings whether any of them is enough or all are needed.
 
-**Arrange** tidies up the canvas. **Schedule** lets the pipeline run by itself and limits how many steps run at once. Steps that nothing leads to all start at once.
+A right-click on a step or a connection shows what you can do with it. **Arrange** tidies up the canvas. **Schedule** lets the pipeline run by itself and limits how many steps run at once. Steps that nothing leads to all start at once.
 
 ## Schedules
 
@@ -194,7 +194,7 @@ A snippet can run whenever a file or folder changes, to rebuild on save for exam
 
 ## History
 
-**History**, or <kbd>Ctrl</kbd> <kbd>H</kbd>, keeps the last 100 runs of every kind with the beginning of their output. Click a run to see it, or point at it to run it again or copy its command. Search looks at names, commands and output. A run says what started it: a schedule, a trigger, a group or a pipeline.
+**History**, or <kbd>Ctrl</kbd> <kbd>H</kbd> on any screen, keeps the last 100 runs of every kind with the beginning of their output. Click a run to see it, or point at it to run it again or copy its command. Search looks at names, commands and output. A run says what started it: a schedule, a trigger, a group or a pipeline.
 
 ## Problems
 

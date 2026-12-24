@@ -30,7 +30,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     text: [
       'A pipeline runs snippets step by step, and how a step ended decides what comes next. Open Pipelines, click New pipeline and add steps from the bar above the canvas: snippets, delays, gates that wait for your approval, other pipelines and groups.',
       'Drag from the dot on the right of a step to the dot on the left of the next one, or select a step and use Connect to…. Click a connection to choose when it is followed: the step succeeds, fails, either way, ends with a certain exit code, or prints a certain text.',
-      'Arrange tidies up the canvas. Schedule lets the pipeline run by itself and limits how many steps run at once.',
+      'A right click on a step or a connection shows what you can do with it. Arrange tidies up the canvas. Schedule lets the pipeline run by itself and limits how many steps run at once.',
     ],
   },
   {
@@ -99,7 +99,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: 'The list of snippets',
     text: [
       'Click a row to open it: the whole command, everything you can do with it, and its last output. Point at any other row and the same actions appear as icons at its end. The icon at the start of a row says how its last run ended.',
-      'The arrow keys move through the list and Enter runs the open row. Outside the search box the keys 1 to 9 run the first nine rows, Ctrl+C copies the command and Ctrl+D duplicates the snippet.',
+      'The arrow keys move through the list and Enter runs the open row. Outside the search box the keys 1 to 9 run the first nine rows, Ctrl+C copies the command and Ctrl+D duplicates the snippet. Ctrl+N makes a new one, from any screen.',
       'The star, or Ctrl+P, pins a snippet: it goes to the top of the list and into the bar under the search box, where one click runs it.',
       'To put the rows in your own order, sort by Pinned first and drag a row by its left edge. This works while nothing is searched, filtered or grouped.',
     ],

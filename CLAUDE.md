@@ -210,7 +210,7 @@ Data shapes come from `@shared/types`, never redeclared.
 
 Dragging is `@dnd-kit`, with its own idea of "nearest row" (`lib/rowDrag.ts`), because rows have very different heights. The other rows don't move; a line shows where the row will land. The offset is divided by the interface scale. The keyboard works too (Space, arrows, Enter or Escape on the handle).
 
-There is one right-click menu for the whole list (`CardContextMenu.tsx`), not one per row.
+There is one right-click menu for the whole list (`CardContextMenu.tsx`), not one per row. The pipeline canvas has one of its own (`CanvasMenu.tsx`); a right click never deletes anything by itself.
 
 ### Keyboard, focus, Escape
 
@@ -229,7 +229,7 @@ There is one right-click menu for the whole list (`CardContextMenu.tsx`), not on
 | `src/lib/snippetsStore.ts`, `selection.ts`, `search.ts` | the library in the window: load, save, sort, filter, pin, duplicate, delete; which row stays selected (another tag starts at the top); matching |
 | `src/lib/mainSync.ts`, `adoptList.ts`, `lastRuns.ts`, `latestResult.ts` | staying in step with the main process; how each snippet's last run ended |
 | `src/lib/runEngine.ts`, `runRecord.ts`, `executeSnippet.ts`, `processEngine.ts` | see above |
-| `src/lib/variables.ts`, `paramForms.ts` | variables used and changed by runs; half-filled value forms, kept outside the row |
+| `src/lib/variables.ts`, `paramForms.ts` | variables used and changed by runs; half-filled value forms, kept outside the row; one nobody began to fill in closes when the user goes on to another snippet |
 | `src/lib/pipeline*.ts` | see **Visual pipelines** |
 | `src/lib/scheduleOverview.ts` | when something runs next, for the Schedule screen; must agree with `main/scheduler.ts` |
 | `src/lib/appearance.ts`, `accent.ts`, `tooltip.ts`, `toast.ts` | theme, scale and accent on the page, sound and notifications; the one tooltip; toasts (`sonner`) |
