@@ -6,6 +6,7 @@ import fs from 'node:fs';
 
 import { getMainWindow, hideWindow, showWindow, suppressNextBlurHide } from './window';
 import { registerHotkey, getCurrentHotkey } from './hotkey';
+import { launchesAtLogin, setLaunchAtLogin } from './loginItem';
 import { runShellCommand } from './shell/exec';
 import { openTerminal } from './shell/terminal';
 import * as processManager from './shell/process-manager';
@@ -201,12 +202,12 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('get-launch-on-startup', async () => {
-    return app.getLoginItemSettings().openAtLogin;
+    return launchesAtLogin();
   });
 
   ipcMain.handle('set-launch-on-startup', async (_event: IpcMainInvokeEvent, enabled: boolean) => {
-    app.setLoginItemSettings({ openAtLogin: Boolean(enabled) });
-    return app.getLoginItemSettings().openAtLogin;
+    setLaunchAtLogin(Boolean(enabled));
+    return launchesAtLogin();
   });
 
   ipcMain.handle('get-hotkey', async () => {

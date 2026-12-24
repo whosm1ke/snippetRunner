@@ -1,11 +1,10 @@
-// tray.ts — the system tray icon, its context menu, and the one-time
-// first-run hint notification pointing new users at the hotkey/tray.
+// tray.ts — the system tray icon, its context menu, and the notification
+// that says once where the window went.
 import { Tray, Menu, app, nativeTheme, Notification } from 'electron';
 import { hotkeyLabel } from '@shared/hotkey';
 import { buildAppIcon } from './icon';
-import { toggleFromTray, toggleWindow } from './window';
-import { updateAppSettings } from './storage/app-settings';
-import type { AppSettings } from '@shared/types';
+import { showWindow, toggleFromTray, toggleWindow } from './window';
+import { readAppSettings, updateAppSettings } from './storage/app-settings';
 
 let tray: Tray | null = null;
 let hotkey: string | null = null;
@@ -43,18 +42,17 @@ export function setTrayHotkey(accelerator: string | null): void {
   describeHotkey();
 }
 
-/** Shows a one-time native notification pointing new users at the hotkey/tray, then never again. */
-export function maybeShowTrayHint(appSettings: AppSettings, activeHotkey: string | null): void {
-  if (appSettings.hasShownTrayHint) return;
-  try {
-    if (Notification.isSupported()) {
-      new Notification({
-        title: 'Snippet Runner is running',
-        body: activeHotkey ? `Press ${hotkeyLabel(activeHotkey)} to open it from anywhere, or click its icon in the tray.` : 'Click its icon in the tray to open it.',
-      }).show();
-    }
-  } catch (err) {
-    console.error('Failed to show tray hint notification:', err);
-  }
+let hint: Notification | null = null; // kept, or it is collected and a click on it does nothing
+
+/** Once ever, the first time the window disappears: the app is still there, and this is how to get back to it. */
+export function maybeShowTrayHint(): void {
+  if (readAppSettings().hasShownTrayHint) return;
   updateAppSettings((settings) => ({ ...settings, hasShownTrayHint: true }));
+  if (!Notification.isSupported()) return;
+  hint = new Notification({
+    title: 'Snippet Runner is still running',
+    body: hotkey ? `Press ${hotkeyLabel(hotkey)} to bring it back, or click its icon next to the clock.` : 'Click its icon next to the clock to bring it back.',
+  });
+  hint.on('click', showWindow);
+  hint.show();
 }

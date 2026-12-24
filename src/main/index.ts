@@ -4,9 +4,10 @@
 import { app, BrowserWindow, globalShortcut } from 'electron';
 
 import { buildAppIcon } from './icon';
-import { createWindow, showWindow } from './window';
+import { createWindow, onWindowHidden, showWindow, showWindowWhenReady } from './window';
 import { createTray, maybeShowTrayHint } from './tray';
 import { registerHotkey } from './hotkey';
+import { HIDDEN_FLAG, startedByWindows } from './loginItem';
 import { registerIpcHandlers } from './ipc';
 import { startScheduler } from './scheduler';
 import { initTriggerServer, stopTriggerServer } from './triggerServer';
@@ -42,7 +43,9 @@ const HOTKEYS = ['Control+Shift+Space', 'Alt+Space'];
 // and leaves before touching anything. Installed and portable builds share
 // the data folder, so they share this lock too.
 if (app.requestSingleInstanceLock()) {
-  app.on('second-instance', () => showWindow());
+  app.on('second-instance', (_event, argv) => {
+    if (!argv.includes(HIDDEN_FLAG)) showWindow();
+  });
   app.whenReady().then(start);
 } else {
   app.exit(0);
@@ -55,11 +58,12 @@ function start(): void {
 
   createWindow(buildAppIcon());
   createTray();
+  onWindowHidden(maybeShowTrayHint);
+  if (!startedByWindows(process.argv)) showWindowWhenReady();
 
-  const appSettings = readAppSettings();
   // Try the user's saved/custom hotkey first, then fall back through the
   // built-in defaults so a combo taken by another app doesn't strand the user.
-  const candidates = [appSettings.hotkey, ...HOTKEYS].filter(Boolean);
+  const candidates = [readAppSettings().hotkey, ...HOTKEYS].filter(Boolean);
   let registeredHotkey: string | null = null;
   for (const accelerator of candidates) {
     if (registerHotkey(accelerator)) {
@@ -72,7 +76,6 @@ function start(): void {
     console.error('Could not register any global hotkey. Use the tray icon to open the launcher.');
   }
 
-  maybeShowTrayHint(appSettings, registeredHotkey);
   startScheduler();
   startComputedVariablesTicker();
   initFileWatchers();

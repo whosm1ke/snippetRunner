@@ -185,9 +185,20 @@ export function showWindow(): void {
   mainWindow.webContents.send('window-shown');
 }
 
+/** For the start of the app: before the page is drawn there is only an empty frame to show. */
+export function showWindowWhenReady(): void {
+  mainWindow?.once('ready-to-show', showWindow);
+}
+
+let whenHidden: (() => void) | null = null;
+export function onWindowHidden(callback: () => void): void {
+  whenHidden = callback;
+}
+
 export function hideWindow(): void {
-  if (!mainWindow) return;
+  if (!mainWindow?.isVisible()) return;
   mainWindow.hide();
+  whenHidden?.();
 }
 
 export function toggleWindow(): void {
