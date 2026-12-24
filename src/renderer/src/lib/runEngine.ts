@@ -11,9 +11,9 @@
 // that same DOM-patching design kept as-is (not componentized): it renders
 // into real DOM elements Card.tsx hands it via refs, exactly as the
 // original rendered into elements cards.js handed it.
-import { diffLines } from 'diff';
 import type { Snippet, RunResult, SequenceResult, DebugInfo } from '@shared/types';
 import { iconSvg } from './icons';
+import { diffStoredOutputs, type OutputDiff } from './outputDiff';
 import { prettyMaybeJson } from './prettyJson';
 import { runnableTextOf, extractPlaceholders, buildCardMetaText, snippetIcon } from './utils';
 import { playTone, maybeNotify } from './appearance';
@@ -300,11 +300,10 @@ async function runChainMember(snippet: Snippet, ctx: ChainContext, role: 'before
   return { success: exec.success, result: combinedResult, isSeq: exec.isSeq };
 }
 
-async function appendDiffToggle(snippet: Snippet, outputEl: HTMLElement, currentStdout: string): Promise<void> {
+async function appendDiffToggle(snippet: Snippet, outputEl: HTMLElement): Promise<void> {
   const history = await window.electronAPI.getHistory();
-  const matching = history.filter((h) => h.snippetId === snippet.id);
-  if (matching.length < 2) return; // need this run + at least one before it
-  const previous = matching[1];
+  const [current, previous] = history.filter((h) => h.snippetId === snippet.id); // newest first, so this run and the one before it
+  if (!previous) return;
 
   const diffBtn = document.createElement('button');
   diffBtn.className = 'diff-toggle';
@@ -316,7 +315,7 @@ async function appendDiffToggle(snippet: Snippet, outputEl: HTMLElement, current
     e.stopPropagation();
     diffBody.hidden = !diffBody.hidden;
     if (!diffBody.hidden && !diffBody.dataset.rendered) {
-      renderLineDiff(diffBody, previous.stdoutPreview || '', currentStdout || '');
+      renderLineDiff(diffBody, diffStoredOutputs(previous.stdoutPreview || '', current.stdoutPreview || ''));
       diffBody.dataset.rendered = '1';
     }
   });
@@ -324,26 +323,20 @@ async function appendDiffToggle(snippet: Snippet, outputEl: HTMLElement, current
   outputEl.appendChild(diffBody);
 }
 
-/** Real LCS-based line diff (jsdiff) — correctly handles reordered/unchanged runs, unlike a multiset count. */
-function renderLineDiff(container: HTMLElement, oldText: string, newText: string): void {
+function renderLineDiff(container: HTMLElement, { lines, partial }: OutputDiff): void {
   container.innerHTML = '';
-  let hasDiff = false;
-  diffLines(oldText, newText).forEach((part) => {
-    if (!part.added && !part.removed) return; // unchanged run — not shown, same density as before
-    hasDiff = true;
-    // diffLines() keeps each hunk's trailing "\n" in `value`, so splitting on
-    // "\n" leaves one bogus trailing "" entry to drop (unless the hunk itself
-    // ends without a newline, e.g. the very last line of the output).
-    const lines = part.value.split('\n');
-    if (lines[lines.length - 1] === '') lines.pop();
-    lines.forEach((l) => {
-      const d = document.createElement('div');
-      d.className = part.added ? 'diff-line-added' : 'diff-line-removed';
-      d.textContent = `${part.added ? '+' : '-'} ${l}`;
-      container.appendChild(d);
-    });
+  if (lines.length === 0) container.textContent = '(no differences)';
+  lines.forEach((l) => {
+    const d = document.createElement('div');
+    d.className = l.added ? 'diff-line-added' : 'diff-line-removed';
+    d.textContent = `${l.added ? '+' : '-'} ${l.text}`;
+    container.appendChild(d);
   });
-  if (!hasDiff) container.textContent = '(no differences)';
+  if (partial) {
+    const note = document.createElement('div');
+    note.textContent = 'Long output: only its beginning is kept in history, so only that part is compared.';
+    container.appendChild(note);
+  }
 }
 
 /** Shared root-level driver for both runSingleSnippet and runSequenceSnippet below — sets up the chain context, runs the root (and whatever before/after chain it pulls in) into the root card's own output panel, then applies the root-specific extras (sound, notification, diff toggle, copy-output text) based on the root's own result. */
@@ -392,7 +385,7 @@ async function runChainRoot(
     playTone(success);
     maybeNotify(snippet.name, success ? 'Finished successfully' : isSeq ? 'Finished with a failed step' : 'Finished with an error');
 
-    if (result) appendDiffToggle(snippet, body, result.stdout || '').catch((err) => console.error(err));
+    if (result) appendDiffToggle(snippet, body).catch((err) => console.error(err));
   } catch (err) {
     statusDot.className = 'status-dot error';
     statusText.textContent = 'Error';
