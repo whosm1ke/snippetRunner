@@ -42,9 +42,9 @@ function cronProblem(expr: string): string | null {
   try {
     // Paused: only parsed, never scheduled.
     const next = new Cron(expr, { paused: true }).nextRun();
-    return next ? null : 'This cron expression never comes up — check the day and month';
+    return next ? null : 'This cron expression never comes up. Check the day and the month';
   } catch {
-    return 'This is not a valid cron expression. Use 5 fields: minute hour day-of-month month day-of-week, e.g. 0 9 * * 1-5';
+    return 'This is not a valid cron expression. Use 5 fields, e.g. 0 9 * * 1-5 for 9:00 on weekdays';
   }
 }
 

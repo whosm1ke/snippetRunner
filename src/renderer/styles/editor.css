@@ -114,6 +114,8 @@
 
 .info-hint {
   display: inline-flex;
+  margin: -3px;
+  padding: 3px;
   border-radius: var(--r-key);
   color: var(--ink-3);
   vertical-align: -2px;
@@ -181,149 +183,259 @@
   }
 }
 
-/* ---------- Not moved to the new look yet ---------- */
+/* ---------- The snippet editor ----------
+   Sections on the rail in a .sheet. Heading 34px whatever the density. */
 
-.schedule-tabs {
-  margin: 10px 16px 0;
-  flex-shrink: 0;
+.editor-form {
+  padding: 6px 0 8px 6px;
+  scroll-padding: 40px 0 60px; /* room for the message under a field */
 }
 
-.field-label-count {
-  font-weight: 500;
+.editor-section {
+  --h-row: 34px;
+  margin-right: 0;
+}
+
+.editor-section:first-of-type::before {
+  top: calc(var(--h-row) / 2);
+}
+
+.editor-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--h-row);
+  padding-right: 18px;
+}
+
+.editor-section-head h3,
+.editor-section-fold button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+}
+
+.editor-section-title {
+  flex: none;
+  font: var(--type-name);
+}
+
+.editor-section-head .field-error,
+.field-row + .field-error {
+  margin: 0;
+}
+
+.editor-section-fold svg {
+  margin-left: auto;
   color: var(--ink-3);
-  font-size: 11px;
+  transition: transform var(--slow), color var(--fast);
+}
+
+.editor-section-fold button:hover svg {
+  color: var(--ink);
+}
+
+.editor-section-fold [aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.editor-section-fold button:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--r-box);
+}
+
+.editor-section-body,
+.editor-section fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.editor-section-body {
+  padding: 0 18px 14px 0;
+  animation: appear var(--slow) ease;
+}
+
+.editor-section fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.editor-section fieldset:disabled .segmented-btn {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+/* As tall as what is in it, up to a limit; the corner still drags. */
+.editor-form textarea {
+  field-sizing: content;
+  min-height: 52px;
+  max-height: 190px;
+}
+
+.editor-form #newCommand {
+  min-height: 58px;
+}
+
+.editor-library-note {
+  display: grid;
+  grid-template-columns: var(--rail) 1fr;
+  padding: 6px 18px 8px 0;
+  font: var(--type-note);
+  color: var(--ink-2);
+}
+
+.editor-library-note svg {
+  justify-self: center;
+  color: var(--ink-3);
 }
 
 .field-row {
   display: flex;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 10px;
 }
 
-.field-col {
-  flex: 1;
+.field,
+.field-icon,
+.field-side,
+.field-code,
+.field-key,
+.field-port,
+.field-time {
   min-width: 0;
 }
 
-.field-col-narrow {
-  flex: 0 0 130px;
+.field-row > .field {
+  flex: 1;
 }
 
-.field-textarea {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  resize: vertical;
+.field-row > :not(.field) {
+  flex: none;
 }
 
-.steps-list {
+.field-icon { width: 64px; }
+.field-side { width: 160px; }
+.field-code { width: 150px; }
+.field-key { width: 190px; }
+.field-port { width: 70px; }
+.field-time { width: 108px; }
+
+/* The last field of its row: the list may be wider than the field */
+.field-side .combobox-content {
+  left: auto;
+  width: max-content;
+  min-width: 100%;
+  max-width: 300px;
+}
+
+.icon-presets {
+  gap: 4px;
+  margin-top: -2px;
+}
+
+.icon-presets .icon-btn {
+  width: 30px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 14px;
+}
+
+.icon-presets .icon-btn[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--accent-text);
+}
+
+.icon-presets .icon-btn:focus-visible {
+  outline-offset: -2px;
+}
+
+.editor-checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 18px;
+}
+
+.checkbox-row > span {
+  flex: none;
+}
+
+.checkbox-row > .field-hint {
+  flex: 0 1 auto;
+}
+
+.checkbox-row:has(:disabled) {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+/* Lists of rows that can be added and removed: steps, saved values, variables */
+.editor-rows {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.row-labels {
+  padding-right: 38px; /* the × at the end of the rows below */
+}
+
+.row-labels .field-label {
+  margin: 0;
+}
+
+.remove-row {
+  margin: 2px 0;
+}
+
+.add-row {
+  align-self: flex-start;
+  margin-left: -10px;
 }
 
 .step-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
-.step-row-num {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ink-3);
+.step-number {
   width: 16px;
-  flex-shrink: 0;
-  text-align: center;
-}
-
-.step-row-input {
-  flex: 1;
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  padding: 7px 9px;
-  color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.step-row-input:hover {
-  border-color: var(--line);
-}
-
-.step-row-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--inset);
-}
-
-.step-remove-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--r-control);
-  background: transparent;
-  border: 1px solid var(--line);
+  line-height: var(--h-field);
+  text-align: right;
   color: var(--ink-3);
-  cursor: pointer;
-  flex-shrink: 0;
 }
 
-.step-remove-btn:hover {
-  color: var(--fail);
-  border-color: var(--fail);
-  background: var(--fail-soft);
-}
-
-.env-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.ssh-fields {
-  margin-top: 4px;
-  padding: 10px 12px;
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-}
-
-.env-row {
-  display: flex;
+.step-actions {
   align-items: center;
-  gap: 6px;
+  gap: 14px;
+  padding-left: 24px;
 }
 
-.env-key-input {
-  flex: 0 0 130px;
-  font-family: var(--font-mono);
+.schedule-when {
+  flex-wrap: wrap;
 }
 
-.env-value-input {
-  flex: 1;
-  font-family: var(--font-mono);
+.schedule-when > .field {
+  min-width: 140px;
 }
 
-.schedule-param-name {
-  flex: 0 0 130px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--ink-2);
+.schedule-when > .field-hint {
+  line-height: var(--h-field);
 }
 
-.schedule-field-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 8px;
+@media (max-width: 620px) {
+  .field-side { width: 110px; }
+  .field-code { width: 120px; }
+  .field-key { width: 150px; }
+
+  .editor-checks {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
+
+/* ---------- Not moved to the new look yet ---------- */
 
 .variables-list {
   display: flex;
@@ -431,40 +543,6 @@
 .variable-remove-btn:hover {
   color: var(--fail);
   border-color: var(--fail);
-}
-
-.icon-input {
-  text-align: center;
-  font-size: 16px;
-}
-
-.icon-picker {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
-
-.icon-picker-btn {
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 7px;
-  border: 1px solid var(--line);
-  background: var(--raised);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.icon-picker-btn:hover {
-  border-color: var(--accent);
-}
-
-.notes-textarea {
-  font-family: inherit;
-  font-size: 12.5px;
 }
 
 .details-body {

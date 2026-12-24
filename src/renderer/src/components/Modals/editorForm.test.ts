@@ -65,7 +65,7 @@ describe('what the form refuses', () => {
   });
 
   it('needs a host for SSH, but only for SSH', () => {
-    expect(problems({ shell: 'ssh', sshUsername: 'me' }).sshHost).toMatch(/required/);
+    expect(problems({ shell: 'ssh', sshUsername: 'me' }).sshHost).toMatch(/server name/);
     expect(problems({ shell: 'cmd', sshHost: '' })).toEqual({});
   });
 

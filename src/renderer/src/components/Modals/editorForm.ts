@@ -94,10 +94,10 @@ export const FormSchema = FormShape.superRefine((data, ctx) => {
     if (message) ctx.addIssue({ code: 'custom', path, message });
   };
 
-  report(['name'], data.name.trim() ? tooLongMessage(data.name.trim(), LIMITS.name) : 'Name is required');
+  report(['name'], data.name.trim() ? tooLongMessage(data.name.trim(), LIMITS.name) : 'Give it a name, so you can find it later');
   // Asked of the schema itself: it counts an emoji made of several parts as one character.
   const icon = data.icon.trim();
-  report(['icon'], icon && SnippetSchema.parse({ icon }).icon !== icon ? 'Too long for an icon — use one emoji or a few letters' : null);
+  report(['icon'], icon && SnippetSchema.parse({ icon }).icon !== icon ? 'Too long for an icon. Use one emoji or a few letters' : null);
   report(['tag'], tooLongMessage(data.tag.trim(), LIMITS.tag));
   report(['cwd'], tooLongMessage(data.cwd.trim(), LIMITS.cwd));
   report(['notes'], tooLongMessage(data.notes.trim(), LIMITS.notes));
@@ -107,7 +107,7 @@ export const FormSchema = FormShape.superRefine((data, ctx) => {
     report(['steps'], filled === 0 ? 'Add at least one step' : tooManyMessage(filled, LIMITS.steps, 'steps'));
     data.steps.forEach((s, i) => report(['steps', i, 'value'], tooLongMessage(s.value.trim(), LIMITS.step)));
   } else {
-    report(['command'], data.command.trim() ? tooLongMessage(data.command.trim(), LIMITS.command) : 'Command is required');
+    report(['command'], data.command.trim() ? tooLongMessage(data.command.trim(), LIMITS.command) : 'Type the command to run');
     if (data.stdinEnabled) report(['stdin'], tooLongMessage(data.stdin, LIMITS.stdin));
   }
 
@@ -120,15 +120,15 @@ export const FormSchema = FormShape.superRefine((data, ctx) => {
   data.captures.forEach((c, i) => {
     const variable = c.variable.trim();
     const pattern = c.pattern.trim();
-    report(['captures', i, 'variable'], !variable && pattern ? 'Enter the variable to save the value in' : tooLongMessage(variable, LIMITS.captureVariable));
-    report(['captures', i, 'pattern'], !pattern && variable ? 'Enter a regular expression that finds the value' : tooLongMessage(pattern, LIMITS.capturePattern) ?? regexProblem(pattern));
+    report(['captures', i, 'variable'], !variable && pattern ? 'Enter the variable to save it to' : tooLongMessage(variable, LIMITS.captureVariable));
+    report(['captures', i, 'pattern'], !pattern && variable ? 'Enter a regular expression that finds it' : tooLongMessage(pattern, LIMITS.capturePattern) ?? regexProblem(pattern));
   });
-  report(['captures'], tooManyMessage(data.captures.filter((c) => c.variable.trim()).length, LIMITS.captures, 'captures'));
+  report(['captures'], tooManyMessage(data.captures.filter((c) => c.variable.trim()).length, LIMITS.captures, 'saved values'));
 
   if (data.shell === 'ssh') {
     const port = Number(data.sshPort);
-    report(['sshHost'], data.sshHost.trim() ? tooLongMessage(data.sshHost.trim(), LIMITS.sshHost) : 'Host is required to run over SSH');
-    report(['sshPort'], data.sshPort.trim() && Number.isInteger(port) && port >= 1 && port <= 65535 ? null : 'Enter a port from 1 to 65535');
+    report(['sshHost'], data.sshHost.trim() ? tooLongMessage(data.sshHost.trim(), LIMITS.sshHost) : 'Enter the server name or address');
+    report(['sshPort'], data.sshPort.trim() && Number.isInteger(port) && port >= 1 && port <= 65535 ? null : '1 to 65535');
     report(['sshUsername'], tooLongMessage(data.sshUsername.trim(), LIMITS.sshUsername));
     report(['sshIdentityFile'], tooLongMessage(data.sshIdentityFile.trim(), LIMITS.sshIdentityFile));
   }
@@ -163,6 +163,7 @@ export function emptyForm(): FormValues {
 
 export function formFromSnippet(snippet: Snippet, candidates: Snippet[]): FormValues {
   const hasSteps = Boolean(snippet.steps && snippet.steps.length);
+  const background = Boolean(snippet.background) && !hasSteps;
   // Only keep the reference if its target still actually exists among the
   // candidates (self excluded) — a stale id from a deleted snippet should
   // show as "not set," not silently persist forward on the next save.
@@ -180,8 +181,8 @@ export function formFromSnippet(snippet: Snippet, candidates: Snippet[]): FormVa
     steps: hasSteps ? snippet.steps!.map((value) => ({ value })) : [{ value: '' }, { value: '' }],
     stopOnStepError: Boolean(snippet.stopOnStepError),
     command: hasSteps ? '' : snippet.command,
-    background: Boolean(snippet.background) && !hasSteps,
-    autoRestart: Boolean(snippet.autoRestart),
+    background,
+    autoRestart: background && Boolean(snippet.autoRestart),
     stdinEnabled: Boolean(snippet.stdin),
     stdin: snippet.stdin || '',
     env: snippet.env || [],

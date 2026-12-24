@@ -207,7 +207,7 @@ export function SnippetPickerMenu({ picker, onClose }: { picker: SnippetPickerSt
             >
               {item.state && <StateIcon state={item.state} size={15} />}
               <span className="picker-item-name cut" data-tip-cut="">{item.label}</span>
-              {item.tag && <span className="picker-item-tag cut">{item.tag}</span>}
+              {item.tag && <span className="picker-item-tag cut" data-tip-cut="">{item.tag}</span>}
               {item.id === currentId && <Check />}
             </button>
           ))}
@@ -241,7 +241,7 @@ export function SnippetMultiPickerList({ items, selectedIds, onToggle, emptyLabe
             <label className="checkbox-row picker-check" key={item.id}>
               <input type="checkbox" checked={selectedIds.has(item.id)} onChange={() => onToggle(item.id)} />
               <span className="picker-item-name cut" data-tip-cut="">{item.label}</span>
-              {item.tag && <span className="picker-item-tag cut">{item.tag}</span>}
+              {item.tag && <span className="picker-item-tag cut" data-tip-cut="">{item.tag}</span>}
             </label>
           ))}
         </div>
