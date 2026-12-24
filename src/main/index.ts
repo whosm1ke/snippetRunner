@@ -14,6 +14,7 @@ import { startComputedVariablesTicker } from './computedVariables';
 import { initFileWatchers, stopAllFileWatchers } from './fileWatcher';
 import { initUpdater } from './updater';
 import * as processManager from './shell/process-manager';
+import { stopAllRuns } from './shell/run-process';
 import { ensureSnippetsFile } from './storage/snippets';
 import { ensureHistoryFile } from './storage/history';
 import { readAppSettings } from './storage/app-settings';
@@ -112,7 +113,8 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   stopTriggerServer();
   stopAllFileWatchers();
-  processManager.stopAll().finally(() => {
+  // One-shot runs too: nothing would enforce their time limit any more.
+  Promise.all([processManager.stopAll(), stopAllRuns()]).finally(() => {
     quitConfirmed = true;
     app.quit();
   });

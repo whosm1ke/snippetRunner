@@ -17,8 +17,11 @@
 // (see stopAll(), wired into index.ts's quit handlers), and there's no
 // "was running before a crash" recovery. That's a deliberate scope
 // boundary, not an oversight.
-import { spawn, execFile, type ChildProcess } from 'node:child_process';
-import { buildInvocation } from './exec';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { layerEnv } from '../env-utils';
+import { buildInvocation, shellNotFoundMessage } from './exec';
+import { resolveCandidates } from './find-shell';
+import { killTree } from './kill-tree';
 import { getMainWindow } from '../window';
 import type { ShellType, ProcessStatusValue, ProcessSnapshot, OkResult } from '@shared/types';
 
@@ -55,19 +58,6 @@ function send(channel: string, payload: unknown): void {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
-/**
- * A plain `child.kill()` only signals the direct child — on Windows that's
- * very often a shell (cmd.exe/powershell.exe) with the actual long-running
- * work (node, docker, ngrok…) running as *its* child, which would be
- * orphaned and keep running invisibly. `taskkill /T` walks and kills the
- * whole process tree instead, which is what "Stop" actually needs to mean.
- */
-function killTree(pid: number): Promise<void> {
-  return new Promise((resolve) => {
-    execFile('taskkill', ['/PID', String(pid), '/T', '/F'], () => resolve());
-  });
-}
-
 function clearTimers(record: ProcessRecord): void {
   if (record.restartTimer) {
     clearTimeout(record.restartTimer);
@@ -81,7 +71,8 @@ function clearTimers(record: ProcessRecord): void {
 
 function spawnChild(record: ProcessRecord): void {
   const { command, cwd, shellType, env } = record.options;
-  const { candidates, args } = buildInvocation(command, shellType);
+  const { args, verbatim, env: shellEnv, candidates: names } = buildInvocation(command, shellType);
+  const candidates = resolveCandidates(shellType, names);
   const snippetId = record.snippetId;
 
   let i = 0;
@@ -91,14 +82,19 @@ function spawnChild(record: ProcessRecord): void {
       send('process-status', {
         snippetId,
         status: 'error',
-        message: `Could not find a "${shellType}" executable. Tried: ${candidates.join(', ')}`,
+        message: shellNotFoundMessage(shellType, names),
       });
       return;
     }
     const file = candidates[i++];
     let child: ChildProcess;
     try {
-      child = spawn(file, args, { cwd: cwd || undefined, env: env ?? undefined, windowsHide: true });
+      child = spawn(file, args, {
+        cwd: cwd || undefined,
+        env: layerEnv({ ...process.env, ...shellEnv }, env),
+        windowsHide: true,
+        windowsVerbatimArguments: verbatim,
+      });
     } catch (err) {
       record.status = 'error';
       send('process-status', { snippetId, status: 'error', message: String((err as Error).message || err) });

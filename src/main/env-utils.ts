@@ -1,6 +1,6 @@
-// env-utils.ts — converts a snippet's ordered {key,value} env list (the shape
-// the editor UI and storage use) into a plain object (the shape execFile's
-// `env` option and Object spread want). Shared by ipc.ts and scheduler.ts.
+// env-utils.ts — a snippet's own environment variables: from the ordered
+// {key,value} list the editor and storage use to a plain object, and layered
+// on top of this process's environment for a child to run in.
 import type { EnvVar } from '@shared/types';
 
 export function envListToObject(envList: EnvVar[] | null | undefined): Record<string, string> | null {
@@ -10,4 +10,12 @@ export function envListToObject(envList: EnvVar[] | null | undefined): Record<st
     if (key) obj[key] = value ?? '';
   });
   return Object.keys(obj).length ? obj : null;
+}
+
+/** `base` with `extra` on top. Windows treats names case-insensitively, a plain object doesn't: with both `TEMP` and `temp` in it, which one the child gets is down to sorting — so a same-name entry is replaced, whatever its case. */
+export function layerEnv(base: NodeJS.ProcessEnv, extra: Record<string, string> | null): NodeJS.ProcessEnv {
+  if (!extra) return { ...base };
+  const replaced = new Set(Object.keys(extra).map((key) => key.toLowerCase()));
+  const kept = Object.entries(base).filter(([key]) => !replaced.has(key.toLowerCase()));
+  return { ...Object.fromEntries(kept), ...extra };
 }
