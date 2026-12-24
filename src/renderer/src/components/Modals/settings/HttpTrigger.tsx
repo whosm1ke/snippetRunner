@@ -119,7 +119,7 @@ export function HttpTrigger() {
           <span className="trigger-address mono cut" aria-labelledby="triggerAddressLabel" data-tip-cut="">POST {url}</span>
           <CopyButton label="Copy address" text={url} />
         </div>
-        <p className="field-hint">Copy it into the other program. Only this computer can reach it. Help says how to send values and how to run a group.</p>
+        <p className="field-hint">Copy it into the other program and have it sent as a POST request. Only this computer can reach it. Help says how to send values and how to run a group.</p>
       </div>
     </section>
   );
