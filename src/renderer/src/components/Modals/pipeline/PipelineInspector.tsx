@@ -10,7 +10,7 @@ import { showToast } from '../../../lib/toast';
 import { openModal } from '../../../store/useEditorStore';
 import { openGroupEditor } from '../../../store/useGroupsStore';
 import { useSnippetsVersion } from '../../../store/useSnippetsVersion';
-import { snippetPickerItems, type PickerItem } from '../../shared/SnippetPicker';
+import { snippetPickerItems, type PickerItem, type SnippetPickerState } from '../../shared/SnippetPicker';
 import { ThemedSelect } from '../../shared/ThemedSelect';
 import { state } from '../../../../modules/state';
 import { NumberField } from './NumberField';
@@ -24,18 +24,24 @@ const JOIN_MODES: { value: JoinMode; label: string }[] = [
 // The most PipelineSchema (@shared/types) keeps.
 const MAX = { retries: 10, delaySeconds: 3600, label: 200, outputText: 500 };
 
-export function pipelinePickerItems(pipelines: Pipeline[]): PickerItem[] {
-  return pipelines.map((p) => ({ id: p.id, label: p.name || NO_NAME.pipeline, filterText: p.name.toLowerCase() }));
+// What a step can run, for the toolbar's "Add" and for "Change…" here.
+type Choice = Pick<SnippetPickerState, 'items' | 'emptyLabel' | 'searchLabel'>;
+
+const named = (list: (Pipeline | Group)[], noName: string): PickerItem[] => list.map((x) => ({ id: x.id, label: x.name || noName, filterText: x.name.toLowerCase() }));
+
+export function snippetChoice(): Choice {
+  return { items: snippetPickerItems(state.snippets), emptyLabel: 'No snippets yet' };
 }
-export function groupPickerItems(groups: Group[]): PickerItem[] {
-  return groups.map((g) => ({ id: g.id, label: g.name || NO_NAME.group, filterText: g.name.toLowerCase() }));
+export function groupChoice(): Choice {
+  return { items: named(state.groups, NO_NAME.group), emptyLabel: 'No groups yet', searchLabel: 'Find a group' };
 }
-/** The pipelines that can be a step of `editingId` without ending up inside themselves. */
-export function subPipelineCandidates(pipelines: Pipeline[], editingId: string | null): Pipeline[] {
-  return pipelines.filter((p) => p.id !== editingId && !pipelineReferenceCreatesCycle(pipelines, editingId, [p.id]));
+/** Without the ones that would end up inside themselves. */
+export function subPipelineChoice(pipelines: Pipeline[], editingId: string | null): Choice {
+  const possible = pipelines.filter((p) => p.id !== editingId && !pipelineReferenceCreatesCycle(pipelines, editingId, [p.id]));
+  return { items: named(possible, NO_NAME.pipeline), emptyLabel: 'No other pipeline this one could run', searchLabel: 'Find a pipeline' };
 }
 
-export type OpenPicker = (anchor: HTMLElement, items: PickerItem[], emptyLabel: string, onPick: (id: string) => void) => void;
+export type OpenPicker = (anchor: HTMLElement, picker: Omit<SnippetPickerState, 'anchor'>) => void;
 
 interface InspectorProps {
   selection: Selection;
@@ -86,14 +92,19 @@ function StepSettings({ node, nodes, edges, pipelines, editingId, setNodes, setE
   /** The way to connect two steps without dragging, also by keyboard. */
   function connect(anchor: HTMLElement) {
     const targets = nodes.filter((n) => n.id !== node.id).map((n) => ({ id: n.id, label: nodeText(n).title, filterText: nodeText(n).title.toLowerCase() }));
-    openPicker(anchor, targets, 'No other step yet', (targetId) => {
-      const result = tryCreatePipelineEdge(edges, node.id, targetId);
-      if (!result.ok) {
-        showToast(result.error, 'error');
-        return;
-      }
-      setEdges([...edges, result.edge]);
-      setSelection({ type: 'edge', id: result.edge.id });
+    openPicker(anchor, {
+      items: targets,
+      emptyLabel: 'No other step yet',
+      searchLabel: 'Find a step',
+      onPick: (targetId) => {
+        const result = tryCreatePipelineEdge(edges, node.id, targetId);
+        if (!result.ok) {
+          showToast(result.error, 'error');
+          return;
+        }
+        setEdges([...edges, result.edge]);
+        setSelection({ type: 'edge', id: result.edge.id });
+      },
     });
   }
 
@@ -132,7 +143,7 @@ function StepSettings({ node, nodes, edges, pipelines, editingId, setNodes, setE
           note: target ? target.name || NO_NAME.pipeline : 'It was deleted. Choose another one.',
           fields: (
             <div className="pipeline-inspector-buttons">
-              <ChangeButton onClick={(anchor) => openPicker(anchor, pipelinePickerItems(subPipelineCandidates(pipelines, editingId)), 'No other pipeline this one could run', (subPipelineId) => update({ subPipelineId }))} />
+              <ChangeButton onClick={(anchor) => openPicker(anchor, { ...subPipelineChoice(pipelines, editingId), currentId: node.subPipelineId, onPick: (subPipelineId) => update({ subPipelineId }) })} />
             </div>
           ),
         };
@@ -145,7 +156,7 @@ function StepSettings({ node, nodes, edges, pipelines, editingId, setNodes, setE
           canDuplicate: true,
           fields: (
             <div className="pipeline-inspector-buttons">
-              <ChangeButton onClick={(anchor) => openPicker(anchor, groupPickerItems(state.groups), 'No groups yet', (groupId) => update({ groupId }))} />
+              <ChangeButton onClick={(anchor) => openPicker(anchor, { ...groupChoice(), currentId: node.groupId, onPick: (groupId) => update({ groupId }) })} />
               {target && <EditButton what="group" onClick={() => openGroupEditor(target)} />}
             </div>
           ),
@@ -160,7 +171,7 @@ function StepSettings({ node, nodes, edges, pipelines, editingId, setNodes, setE
           fields: (
             <>
               <div className="pipeline-inspector-buttons">
-                <ChangeButton onClick={(anchor) => openPicker(anchor, snippetPickerItems(state.snippets), 'No snippets yet', (snippetId) => update({ snippetId }))} />
+                <ChangeButton onClick={(anchor) => openPicker(anchor, { ...snippetChoice(), currentId: node.snippetId, onPick: (snippetId) => update({ snippetId }) })} />
                 {snippet && <EditButton what="snippet" onClick={() => openModal(snippet)} />}
               </div>
               <div className="pipeline-inspector-pair">

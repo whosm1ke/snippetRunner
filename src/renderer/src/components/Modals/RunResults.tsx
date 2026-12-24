@@ -93,7 +93,7 @@ export function RunResults() {
       <div className="screen-header">
         {running ? <span className="run-state"><StateIcon state={waiting ? 'waiting' : 'running'} /></span> : <IconButton label="Back" onClick={closeBatchModal}><ArrowLeft /></IconButton>}
         <div className="screen-header-title">
-          <h2 id="runResultsTitle" className="cut">{title}</h2>
+          <h2 id="runResultsTitle"><span className="cut" data-tip-cut="">{title}</span></h2>
           <span className={waiting ? 'field-hint run-waiting' : 'field-hint'} role="status">{waiting ? 'Waiting for you' : running ? detail : `Finished in ${formatDuration(finishedAt - startedAt)}`}</span>
         </div>
       </div>

@@ -1,25 +1,16 @@
 // GroupDetailsModal.tsx — everything about one group in one place, to read:
 // its own ID (an HTTP trigger's /run-group/<id> URL needs it), its schedule,
 // how often it ran, and its snippets with their IDs.
-import type { ReactNode } from 'react';
 import { timeAgo, timeUntil } from '../../lib/utils';
 import { NO_NAME } from '../../lib/pipelineText';
 import { computeNextRun, scheduleDescription } from '../../lib/scheduleOverview';
 import { useSnippetsVersion } from '../../store/useSnippetsVersion';
 import { useGroupDetailsStore, closeGroupDetails } from '../../store/useGroupDetailsStore';
 import { state } from '../../../modules/state';
+import { DetailsRow } from '../shared/DetailsRow';
 import { Dialog } from '../shared/Dialog';
 import { CopyableId } from './CopyableId';
 import { groupMembers } from './runGroup';
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="fact">
-      <span className="fact-label">{label}</span>
-      <span className="fact-value">{children}</span>
-    </div>
-  );
-}
 
 export function GroupDetailsModal() {
   useSnippetsVersion(); // redraws when a scheduled run changes the stats shown here
@@ -38,14 +29,14 @@ export function GroupDetailsModal() {
         <h2 id="groupDetailsTitle">{group.name || NO_NAME.group}</h2>
         {group.description && <span className="field-hint">{group.description}</span>}
       </div>
-      {facts && <Fact label="Schedule">{facts.filter(Boolean).join(', ')}</Fact>}
-      <Fact label="Runs">{group.lastRunAt ? `${group.runCount}, last one ${timeAgo(group.lastRunAt)}` : group.runCount}</Fact>
-      <Fact label="Group ID"><CopyableId id={group.id} what="Group" /></Fact>
+      {facts && <DetailsRow label="Schedule">{facts.filter(Boolean).join(', ')}</DetailsRow>}
+      <DetailsRow label="Runs">{group.lastRunAt ? `${group.runCount}, last one ${timeAgo(group.lastRunAt)}` : group.runCount}</DetailsRow>
+      <DetailsRow label="Group ID"><CopyableId id={group.id} what="Group" /></DetailsRow>
       <div className="group-details-members">
         {members.map((s) => (
           <div className="group-details-member" key={s.id}>
             <strong className="cut" data-tip-cut="">{s.icon ? `${s.icon} ` : ''}{s.name || NO_NAME.snippet}</strong>
-            <span className="field-hint cut">{s.tag}</span>
+            <span className="field-hint cut" data-tip-cut="">{s.tag}</span>
             <span className="spacer" />
             <CopyableId id={s.id} what="Snippet" short />
           </div>

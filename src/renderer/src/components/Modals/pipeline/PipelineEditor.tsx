@@ -16,14 +16,13 @@ import { usePipelinesStore, backFromPipelineEditor, savePipelinesList, savedPipe
 import { FieldError } from '../../shared/FieldError';
 import { IconButton } from '../../shared/IconButton';
 import { InfoHint } from '../../shared/InfoHint';
-import { SnippetPickerMenu, snippetPickerItems, type SnippetPickerState } from '../../shared/SnippetPicker';
+import { SnippetPickerMenu, type SnippetPickerState } from '../../shared/SnippetPicker';
 import { buildSchedule, scheduleFieldsFrom, scheduleProblem, type ScheduleFields } from '../../shared/scheduleForm';
 import { useSaveOnce } from '../../shared/useSaveOnce';
-import { state } from '../../../../modules/state';
 import { ScheduleRow } from '../ScheduleRow';
 import { NumberField } from './NumberField';
 import { PipelineCanvas, type Selection } from './PipelineCanvas';
-import { PipelineInspector, groupPickerItems, pipelinePickerItems, subPipelineCandidates, type OpenPicker } from './PipelineInspector';
+import { PipelineInspector, groupChoice, snippetChoice, subPipelineChoice, type OpenPicker } from './PipelineInspector';
 import { KIND_ICON } from './PipelineNode';
 import { useValuesForRun } from './useValuesForRun';
 
@@ -70,11 +69,17 @@ export function PipelineEditor({ editingId }: { editingId: string | null }) {
 
   useEffect(() => {
     clearRunState(); // what the canvas shows is about runs started from here
+    const nav = document.getElementById('navBar')!;
+    nav.inert = true; // it is under the editor now: Tab must not get to it
     const t = setTimeout(() => document.getElementById('pipelineNameInput')?.focus(), 0);
-    return () => clearTimeout(t);
+    return () => {
+      nav.inert = false;
+      clearTimeout(t);
+    };
   }, []);
 
-  const openPicker: OpenPicker = (anchor, items, emptyLabel, onPick) => setPicker({ anchor: anchor.getBoundingClientRect(), items, emptyLabel, onPick });
+  /** A second click on the same button closes the menu again. */
+  const openPicker: OpenPicker = (anchor, choice) => setPicker((now) => (now ? null : { anchor: anchor.getBoundingClientRect(), ...choice }));
 
   function add(kind: NodeKind, target: Partial<PipelineNode> = {}) {
     if (nodes.length >= LIMITS.steps) {
@@ -160,11 +165,11 @@ export function PipelineEditor({ editingId }: { editingId: string | null }) {
 
       <div className="pipeline-toolbar">
         <span className="field-hint">Add</span>
-        <AddButton kind="step" name="Snippet" hint="runs one of your snippets" onClick={(anchor) => openPicker(anchor, snippetPickerItems(state.snippets), 'No snippets yet', (snippetId) => add('step', { snippetId }))} />
+        <AddButton kind="step" name="Snippet" hint="runs one of your snippets" onClick={(anchor) => openPicker(anchor, { ...snippetChoice(), onPick: (snippetId) => add('step', { snippetId }) })} />
         <AddButton kind="delay" name="Delay" hint="waits, without running anything" onClick={() => add('delay')} />
         <AddButton kind="gate" name="Gate" hint="stops and asks you before going on" onClick={() => add('gate')} />
-        <AddButton kind="pipeline" name="Sub-pipeline" hint="runs another saved pipeline as one step" onClick={(anchor) => openPicker(anchor, pipelinePickerItems(subPipelineCandidates(pipelines, editingId)), 'No other pipeline this one could run', (subPipelineId) => add('pipeline', { subPipelineId }))} />
-        <AddButton kind="group" name="Group" hint="runs every snippet of a saved group as one step" onClick={(anchor) => openPicker(anchor, groupPickerItems(state.groups), 'No groups yet', (groupId) => add('group', { groupId }))} />
+        <AddButton kind="pipeline" name="Sub-pipeline" hint="runs another saved pipeline as one step" onClick={(anchor) => openPicker(anchor, { ...subPipelineChoice(pipelines, editingId), onPick: (subPipelineId) => add('pipeline', { subPipelineId }) })} />
+        <AddButton kind="group" name="Group" hint="runs every snippet of a saved group as one step" onClick={(anchor) => openPicker(anchor, { ...groupChoice(), onPick: (groupId) => add('group', { groupId }) })} />
         <span className="spacer" />
         <InfoHint text={HOW_TO} />
         <button type="button" className="btn icon-when-narrow" aria-label="Arrange" data-tip="Lay all steps out from left to right" onClick={arrange}><ListTree /><span>Arrange</span></button>

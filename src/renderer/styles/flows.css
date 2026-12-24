@@ -38,8 +38,7 @@
 }
 
 .entry-meta {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none; /* the name gives way first */
   max-width: 45%;
   margin: 0 5px;
   font: var(--type-note);
@@ -100,12 +99,17 @@
   width: 480px;
 }
 
+/* A dialog that is too tall scrolls; its parts don't get shorter for it */
+.modal-list > *,
+.group-editor > *,
+.modal > .param-form {
+  flex: none;
+}
+
 .modal-title-row > h2 {
   flex: none;
-  max-width: 70%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .copyable-id {
@@ -160,9 +164,13 @@
   gap: 8px;
 }
 
-.schedule-interval,
-.schedule-daily {
+.schedule-interval {
   width: 80px;
+}
+
+.schedule-daily {
+  width: 112px; /* "09:00 AM" where Windows writes it that way */
+  padding: 0 8px;
 }
 
 .schedule-cron {
@@ -179,6 +187,15 @@
   margin-top: 12px;
 }
 
+.group-snippets-label .field-label,
+.group-snippets-label .field-error {
+  margin: 0;
+}
+
+.group-snippets-label + * {
+  margin-top: 5px;
+}
+
 /* A long description takes the line under the name */
 .group-details-title {
   flex-wrap: wrap;
@@ -190,26 +207,7 @@
   overflow-wrap: anywhere;
 }
 
-.fact {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 30px;
-}
-
-.fact-label {
-  flex: none;
-  width: 150px;
-  color: var(--ink-3);
-}
-
-.fact-value {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.fact-value .copyable-id {
+.details-row .copyable-id {
   color: var(--ink);
 }
 
@@ -228,7 +226,11 @@
 
 .group-details-member > .field-hint {
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 34px;
+}
+
+.group-details-member > .copyable-id {
+  flex: none;
 }
 
 .group-details-members > .field-hint {
@@ -392,6 +394,10 @@
   --rail: 30px;
   margin-left: -7px;
   padding-bottom: 6px;
+}
+
+.run-rows .run-rows .rail-row {
+  margin-right: 0;
 }
 
 /* Whatever is scrolled, the question stays in view until it is answered */
@@ -825,10 +831,6 @@
     padding: 0;
   }
 
-  .fact-label {
-    width: 120px;
-  }
-
   .pipeline-header #pipelineNameInput {
     flex-basis: 150px;
     width: 150px;
@@ -837,34 +839,4 @@
   .pipeline-inspector {
     width: 186px;
   }
-}
-
-/* ---------- shared/SnippetPicker.tsx's list with checkboxes ----------
-   Also used by TerminalHistoryModal.tsx. */
-
-.group-snippet-checklist {
-  max-height: 300px;
-  overflow-y: auto;
-}
-
-.group-checklist-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 30px;
-  cursor: pointer;
-}
-
-.group-checklist-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.group-checklist-tag {
-  flex: none;
-  font: var(--type-note);
-  color: var(--ink-3);
 }

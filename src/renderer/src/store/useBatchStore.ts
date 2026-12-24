@@ -71,6 +71,11 @@ export function useBatchStore(): BatchState {
   return useStore();
 }
 
+/** The rows as they are now, for code outside React. */
+export function batchRows(): BatchRow[] {
+  return useStore.getState().rows;
+}
+
 export function showResultsView(): void {
   useStore.setState({ view: 'results' });
 }
@@ -135,7 +140,7 @@ function updateRow(id: string, patch: Partial<BatchRow>): void {
   useStore.setState((s) => ({ rows: s.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
 }
 function durationOf(id: string): number {
-  const row = useStore.getState().rows.find((r) => r.id === id);
+  const row = batchRows().find((r) => r.id === id);
   return row ? Date.now() - row.startedAt : 0;
 }
 

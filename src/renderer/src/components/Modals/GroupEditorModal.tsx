@@ -76,7 +76,10 @@ function GroupEditorForm({ editingId }: { editingId: string | null }) {
   async function save() {
     if (nameError || descriptionError || membersError || scheduleError) {
       setShowErrors(true);
-      setTimeout(() => document.querySelector<HTMLElement>('.modal [aria-invalid="true"]')?.focus(), 0); // once the errors are drawn
+      setTimeout(() => { // once the errors are drawn
+        document.querySelector('.group-editor .field-error')?.scrollIntoView({ block: 'nearest' });
+        document.querySelector<HTMLElement>('.group-editor [aria-invalid="true"]')?.focus();
+      }, 0);
       return;
     }
     const finalName = name.trim() || 'Untitled group';
@@ -144,9 +147,9 @@ function GroupEditorForm({ editingId }: { editingId: string | null }) {
         <div className="group-snippets-label">
           <span className="field-label">Snippets</span>
           <span className="field-hint">{selectedCount} selected</span>
+          <FieldError id="groupMembers" message={shown(membersError)} />
         </div>
         <SnippetMultiPickerList items={snippetPickerItems(snippets)} selectedIds={selectedIds} onToggle={toggleSnippet} />
-        <FieldError id="groupMembers" message={shown(membersError)} />
 
         <div className="modal-actions">
           {editingGroup && (

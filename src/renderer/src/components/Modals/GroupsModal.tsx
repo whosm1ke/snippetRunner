@@ -47,7 +47,7 @@ function GroupRow({ group, first, last }: { group: Group; first: boolean; last: 
           <strong className="entry-name cut" data-tip-cut="">{name}</strong>
           {group.schedule?.enabled && <span className="card-badge" role="img" aria-label="Runs on a schedule" data-tip={`Runs ${scheduleDescription(group.schedule)}`}><Clock /></span>}
           <span className="spacer" />
-          <span className="entry-meta">{group.runCount > 0 ? `ran ${group.runCount === 1 ? 'once' : `${group.runCount} times`}, ${timeAgo(group.lastRunAt)}` : 'not run yet'}</span>
+          <span className="entry-meta cut">{group.runCount > 0 ? `ran ${group.runCount === 1 ? 'once' : `${group.runCount} times`}, ${timeAgo(group.lastRunAt)}` : 'not run yet'}</span>
           <button type="button" className="btn entry-run" onClick={() => runGroup(group)}><Play fill="currentColor" stroke="none" /><span>Run</span></button>
           <button type="button" className="btn icon-when-narrow" aria-label="Edit" data-tip="Edit" onClick={() => openGroupEditor(group)}><Pencil /><span>Edit</span></button>
           <IconButton label="Duplicate" onClick={() => void duplicateGroup(group)}><CopyPlus /></IconButton>

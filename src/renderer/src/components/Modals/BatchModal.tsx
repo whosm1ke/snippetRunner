@@ -6,18 +6,18 @@ import {
   DndContext,
   PointerSensor,
   KeyboardSensor,
-  closestCenter,
   useSensor,
   useSensors,
   type DragStartEvent,
   type DragOverEvent,
   type DragEndEvent,
 } from '@dnd-kit/core';
-import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable';
+import { SortableContext, useSortable, arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Play } from 'lucide-react';
 import type { Snippet } from '@shared/types';
 import { collectPlaceholders, collectPlaceholdersUsedBy, snippetPlaceholders } from '../../lib/utils';
+import { closestRow, nextRow } from '../../lib/rowDrag';
 import { refreshComputedVariablesFor } from '../../lib/variables';
 import { showToast } from '../../lib/toast';
 import { persistSnippets } from '../../lib/snippetsStore';
@@ -37,7 +37,7 @@ function OrderRow({ snippet, index, drop }: { snippet: Snippet; index: number; d
     <div
       ref={setNodeRef}
       className={['order-row', isDragging && 'dragging', drop && `drop-${drop}`].filter(Boolean).join(' ')}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
       {...attributes}
       {...listeners}
       aria-label={`${index + 1}. ${snippet.name}`}
@@ -51,10 +51,13 @@ function OrderRow({ snippet, index, drop }: { snippet: Snippet; index: number; d
   );
 }
 
+/** As in the list of snippets: the other rows keep still, and a line shows where the dragged one will land. */
+const stayInPlace = () => null;
+
 function Order({ order }: { order: Snippet[] }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+    useSensor(KeyboardSensor, { coordinateGetter: nextRow })
   );
   const [activeId, setActiveId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
@@ -68,7 +71,7 @@ function Order({ order }: { order: Snippet[] }) {
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCenter}
+      collisionDetection={closestRow}
       onDragStart={(e: DragStartEvent) => {
         state.dragging = true;
         setActiveId(String(e.active.id));
@@ -80,7 +83,7 @@ function Order({ order }: { order: Snippet[] }) {
         if (over && active.id !== over.id) setBatchOrder(arrayMove(order, indexOf(String(active.id)), indexOf(String(over.id))));
       }}
     >
-      <SortableContext items={order.map((s) => s.id)} strategy={verticalListSortingStrategy}>
+      <SortableContext items={order.map((s) => s.id)} strategy={stayInPlace}>
         <div className="order-rows">
           {order.map((s, i) => (
             <OrderRow key={s.id} snippet={s} index={i} drop={activeId && s.id === overId && s.id !== activeId ? (indexOf(activeId) < i ? 'after' : 'before') : null} />

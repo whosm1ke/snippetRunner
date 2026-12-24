@@ -17,6 +17,7 @@ import {
   applyEdgeChanges,
   useReactFlow,
   useStore,
+  useStoreApi,
   type Connection,
   type NodeChange,
   type EdgeChange,
@@ -30,7 +31,7 @@ import { IconButton } from '../../shared/IconButton';
 import { tryCreatePipelineEdge } from '../../../lib/utils';
 import { showToast } from '../../../lib/toast';
 import { isScreenCovered } from '../../../lib/surfaces';
-import { toFlowNode, fromFlowNode, toFlowEdge, fromFlowEdge, type FlowNode, type ConditionEdge } from '../../../lib/pipelineFlow';
+import { NODE_WIDTH, toFlowNode, fromFlowNode, toFlowEdge, fromFlowEdge, type FlowNode, type ConditionEdge } from '../../../lib/pipelineFlow';
 import { conditionLabel, nodeText } from '../../../lib/pipelineText';
 import { PipelineNode } from './PipelineNode';
 import { PipelineConditionEdge } from './PipelineConditionEdge';
@@ -67,8 +68,29 @@ interface PipelineCanvasProps {
   fitViewSignal: number;
 }
 
+const EDGE_GAP = 16; // how close to the edge of the canvas a selected step may be
+
+/** Selecting something opens the inspector, which takes its room from the canvas. This moves the view aside if that is where the selected step was. */
+function useSelectedInView(selected: Step | undefined): void {
+  const { getViewport, setViewport } = useReactFlow();
+  const width = useStore((s) => s.width);
+  const store = useStoreApi();
+  const at = useRef(selected);
+  at.current = selected;
+  const id = selected?.id;
+  useEffect(() => {
+    const step = at.current;
+    if (!step || store.getState().nodeLookup.get(step.id)?.dragging) return;
+    const { x, y, zoom } = getViewport();
+    const left = step.x * zoom + x;
+    const hidden = Math.min(left - EDGE_GAP, Math.max(0, left + NODE_WIDTH * zoom - (width - EDGE_GAP)));
+    if (hidden > 0) void setViewport({ x: x - hidden, y, zoom }, { duration: moveMs() });
+  }, [id, width, store, getViewport, setViewport]);
+}
+
 /** Zoom and fit buttons, and whatever else needs React Flow's own context. */
-function View({ fitViewSignal }: { fitViewSignal: number }) {
+function View({ fitViewSignal, selected }: { fitViewSignal: number; selected: Step | undefined }) {
+  useSelectedInView(selected);
   const { fitView, zoomIn, zoomOut } = useReactFlow();
   const zoom = useStore((s) => s.transform[2]);
   const frame = useStore((s) => s.domNode);
@@ -272,7 +294,7 @@ export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdges
       >
         <Background variant={BackgroundVariant.Dots} gap={18} size={1.5} />
         <MiniMap className="pipeline-minimap" pannable zoomable nodeBorderRadius={12} style={{ width: 112, height: 66 }} />
-        <View fitViewSignal={fitViewSignal} />
+        <View fitViewSignal={fitViewSignal} selected={selection?.type === 'node' ? nodes.find((n) => n.id === selection.id) : undefined} />
       </ReactFlow>
     </ReactFlowProvider>
   );
