@@ -9,19 +9,10 @@ import { snippetPlaceholders } from '../../lib/utils';
 import { copyCommand, duplicateWithToast, openInTerminal, removeSnippet } from '../../lib/snippetCommands';
 import { togglePin } from '../../lib/snippetsStore';
 import { runFromCard } from '../../lib/cardActions';
+import { ContextMenuItem } from '../shared/ContextMenuItem';
 import { openModal } from '../../store/useEditorStore';
 import { openTemplateGenerator } from '../../store/useTemplateStore';
 import { state } from '../../../modules/state';
-
-function Item({ icon, label, keys, danger, onSelect }: { icon: ReactNode; label: string; keys?: string; danger?: boolean; onSelect: () => void }) {
-  return (
-    <ContextMenu.Item className={danger ? 'context-menu-item danger' : 'context-menu-item'} onSelect={onSelect}>
-      {icon}
-      <span>{label}</span>
-      {keys && <span className="key" aria-hidden="true">{keys}</span>}
-    </ContextMenu.Item>
-  );
-}
 
 export function CardContextMenu({ children }: { children: ReactNode }) {
   const [snippet, setSnippet] = useState<Snippet | null>(null);
@@ -48,15 +39,15 @@ export function CardContextMenu({ children }: { children: ReactNode }) {
         <ContextMenu.Content className="context-menu" collisionPadding={8}>
           {snippet && (
             <>
-              <Item icon={<Play fill="currentColor" stroke="none" />} label="Run" keys="Enter" onSelect={() => void runFromCard(snippet)} />
-              <Item icon={<Terminal />} label="Open in terminal" onSelect={() => void openInTerminal(snippet)} />
-              <Item icon={<Copy />} label="Copy command" keys="Ctrl C" onSelect={() => void copyCommand(snippet)} />
-              <Item icon={<Pencil />} label="Edit" onSelect={() => openModal(snippet)} />
-              <Item icon={<CopyPlus />} label="Duplicate" keys="Ctrl D" onSelect={() => void duplicateWithToast(snippet)} />
-              <Item icon={<Star />} label={snippet.pinned ? 'Unpin' : 'Pin to top'} keys="Ctrl P" onSelect={() => void togglePin(snippet.id)} />
-              {snippetPlaceholders(snippet).length > 0 && <Item icon={<Layers />} label="Generate variants…" onSelect={() => openTemplateGenerator(snippet)} />}
+              <ContextMenuItem icon={<Play fill="currentColor" stroke="none" />} label="Run" keys="Enter" onSelect={() => void runFromCard(snippet)} />
+              <ContextMenuItem icon={<Terminal />} label="Open in terminal" onSelect={() => void openInTerminal(snippet)} />
+              <ContextMenuItem icon={<Copy />} label="Copy command" keys="Ctrl C" onSelect={() => void copyCommand(snippet)} />
+              <ContextMenuItem icon={<Pencil />} label="Edit" onSelect={() => openModal(snippet)} />
+              <ContextMenuItem icon={<CopyPlus />} label="Duplicate" keys="Ctrl D" onSelect={() => void duplicateWithToast(snippet)} />
+              <ContextMenuItem icon={<Star />} label={snippet.pinned ? 'Unpin' : 'Pin to top'} keys="Ctrl P" onSelect={() => void togglePin(snippet.id)} />
+              {snippetPlaceholders(snippet).length > 0 && <ContextMenuItem icon={<Layers />} label="Generate variants…" onSelect={() => openTemplateGenerator(snippet)} />}
               <ContextMenu.Separator className="context-menu-sep" />
-              <Item icon={<Trash2 />} label="Delete" danger onSelect={() => void removeSnippet(snippet)} />
+              <ContextMenuItem icon={<Trash2 />} label="Delete" danger onSelect={() => void removeSnippet(snippet)} />
             </>
           )}
         </ContextMenu.Content>

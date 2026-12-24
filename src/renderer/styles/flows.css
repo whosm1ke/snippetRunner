@@ -721,6 +721,12 @@
   box-shadow: 0 0 0 2px var(--accent-text);
 }
 
+/* What the open right-click menu is for */
+.pipeline-node[data-menu]:not(.selected),
+.pipeline-edge-label[data-menu]:not(.selected) {
+  box-shadow: 0 0 0 2px var(--ink-3);
+}
+
 .react-flow__node:focus-visible {
   outline: none;
 }

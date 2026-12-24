@@ -21,6 +21,7 @@ import { SnippetPickerMenu, type SnippetPickerState } from '../../shared/Snippet
 import { buildSchedule, scheduleFieldsFrom, scheduleProblem, type ScheduleFields } from '../../shared/scheduleForm';
 import { useSaveOnce } from '../../shared/useSaveOnce';
 import { ScheduleRow } from '../ScheduleRow';
+import { CanvasMenu } from './CanvasMenu';
 import { NumberField } from './NumberField';
 import { PipelineCanvas, type Selection } from './PipelineCanvas';
 import { PipelineInspector, groupChoice, snippetChoice, subPipelineChoice, type OpenPicker } from './PipelineInspector';
@@ -30,7 +31,7 @@ import { useValuesForRun } from './useValuesForRun';
 // PipelineSchema (@shared/types) cuts anything beyond these silently.
 const LIMITS = { name: 100, description: 500, steps: 50 };
 
-const HOW_TO = 'Drag a step to move it. Drag the dot on its right onto another step to connect them. Click a step or a connection to edit it. Shift and drag selects several. Delete or a right click removes.';
+const HOW_TO = 'Drag a step to move it. Drag the dot on its right onto another step to connect them. Click a step or a connection to edit it. Shift and drag selects several. Delete removes what is selected; a right click opens a menu.';
 
 function AddButton({ kind, name, hint, onClick }: { kind: NodeKind; name: string; hint: string; onClick: (anchor: HTMLElement) => void }) {
   const Icon = KIND_ICON[kind];
@@ -194,7 +195,7 @@ export function PipelineEditor({ editingId }: { editingId: string | null }) {
       )}
 
       <div className="pipeline-editor-body">
-        {canvas}
+        <CanvasMenu nodes={nodes} edges={edges} setNodes={setNodes} setEdges={setEdges} setSelection={setSelection}>{canvas}</CanvasMenu>
         <PipelineInspector selection={selection} nodes={nodes} edges={edges} pipelines={pipelines} editingId={editingId} setNodes={setNodes} setEdges={setEdges} setSelection={setSelection} openPicker={openPicker} />
       </div>
       {picker && <SnippetPickerMenu picker={picker} onClose={() => setPicker(null)} />}

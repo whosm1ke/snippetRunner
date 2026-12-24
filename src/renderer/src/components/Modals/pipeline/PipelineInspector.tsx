@@ -4,7 +4,8 @@
 import type { ReactNode } from 'react';
 import { CopyPlus, Link, Pencil, Trash2 } from 'lucide-react';
 import type { Group, JoinMode, Pipeline, PipelineEdge, PipelineNode } from '@shared/types';
-import { SHELL_LABELS, newId, pipelineReferenceCreatesCycle, tryCreatePipelineEdge } from '../../../lib/utils';
+import { SHELL_LABELS, pipelineReferenceCreatesCycle, tryCreatePipelineEdge } from '../../../lib/utils';
+import { canDuplicate, copyOfStep, withoutStep } from '../../../lib/pipelineEdits';
 import { CONDITIONS, NO_NAME, conditionLabel, nodeText } from '../../../lib/pipelineText';
 import { showToast } from '../../../lib/toast';
 import { openModal } from '../../../store/useEditorStore';
@@ -79,13 +80,13 @@ function StepSettings({ node, nodes, edges, pipelines, editingId, setNodes, setE
   const update = (patch: Partial<PipelineNode>) => setNodes(nodes.map((n) => (n.id === node.id ? { ...n, ...patch } : n)));
 
   function remove() {
-    setNodes(nodes.filter((n) => n.id !== node.id));
-    setEdges(edges.filter((e) => e.from !== node.id && e.to !== node.id));
+    const rest = withoutStep({ nodes, edges }, node.id);
+    setNodes(rest.nodes);
+    setEdges(rest.edges);
     setSelection(null);
   }
-  /** Without its connections, and a little aside, so it doesn't lie exactly on the original. */
   function duplicate() {
-    const copy: PipelineNode = { ...node, id: newId('node'), x: node.x + 30, y: node.y + 30 };
+    const copy = copyOfStep(node);
     setNodes([...nodes, copy]);
     setSelection({ type: 'node', id: copy.id });
   }
@@ -108,7 +109,7 @@ function StepSettings({ node, nodes, edges, pipelines, editingId, setNodes, setE
     });
   }
 
-  function settings(): { title: string; note?: string; fields: ReactNode; canDuplicate?: boolean } {
+  function settings(): { title: string; note?: string; fields: ReactNode } {
     switch (node.kind) {
       case 'delay':
         return {
@@ -153,7 +154,6 @@ function StepSettings({ node, nodes, edges, pipelines, editingId, setNodes, setE
         return {
           title: 'Group',
           note: target ? `${target.name || NO_NAME.group}, ${target.snippetIds.length} snippet${target.snippetIds.length === 1 ? '' : 's'}` : 'It was deleted. Choose another one.',
-          canDuplicate: true,
           fields: (
             <div className="pipeline-inspector-buttons">
               <ChangeButton onClick={(anchor) => openPicker(anchor, { ...groupChoice(), currentId: node.groupId, onPick: (groupId) => update({ groupId }) })} />
@@ -167,7 +167,6 @@ function StepSettings({ node, nodes, edges, pipelines, editingId, setNodes, setE
         return {
           title: nodeText(node).title,
           note: snippet ? `Step · ${SHELL_LABELS[snippet.shell] || snippet.shell} · ${snippet.tag}` : 'Nothing to run. Choose another snippet or delete this step.',
-          canDuplicate: true,
           fields: (
             <>
               <div className="pipeline-inspector-buttons">
@@ -185,7 +184,8 @@ function StepSettings({ node, nodes, edges, pipelines, editingId, setNodes, setE
     }
   }
 
-  const { title, note, fields, canDuplicate } = settings();
+  const { title, note, fields } = settings();
+  const duplicable = canDuplicate(node);
   const outgoing = edges.filter((e) => e.from === node.id);
   return (
     <Panel
@@ -193,8 +193,8 @@ function StepSettings({ node, nodes, edges, pipelines, editingId, setNodes, setE
       note={note}
       actions={
         <>
-          {canDuplicate && <button type="button" className="btn icon-when-narrow" aria-label="Duplicate step" data-tip="Duplicate step" onClick={duplicate}><CopyPlus /><span>Duplicate</span></button>}
-          <button type="button" className={canDuplicate ? 'btn btn-danger icon-when-narrow' : 'btn btn-danger'} aria-label="Delete step" data-tip="Delete step (Del)" onClick={remove}><Trash2 /><span>Delete</span></button>
+          {duplicable && <button type="button" className="btn icon-when-narrow" aria-label="Duplicate step" data-tip="Duplicate step" onClick={duplicate}><CopyPlus /><span>Duplicate</span></button>}
+          <button type="button" className={duplicable ? 'btn btn-danger icon-when-narrow' : 'btn btn-danger'} aria-label="Delete step" data-tip="Delete step (Del)" onClick={remove}><Trash2 /><span>Delete</span></button>
         </>
       }
     >

@@ -154,10 +154,6 @@ export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdges
       toFlowEdge(e, e.id === selectedEdgeId, {
         name: `${titleOf(e.from)} to ${titleOf(e.to)}: ${conditionLabel(e)}`,
         onSelect: () => onSelectionChange({ type: 'edge', id: e.id }),
-        onRemove: () => {
-          onEdgesChange(edges.filter((x) => x.id !== e.id));
-          if (selectedEdgeId === e.id) onSelectionChange(null);
-        },
       })
     );
     // `titles`, not `nodes`: moving a step must not rebuild the connections.
@@ -249,16 +245,6 @@ export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdges
   const handleEdgeClick = useCallback((_e: React.MouseEvent, edge: ConditionEdge) => onSelectionChange({ type: 'edge', id: edge.id }), [onSelectionChange]);
   const handlePaneClick = useCallback(() => onSelectionChange(null), [onSelectionChange]);
 
-  const handleNodeContextMenu = useCallback(
-    (e: React.MouseEvent, node: FlowNode) => {
-      e.preventDefault();
-      onNodesChange(nodes.filter((n) => n.id !== node.id));
-      onEdgesChange(edges.filter((x) => x.from !== node.id && x.to !== node.id));
-      if (selection?.type === 'nodes' || selection?.id === node.id) onSelectionChange(null);
-    },
-    [nodes, edges, selection, onNodesChange, onEdgesChange, onSelectionChange]
-  );
-
   return (
     <ReactFlowProvider>
       <ReactFlow<FlowNode, ConditionEdge>
@@ -277,7 +263,6 @@ export function PipelineCanvas({ nodes, edges, selection, onNodesChange, onEdges
         onSelectionStart={handleSelectionStart}
         onSelectionEnd={handleSelectionEnd}
         onBeforeDelete={handleBeforeDelete}
-        onNodeContextMenu={handleNodeContextMenu}
         deleteKeyCode={DELETE_KEYS}
         // Pressing the mouse on a handle focuses it, and by default React
         // Flow then recenters the view — away from under the new connection.

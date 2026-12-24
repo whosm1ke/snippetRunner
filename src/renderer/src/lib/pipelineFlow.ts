@@ -12,7 +12,6 @@ type EdgeLabel = {
   /** "Build to Deploy: succeeds", for a screen reader. */
   name: string;
   onSelect: () => void;
-  onRemove: () => void;
 };
 
 export type ConditionEdge = Edge<Pick<PipelineEdge, 'condition' | 'value'> & EdgeLabel, 'condition'>;
