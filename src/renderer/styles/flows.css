@@ -357,7 +357,11 @@
   font-weight: 600;
 }
 
-.screen-header-title > .field-hint {
+.sheet .screen-header-title > h2 {
+  min-width: 0;
+}
+
+.sheet .screen-header-title > .field-hint {
   flex: none;
 }
 

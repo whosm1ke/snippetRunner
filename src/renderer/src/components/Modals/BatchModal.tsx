@@ -84,7 +84,7 @@ function Order({ order }: { order: Snippet[] }) {
       }}
     >
       <SortableContext items={order.map((s) => s.id)} strategy={stayInPlace}>
-        <div className="order-rows">
+        <div>
           {order.map((s, i) => (
             <OrderRow key={s.id} snippet={s} index={i} drop={activeId && s.id === overId && s.id !== activeId ? (indexOf(activeId) < i ? 'after' : 'before') : null} />
           ))}
