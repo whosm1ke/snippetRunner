@@ -6,7 +6,8 @@
 import { create } from 'zustand';
 import type { Snippet, RunResult } from '@shared/types';
 import { prettyMaybeJson } from '../lib/prettyJson';
-import { formatDuration, joinedOutput, verdict } from '../lib/runRecord';
+import { joinedOutput, verdict } from '../lib/runRecord';
+import { formatDuration } from '@shared/duration';
 import { newId, trimOutput, hasAllValues, resolveSnippet, snippetPlaceholders } from '../lib/utils';
 import { executeSnippet, overallResult } from '../lib/executeSnippet';
 import { applyCaptures } from '../lib/variables';

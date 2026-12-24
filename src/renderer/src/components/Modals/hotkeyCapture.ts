@@ -51,20 +51,3 @@ export function captureHotkey(press: KeyPress): CapturedKey {
   const parts = [press.ctrlKey && 'Control', press.altKey && 'Alt', press.shiftKey && 'Shift', press.metaKey && 'Super', key].filter(Boolean);
   return { kind: 'hotkey', accelerator: parts.join('+') };
 }
-
-const LABELS: Record<string, string> = {
-  Control: 'Ctrl', Super: 'Win', PageUp: 'Page Up', PageDown: 'Page Down',
-  numadd: 'Num +', numsub: 'Num -', nummult: 'Num *', numdiv: 'Num /', numdec: 'Num .',
-};
-
-/** 'Control+Shift+Space' -> ['Ctrl', 'Shift', 'Space'], the way Windows programs write them. */
-export function hotkeyKeys(accelerator: string): string[] {
-  return accelerator
-    .split('+')
-    .filter(Boolean)
-    .map((part) => LABELS[part] ?? part.replace(/^num(\d)$/, 'Num $1'));
-}
-
-export function hotkeyLabel(accelerator: string): string {
-  return hotkeyKeys(accelerator).join('+');
-}

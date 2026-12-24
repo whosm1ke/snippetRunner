@@ -2,7 +2,8 @@
 // shortcut, records a new one from the keyboard, and registers it on Save.
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { errorText } from '../../lib/errors';
-import { captureHotkey, hotkeyKeys, hotkeyLabel } from './hotkeyCapture';
+import { captureHotkey } from './hotkeyCapture';
+import { hotkeyKeys, hotkeyLabel } from '@shared/hotkey';
 import { Setting } from './settings/Setting';
 
 const HOW_TO = 'Click it, press the new keys, then Save.';

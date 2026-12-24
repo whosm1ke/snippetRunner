@@ -20,10 +20,14 @@ const LABELS: Record<string, string> = {
   numadd: 'Num +', numsub: 'Num -', nummult: 'Num *', numdiv: 'Num /', numdec: 'Num .',
 };
 
-/** 'Control+Shift+Space' -> 'Ctrl+Shift+Space', the way Windows programs write it. */
-export function hotkeyLabel(accelerator: string): string {
+/** 'Control+Shift+Space' -> ['Ctrl', 'Shift', 'Space'], the way Windows programs write them. */
+export function hotkeyKeys(accelerator: string): string[] {
   return accelerator
     .split('+')
-    .map((part) => LABELS[part] ?? part.replace(/^num(\d)$/, 'Num $1'))
-    .join('+');
+    .filter(Boolean)
+    .map((part) => LABELS[part] ?? part.replace(/^num(\d)$/, 'Num $1'));
+}
+
+export function hotkeyLabel(accelerator: string): string {
+  return hotkeyKeys(accelerator).join('+');
 }

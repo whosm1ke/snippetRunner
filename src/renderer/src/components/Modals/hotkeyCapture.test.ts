@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { captureHotkey, hotkeyKeys, hotkeyLabel, type KeyPress } from './hotkeyCapture';
+import { captureHotkey, type KeyPress } from './hotkeyCapture';
+import { hotkeyKeys, hotkeyLabel } from '@shared/hotkey';
 
 const press = (key: string, code: string, mods = ''): KeyPress => ({ key, code, ctrlKey: mods.includes('C'), altKey: mods.includes('A'), shiftKey: mods.includes('S'), metaKey: mods.includes('W') });
 const accelerator = (p: KeyPress) => {

@@ -5,7 +5,7 @@
 // lib/surfaces.ts).
 import { useEffect, useRef } from 'react';
 import { ArrowLeft, Check, ChevronDown, ChevronUp, X } from 'lucide-react';
-import { formatDuration } from '../../lib/runRecord';
+import { formatDuration } from '@shared/duration';
 import { useBatchStore, closeBatchModal, resolveGate, toggleRowBody, type BatchRow, type RowStatus } from '../../store/useBatchStore';
 import { Dialog } from '../shared/Dialog';
 import { IconButton } from '../shared/IconButton';
