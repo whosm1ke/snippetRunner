@@ -57,8 +57,8 @@ function Run({ row, running, first, last }: { row: HistoryRow; running: boolean;
   const headRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (asked) headRef.current?.closest('.history-item')?.scrollIntoView({ block: 'nearest' });
-  }, [asked]);
+    if (open) headRef.current?.closest('.history-item')?.scrollIntoView({ block: 'nearest' }); // its buttons are at the end of the output
+  }, [open]);
 
   const rerun = async () => setCantRerun(await rerunFromHistory(entry));
   async function copy() {
