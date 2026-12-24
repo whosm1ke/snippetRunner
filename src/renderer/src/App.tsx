@@ -27,10 +27,17 @@ export function App() {
   return (
     <>
       {/* unstyled + classNames reuses the app's existing .toast/.toast-error/.toast-action-btn look (style.css) — sonner owns stacking/positioning/dismiss, not the visual */}
+      {/* Toasts lie over whatever is at the bottom of the window — a dialog's own buttons included — so clicks go through them, except on their own action. `expand` keeps several in a row readable instead of folding them behind the newest. */}
       <Toaster
         position="bottom-center"
+        expand
+        visibleToasts={4}
+        gap={8}
+        style={{ pointerEvents: 'none' }}
         toastOptions={{
           unstyled: true,
+          style: { pointerEvents: 'none' },
+          actionButtonStyle: { pointerEvents: 'auto' },
           classNames: { toast: 'toast', error: 'toast-error', actionButton: 'toast-action-btn' },
         }}
       />
