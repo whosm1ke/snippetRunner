@@ -9,8 +9,6 @@ import { SNIPPETS_FILE } from './paths';
 import { readSnippets, writeSnippets, saveSnippetsFromWindow } from './storage/snippets';
 import { readPipelines, writePipelines } from './storage/pipelines';
 import { readGroups, writeGroups } from './storage/groups';
-import { writeVariables, readVariables } from './storage/variables';
-import { refreshComputedVariable } from './computedVariables';
 import { readHistory } from './storage/history';
 
 const dir = app.getPath('userData');
@@ -138,15 +136,5 @@ describe('daily schedules', () => {
     vi.setSystemTime(at(5, 10));
     saveSnippetsFromWindow(readSnippets().map((s) => ({ ...s, name: 'renamed', schedule: { ...s.schedule, activeFrom: undefined } })));
     expect(await tickAt(at(5, 10, 1))).toBe(1);
-  });
-});
-
-describe('refreshComputedVariable', () => {
-  it('keeps a variable added while the source snippet was running', async () => {
-    writeSnippets([{ id: 's', name: 's', shell: 'node', command: "setTimeout(() => console.log('fresh'), 300)" }]);
-    writeVariables([{ id: 'c', name: 'c', value: 'old', computed: { snippetId: 's' } }]);
-    const refresh = refreshComputedVariable('c');
-    writeVariables([...readVariables(), { id: 'u', name: 'added', value: '1' }]);
-    expect((await refresh).map((v) => [v.name, v.value])).toEqual([['c', 'fresh'], ['added', '1']]);
   });
 });

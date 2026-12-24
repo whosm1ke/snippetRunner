@@ -14,7 +14,7 @@ import { extractCapturesSafely } from './safe-captures';
 import { showWindow, getMainWindow } from './window';
 import { readVariables, updateVariables } from './storage/variables';
 import { recordSnippetRun } from './storage/snippets';
-import type { Snippet, Variable, ParamValues } from '@shared/types';
+import type { Snippet, Variable, ParamValues, RunResult } from '@shared/types';
 
 // A minimal main-process mirror of the renderer's PLACEHOLDER_RE
 // (lib/utils.ts) — kept deliberately tiny rather than shared across the
@@ -86,13 +86,15 @@ interface UnattendedResult {
   code: number;
   stdout: string;
   stderr: string;
+  /** stdout without the "--- step 1 ---" headings a sequence gets in the history. */
+  plainStdout: string;
 }
 
 /** Runs `snippet` to completion (steps loop or single call) with no history/notification/capture side effects — exported so main/pipelineRunner.ts can run a 'step' pipeline node exactly the same way an unattended snippet runs, without duplicating the steps-loop logic. */
 export async function executeSnippetOnce(snippet: Snippet): Promise<UnattendedResult> {
   const env = envListToObject(snippet.env);
   if (snippet.steps && snippet.steps.length) {
-    const results: UnattendedResult[] = [];
+    const results: RunResult[] = [];
     for (const step of snippet.steps) {
       // eslint-disable-next-line no-await-in-loop
       const stepResult = await runShellCommand(step, { cwd: snippet.cwd, shell: snippet.shell, env, ssh: snippet.ssh });
@@ -103,9 +105,11 @@ export async function executeSnippetOnce(snippet: Snippet): Promise<UnattendedRe
       code: results.every((r) => r.code === 0) ? 0 : 1,
       stdout: results.map((r, i) => `--- step ${i + 1} ---\n${r.stdout}`).join('\n'),
       stderr: results.map((r) => r.stderr).filter(Boolean).join('\n'),
+      plainStdout: results.map((r) => r.stdout.trimEnd()).filter(Boolean).join('\n'),
     };
   }
-  return runShellCommand(snippet.command, { cwd: snippet.cwd, shell: snippet.shell, env, stdin: snippet.stdin, ssh: snippet.ssh });
+  const result = await runShellCommand(snippet.command, { cwd: snippet.cwd, shell: snippet.shell, env, stdin: snippet.stdin, ssh: snippet.ssh });
+  return { ...result, plainStdout: result.stdout };
 }
 
 /** Applies `snippet.captures` (if any) against this run's combined output, creating/updating global variables directly on disk — the main-process equivalent of runEngine.ts's own post-run capture step for a manual run. A captured value never touches a variable's `secret` flag either way (preserved on update, false on create). Exported so main/pipelineRunner.ts can apply the same rule to a pipeline's 'step' nodes. */
