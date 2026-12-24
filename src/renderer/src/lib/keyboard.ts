@@ -10,10 +10,11 @@ import { setSelectMode } from '../../modules/batch';
 import { state } from '../../modules/state';
 import { runnableTextOf } from './utils';
 import { ctrlLetter, digitIndex } from './shortcuts';
-import { closeTopSurface, isAnySurfaceOpen, isDialogOpen } from './surfaces';
+import { closeAllScreens } from './screens';
+import { closeTopSurface, isAnyScreenOpen, isAnySurfaceOpen, isDialogOpen } from './surfaces';
 import { runFromCard } from './cardActions';
 import { openModal } from '../store/useEditorStore';
-import { openHistory } from '../store/useHistoryStore';
+import { isHistoryOpen, openHistory } from '../store/useHistoryStore';
 import { openCommandPalette } from '../store/useCommandPaletteStore';
 import { bumpSnippetsVersion } from '../store/useSnippetsVersion';
 import { scrollToSelected } from './listView';
@@ -25,6 +26,16 @@ import { togglePin } from './snippetsStore';
 const MENU = '[role="menu"], [role="listbox"], .context-menu, .copy-dropdown, .select-content';
 const TEXT_FIELD = 'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, [contenteditable="true"]';
 const CONTROL = `button, a[href], input, textarea, select, summary, [contenteditable="true"], [tabindex]:not([tabindex="-1"])`;
+
+const EVERYWHERE: Record<string, () => void> = {
+  k: openCommandPalette,
+  n: () => openModal(null),
+  h: () => {
+    if (isHistoryOpen()) return;
+    if (isAnyScreenOpen()) closeAllScreens(); // in its place, as from the nav bar
+    void openHistory();
+  },
+};
 
 let menuWasOpen = false;
 
@@ -50,9 +61,11 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (ctrlLetter(e) === 'k' && !e.repeat && !isDialogOpen()) { // from a screen, too: the nav bar offers it there
+  // These work on every screen: the nav bar and the palette offer them there.
+  const everywhere = EVERYWHERE[ctrlLetter(e) ?? ''];
+  if (everywhere && !e.repeat && !isDialogOpen()) {
     e.preventDefault();
-    openCommandPalette();
+    everywhere();
     return;
   }
 
@@ -105,14 +118,6 @@ document.addEventListener('keydown', (e) => {
       if (!selected) return;
       e.preventDefault();
       void togglePin(selected.id);
-      return;
-    case 'n':
-      e.preventDefault();
-      openModal(null);
-      return;
-    case 'h':
-      e.preventDefault();
-      void openHistory();
       return;
     default:
   }
