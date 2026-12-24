@@ -7,18 +7,17 @@
 // `connect-src` override — it inherits `default-src 'self'`, which blocks
 // a renderer-side fetch() to any external host outright.
 import fs from 'node:fs';
-import http from 'node:http';
-import https from 'node:https';
 import crypto from 'node:crypto';
 import { LIBRARIES_FILE } from '../paths';
-import { readJsonFileSafe, writeJsonFileAtomic } from '../json-file';
-import { readSnippets, writeSnippets, sanitizeSnippet } from './snippets';
+import { readJsonFileSafe, writeJsonFileAtomic, stripBom } from '../json-file';
+import { fetchText } from '../fetch-text';
+import { readSnippets, updateSnippets } from './snippets';
+import { adoptSnippets } from './foreign-snippets';
+import { keepInventedIds } from './ids';
 import type { Library, Snippet } from '@shared/types';
 import { LibrarySchema } from '@shared/types';
 
-const MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2MB — a snippet library is text, this is generous
 const MAX_SNIPPETS_PER_LIBRARY = 200;
-const FETCH_TIMEOUT_MS = 15000;
 
 /** Thin, still-exported wrapper around LibrarySchema.parse(). */
 export function sanitizeLibrary(l: unknown): Library {
@@ -28,7 +27,9 @@ export function sanitizeLibrary(l: unknown): Library {
 export function readLibraries(): Library[] {
   if (!fs.existsSync(LIBRARIES_FILE)) return [];
   const parsed = readJsonFileSafe<Library[]>(LIBRARIES_FILE, [], Array.isArray);
-  return parsed.map(sanitizeLibrary);
+  const libraries = parsed.map(sanitizeLibrary);
+  keepInventedIds(parsed, () => { writeLibraries(libraries); });
+  return libraries;
 }
 
 export function writeLibraries(libraries: unknown): Library[] {
@@ -37,97 +38,105 @@ export function writeLibraries(libraries: unknown): Library[] {
   return sanitized;
 }
 
-function fetchText(url: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let parsed: URL;
-    try {
-      parsed = new URL(url);
-    } catch {
-      reject(new Error('Invalid URL'));
-      return;
-    }
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      reject(new Error('Only http:// and https:// URLs are supported'));
-      return;
-    }
-    const client = parsed.protocol === 'https:' ? https : http;
-    const req = client.get(url, { timeout: FETCH_TIMEOUT_MS, headers: { 'User-Agent': 'SnippetRunner' } }, (res) => {
-      const status = res.statusCode || 0;
-      if (status < 200 || status >= 300) {
-        res.resume();
-        reject(new Error(`Server responded ${status}`));
-        return;
-      }
-      let size = 0;
-      const chunks: Buffer[] = [];
-      res.on('data', (chunk: Buffer) => {
-        size += chunk.length;
-        if (size > MAX_RESPONSE_BYTES) {
-          req.destroy();
-          reject(new Error('Response too large (>2MB)'));
-          return;
-        }
-        chunks.push(chunk);
-      });
-      res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    });
-    req.on('timeout', () => req.destroy(new Error('Request timed out')));
-    req.on('error', reject);
-  });
+/** The main process's own way to change the subscription list — same contract as snippets.ts's updateSnippets(). */
+function updateLibraries(mutate: (libraries: Library[]) => Library[]): Library[] {
+  return writeLibraries(mutate(readLibraries()));
 }
 
-/**
- * Fetches `url`, validates the response is a JSON array, and merges it into
- * the local snippet library. Each remote entry is given a stable id derived
- * from the library's URL plus its own `id`/index in that response
- * (`ext-<urlHash>-<originalId>`), so re-syncing the same library updates the
- * same local rows in place rather than piling up duplicates on every sync;
- * a local snippet's own pin/run-stats are preserved across a re-sync by
- * copying them forward from whatever row previously had that id. Any
- * previously-synced row from this same library that's no longer present in
- * the response is dropped — this is meant to mirror the source, not
- * accumulate everything ever seen from it.
- */
-export async function syncLibrary(library: Library): Promise<{ snippets: Snippet[]; count: number }> {
-  const text = await fetchText(library.url);
+const idPrefix = (url: string): string => `ext-${crypto.createHash('sha1').update(url).digest('hex').slice(0, 10)}-`;
+
+/** True for a row this library itself put in. `externalSource` alone isn't enough: a copy the user made of such a row carries it too, and that copy is theirs. */
+function isLibraryRow(snippet: Snippet, url: string): boolean {
+  return snippet.externalSource === url && snippet.id.startsWith(idPrefix(url));
+}
+
+/** Gives each entry a stable id from the library's URL plus its own `id`, or its position if it has none (`ext-<urlHash>-<originalId>`), so re-syncing updates the same rows. A repeated one gets a "~2" suffix — two rows may never share an id. */
+function stableIds(entries: unknown[], url: string): (originalId: string | undefined, index: number) => string {
+  const taken = new Set<string>();
+  // An entry's own id wins over another entry's position ("3" vs. the 4th).
+  const own = new Set(entries.map((e) => (e as { id?: unknown } | null)?.id).filter((id) => id != null).map(String));
+  return (originalId, index) => {
+    const base = originalId ?? (own.has(String(index)) ? `${index}~at` : String(index));
+    let candidate = base;
+    for (let n = 2; taken.has(candidate); n++) candidate = `${base}~${n}`;
+    taken.add(candidate);
+    return idPrefix(url) + candidate;
+  };
+}
+
+async function fetchLibrary(url: string): Promise<Snippet[]> {
+  const text = await fetchText(url);
   let json: unknown;
   try {
-    json = JSON.parse(text);
+    json = JSON.parse(stripBom(text));
   } catch {
     throw new Error('Response was not valid JSON');
   }
   if (!Array.isArray(json)) throw new Error('Response must be a JSON array of snippets');
-
-  const urlHash = crypto.createHash('sha1').update(library.url).digest('hex').slice(0, 10);
-  const existing = readSnippets();
-  const existingById = new Map(existing.map((s) => [s.id, s]));
-
-  const incoming: Snippet[] = json.slice(0, MAX_SNIPPETS_PER_LIBRARY).map((raw, i) => {
-    const rawObj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-    const stableId = `ext-${urlHash}-${String(rawObj.id ?? i)}`;
-    const sanitized = sanitizeSnippet({ ...rawObj, id: stableId, externalSource: library.url });
-    const previous = existingById.get(stableId);
-    if (previous && previous.externalSource === library.url) {
-      // Carry the user's own local state forward across a re-sync — the
-      // library's own JSON has no business overriding whether the user
-      // pinned it or how many times they've run it.
-      sanitized.pinned = previous.pinned;
-      sanitized.runCount = previous.runCount;
-      sanitized.lastRunAt = previous.lastRunAt;
-    }
-    return sanitized;
-  });
-
-  const kept = existing.filter((s) => s.externalSource !== library.url);
-  const merged = writeSnippets([...kept, ...incoming]);
-  return { snippets: merged, count: incoming.length };
+  const entries = json.slice(0, MAX_SNIPPETS_PER_LIBRARY);
+  return adoptSnippets(entries, stableIds(entries, url)).map((s) => ({ ...s, externalSource: url }));
 }
 
-/** Removes every snippet this library previously synced in, then drops the subscription itself. */
-export function removeLibraryAndSnippets(libraryId: string, libraries: Library[]): { libraries: Library[]; snippets: Snippet[] } {
-  const target = libraries.find((l) => l.id === libraryId);
-  const remainingLibraries = writeLibraries(libraries.filter((l) => l.id !== libraryId));
-  if (!target) return { libraries: remainingLibraries, snippets: readSnippets() };
-  const remainingSnippets = writeSnippets(readSnippets().filter((s) => s.externalSource !== target.url));
-  return { libraries: remainingLibraries, snippets: remainingSnippets };
+/**
+ * Puts a freshly fetched library into the local one: its rows are updated in
+ * place of the previous ones, and those no longer in the feed are dropped —
+ * this mirrors the source, not everything ever seen from it. What the user
+ * did with a row here stays: pin, run stats, and its schedule. A schedule
+ * that comes with a NEW row arrives switched off: subscribing to a list of
+ * snippets is not a request to start running them.
+ */
+function mergeLibrary(url: string, incoming: Snippet[]): Snippet[] {
+  return updateSnippets((existing) => {
+    const previousById = new Map(existing.filter((s) => isLibraryRow(s, url)).map((s) => [s.id, s]));
+    const rows = incoming.map((row) => {
+      const previous = previousById.get(row.id);
+      if (!previous) return { ...row, pinned: false, runCount: 0, lastRunAt: null, schedule: row.schedule && { ...row.schedule, enabled: false, lastRunAt: null } };
+      return { ...row, pinned: previous.pinned, runCount: previous.runCount, lastRunAt: previous.lastRunAt, schedule: previous.schedule };
+    });
+    return [...existing.filter((s) => !isLibraryRow(s, url)), ...rows];
+  });
+}
+
+export interface LibrarySync {
+  libraries: Library[];
+  snippets: Snippet[];
+  count: number;
+}
+
+/** Subscribes to a new library URL and brings its snippets in. */
+export async function addLibrary(rawUrl: string): Promise<LibrarySync> {
+  const url = rawUrl.trim();
+  if (!url) throw new Error('Enter a URL first');
+  const assertNew = (): void => {
+    if (readLibraries().some((l) => l.url === url)) throw new Error('Already subscribed to that URL');
+  };
+  assertNew();
+  const incoming = await fetchLibrary(url);
+  assertNew(); // a second click may have finished first
+  const snippets = mergeLibrary(url, incoming);
+  const library = sanitizeLibrary({ url, name: new URL(url).host, lastSyncedAt: new Date().toISOString(), lastSyncCount: incoming.length });
+  return { libraries: updateLibraries((list) => [...list, library]), snippets, count: incoming.length };
+}
+
+/** Re-fetches a subscribed library. */
+export async function syncLibrary(libraryId: string): Promise<LibrarySync> {
+  const find = (): Library => {
+    const library = readLibraries().find((l) => l.id === libraryId);
+    if (!library) throw new Error('That library was already removed');
+    return library;
+  };
+  const { url } = find();
+  const incoming = await fetchLibrary(url);
+  find(); // unsubscribed while the request was running — don't bring its snippets back
+  const snippets = mergeLibrary(url, incoming);
+  const stamp = { lastSyncedAt: new Date().toISOString(), lastSyncCount: incoming.length };
+  return { libraries: updateLibraries((list) => list.map((l) => (l.id === libraryId ? { ...l, ...stamp } : l))), snippets, count: incoming.length };
+}
+
+/** Drops the subscription and every row this library itself put in. */
+export function removeLibrary(libraryId: string): { libraries: Library[]; snippets: Snippet[] } {
+  const target = readLibraries().find((l) => l.id === libraryId);
+  const libraries = updateLibraries((list) => list.filter((l) => l.id !== libraryId));
+  if (!target) return { libraries, snippets: readSnippets() };
+  return { libraries, snippets: updateSnippets((snippets) => snippets.filter((s) => !isLibraryRow(s, target.url))) };
 }

@@ -14,6 +14,7 @@ import { refreshComputedVariable } from './computedVariables';
 import * as watchTriggersStore from './storage/watchTriggers';
 import { syncFileWatchers } from './fileWatcher';
 import { envListToObject } from './env-utils';
+import { stripBom } from './json-file';
 import { newId } from '@shared/id';
 import { extractCapturesSafely } from './safe-captures';
 
@@ -24,6 +25,7 @@ import * as variablesStore from './storage/variables';
 import * as groupsStore from './storage/groups';
 import * as pipelinesStore from './storage/pipelines';
 import * as librariesStore from './storage/libraries';
+import { importSnippets } from './storage/foreign-snippets';
 import { loadForWindow, assertWindowHasList } from './storage/window-copy';
 import * as updater from './updater';
 import { startTriggerServer, stopTriggerServer, isTriggerServerRunning } from './triggerServer';
@@ -34,7 +36,6 @@ import type {
   SequenceStepResult,
   OpenTerminalPayload,
   StartProcessPayload,
-  Snippet,
   Capture,
   TriggerConfig,
 } from '@shared/types';
@@ -202,13 +203,9 @@ export function registerIpcHandlers(): void {
     if (canceled || !filePaths[0]) return { ok: false };
     try {
       const raw = fs.readFileSync(filePaths[0], 'utf8');
-      const parsed = JSON.parse(raw);
+      const parsed = JSON.parse(stripBom(raw));
       if (!Array.isArray(parsed)) return { ok: false, error: 'File must contain an array of snippets.' };
-      // Imported snippets always get fresh ids so they can never collide
-      // with (or silently overwrite) existing ones — import is additive.
-      const incoming: Snippet[] = parsed.map((s) => snippetsStore.sanitizeSnippet({ ...s, id: newId('snip') }));
-      const merged = snippetsStore.writeSnippets([...snippetsStore.readSnippets(), ...incoming]);
-      return { ok: true, snippets: merged, importedCount: incoming.length };
+      return { ok: true, ...importSnippets(parsed) };
     } catch (err) {
       return { ok: false, error: String((err as Error).message || err) };
     }
@@ -321,41 +318,23 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('add-library', async (_event: IpcMainInvokeEvent, url: string) => {
-    if (typeof url !== 'string' || !url.trim()) return { ok: false, error: 'Enter a URL first' };
-    const libraries = librariesStore.readLibraries();
-    if (libraries.some((l) => l.url === url.trim())) return { ok: false, error: 'Already subscribed to that URL' };
-    let name = url.trim();
-    try { name = new URL(url.trim()).host; } catch { /* keep the raw url as the name if it's somehow not parseable here */ }
-    const library = librariesStore.sanitizeLibrary({ url: url.trim(), name });
     try {
-      const { snippets, count } = await librariesStore.syncLibrary(library);
-      library.lastSyncedAt = new Date().toISOString();
-      library.lastSyncCount = count;
-      const saved = librariesStore.writeLibraries([...libraries, library]);
-      return { ok: true, libraries: saved, snippets, count };
+      return { ok: true, ...(await librariesStore.addLibrary(String(url ?? ''))) };
     } catch (err) {
       return { ok: false, error: String((err as Error).message || err) };
     }
   });
 
   ipcMain.handle('sync-library', async (_event: IpcMainInvokeEvent, libraryId: string) => {
-    const libraries = librariesStore.readLibraries();
-    const library = libraries.find((l) => l.id === libraryId);
-    if (!library) return { ok: false, error: 'That library was already removed' };
     try {
-      const { snippets, count } = await librariesStore.syncLibrary(library);
-      library.lastSyncedAt = new Date().toISOString();
-      library.lastSyncCount = count;
-      const saved = librariesStore.writeLibraries(libraries);
-      return { ok: true, libraries: saved, snippets, count };
+      return { ok: true, ...(await librariesStore.syncLibrary(libraryId)) };
     } catch (err) {
       return { ok: false, error: String((err as Error).message || err) };
     }
   });
 
   ipcMain.handle('remove-library', async (_event: IpcMainInvokeEvent, libraryId: string) => {
-    const { libraries, snippets } = librariesStore.removeLibraryAndSnippets(libraryId, librariesStore.readLibraries());
-    return { libraries, snippets };
+    return librariesStore.removeLibrary(libraryId);
   });
 
   ipcMain.handle('open-path', async (_event: IpcMainInvokeEvent, targetPath: string) => {
