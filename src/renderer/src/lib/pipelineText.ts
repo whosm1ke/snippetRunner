@@ -47,7 +47,7 @@ export const CONDITIONS: { value: EdgeCondition; label: string }[] = [
   { value: 'failure', label: 'fails' },
   { value: 'always', label: 'always' },
   { value: 'exitCode', label: 'exits with a code' },
-  { value: 'outputContains', label: 'output contains text' },
+  { value: 'outputContains', label: 'output contains' },
 ];
 
 /** The same for one connection, with its value: the label on the canvas. */

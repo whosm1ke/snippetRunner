@@ -142,7 +142,7 @@ function GroupEditorForm({ editingId }: { editingId: string | null }) {
           <ScheduleRow fieldId="groupSchedule" fields={schedule} onChange={changeSchedule} invalid={shown(scheduleError?.message ?? null) !== null} />
         </div>
         <FieldError id="groupSchedule" message={shown(scheduleError?.message ?? null)} />
-        {schedule.scheduleEnabled && <p className="field-hint">A scheduled run can’t ask for values. It takes each {'{{placeholder}}'} from the variable of the same name.</p>}
+        {schedule.scheduleEnabled && <p className="field-hint">A scheduled run takes {'{{placeholders}}'} from the variables of the same name.</p>}
 
         <div className="group-snippets-label">
           <span className="field-label">Snippets</span>

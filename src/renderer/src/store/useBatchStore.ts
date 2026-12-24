@@ -11,7 +11,6 @@ import { formatDuration } from '@shared/duration';
 import { newId, trimOutput, hasAllValues, resolveSnippet, snippetPlaceholders } from '../lib/utils';
 import { executeSnippet, overallResult } from '../lib/executeSnippet';
 import { applyCaptures } from '../lib/variables';
-import { emitBatchModalClosed } from '../lib/events';
 import { state as legacyState } from '../../modules/state';
 
 /** 'gate' — a pipeline waits there for the user's Continue or Abort; 'aborted' — it got the second. */
@@ -82,7 +81,6 @@ export function showResultsView(): void {
 }
 export function closeBatchModal(): void {
   useStore.setState({ open: false });
-  emitBatchModalClosed();
 }
 export function isBatchModalOpen(): boolean {
   return useStore.getState().open;
