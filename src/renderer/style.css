@@ -875,6 +875,15 @@ body {
 /* Output console */
 
 .card-output {
+  /* The console is dark in both themes, so everything in it is colored for a
+     dark background, whatever the theme says: with the light theme's own
+     text colors, the plain text of a background process was black on black. */
+  --text-primary: #f3f3f6;
+  --text-secondary: #a3a3ae;
+  --text-tertiary: #8b8b97;
+  --border: rgba(255, 255, 255, 0.07);
+  --surface-active: #2d2d35;
+  color: #d7d7dd;
   margin-top: 10px;
   border-radius: var(--radius-sm);
   background: #0b0b0d;
