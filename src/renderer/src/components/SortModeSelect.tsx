@@ -27,6 +27,7 @@ export function SortModeSelect() {
 
   return (
     <ThemedSelect
+      label="Sort by"
       value={sortMode}
       options={SORT_OPTIONS}
       onChange={(value) => {

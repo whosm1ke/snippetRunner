@@ -245,7 +245,7 @@ export function SnippetList() {
     >
       <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
         <CardContextMenu>
-          <div className="card-rows">
+          <div className="card-rows" role="list">
             {nodes}
             {limit < filtered.length && <div className="card-rows-rest" style={{ height: `calc(var(--h-row) * ${filtered.length - limit})` }} />}
           </div>

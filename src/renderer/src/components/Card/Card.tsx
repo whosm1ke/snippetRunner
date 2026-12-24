@@ -123,6 +123,8 @@ function CardRow({ snippet, index, selected, first, last, selectMode, batchPosit
       ref={rootRef}
       className={['card rail-row', selected && 'selected', first && 'rail-first', last && 'rail-last', batchPosition > 0 && 'picked', className].filter(Boolean).join(' ')}
       style={style}
+      role="listitem"
+      aria-current={selected || undefined}
       data-index={index}
       data-snippet-id={snippet.id}
       onClick={() => onSelectCard(index)}
@@ -146,7 +148,7 @@ function CardRow({ snippet, index, selected, first, last, selectMode, batchPosit
           {selected ? <span className="spacer" /> : <span className="card-command-inline mono cut">{runnableTextOf(snippet).replace(/\s*\r?\n\s*/g, ' ; ')}</span>}
           <span className={`card-result ${result.state}`}>{result.short}</span>
           {selectMode ? batchPosition > 0 && <kbd aria-label={`Runs number ${batchPosition}`}>{batchPosition}</kbd> : index < 9 && <kbd className="card-quick-num" aria-hidden="true">{index + 1}</kbd>}
-          {(hovered || menuOpen) && !selected && !selectMode && !state.dragging && <HoverActions snippet={snippet} onMenu={setMenuOpen} />}
+          {(hovered || menuOpen) && !selected && !state.dragging && <HoverActions snippet={snippet} onMenu={setMenuOpen} />}
         </div>
         {selected && !selectMode && <CardBody snippet={snippet} />}
         {!selectMode && form && names.length > 0 && (
