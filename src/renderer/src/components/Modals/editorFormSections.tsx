@@ -294,10 +294,10 @@ export function ScheduleSection({ fold, saved }: { fold: Fold; saved: ScheduleCo
           {scheduleType === 'interval' && <Field name="intervalMinutes" id={when.id} aria-label="Minutes between runs" width="field-time" type="number" min={1} placeholder="60" errorElsewhere />}
           {scheduleType === 'daily' && <Field name="dailyTime" id={when.id} aria-label="Time of day" width="field-time" type="time" errorElsewhere />}
           {scheduleType === 'cron' && <Field name="cronExpr" id={when.id} aria-label="Cron expression" mono placeholder="*/15 * * * *" errorElsewhere />}
-          {scheduleType !== 'cron' && <span className="field-hint">{scheduleType === 'interval' && 'minutes, '}while the app is running</span>}
+          {scheduleType !== 'cron' && <span className="field-hint">{scheduleType === 'interval' && 'minutes, '}even while the window is hidden</span>}
         </div>
         <FieldError id={when.id} message={errorOf(when.name)} />
-        {scheduleType === 'cron' && <p className="field-hint">Minute, hour, day, month, weekday. “*” is any, “*/15” every 15th, “1-5” a range, “1,3” a list. Runs while the app is running.</p>}
+        {scheduleType === 'cron' && <p className="field-hint">Minute, hour, day, month, weekday. “*” is any, “*/15” every 15th, “1-5” a range, “1,3” a list. Runs even while the window is hidden.</p>}
         {names.map((name) => {
           const id = `param-${name}`;
           const message = errorOf(`paramValues.${name}`);

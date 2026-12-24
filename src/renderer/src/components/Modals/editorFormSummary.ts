@@ -65,6 +65,7 @@ export function scheduleNote(fields: ScheduleFields, saved: ScheduleConfig | nul
   const same = saved?.enabled && saved.type === schedule.type && saved.dailyTime === schedule.dailyTime;
   const next = computeNextRun(schedule.type === 'daily' && !same ? { ...schedule, lastRunAt: now.toISOString() } : schedule, now);
   if (!next) return '';
+  if (schedule.type === 'interval' && !schedule.lastRunAt) return `First run within a minute after saving, then ${scheduleDescription(schedule)}`;
   return next.getTime() - now.getTime() < 60_000 ? 'Next run within a minute' : `Next run ${dayAndTime(next, now)}`;
 }
 

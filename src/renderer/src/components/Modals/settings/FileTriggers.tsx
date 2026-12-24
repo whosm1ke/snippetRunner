@@ -20,7 +20,7 @@ async function pickPath(kind: 'file' | 'folder', current?: string): Promise<stri
 }
 
 /** Which of `paths` aren't there. A watch on one of those fails without the user seeing it. */
-function useMissing(paths: string[]): string[] {
+export function useMissing(paths: string[]): string[] {
   const [missing, setMissing] = useState<string[]>([]);
   const joined = Array.from(new Set(paths.filter(Boolean))).join('\n');
   useEffect(() => {

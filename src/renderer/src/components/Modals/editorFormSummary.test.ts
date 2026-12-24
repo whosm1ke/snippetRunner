@@ -53,7 +53,7 @@ describe('the note of the schedule', () => {
   it('counts an interval from the last run', () => {
     const every = form({ scheduleEnabled: true, intervalMinutes: '30' });
     expect(scheduleNote(every, saved({ type: 'interval', intervalMinutes: 30, lastRunAt: at(14, 50) }), false, now)).toBe('Next run today at 15:20');
-    expect(scheduleNote(every, null, false, now)).toBe('Next run within a minute');
+    expect(scheduleNote(every, null, false, now)).toBe('First run within a minute after saving, then every 30 minutes');
     expect(scheduleNote(every, null, true, now)).toBe('Every 30 minutes');
   });
 
