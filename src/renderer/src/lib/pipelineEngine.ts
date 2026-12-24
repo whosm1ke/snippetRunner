@@ -17,7 +17,6 @@ import type { Pipeline, PipelineNode, PipelineEdge, Snippet, Group, RunResult } 
 import { walkPipeline, withRetries, sleep, type NodeOutcome } from '@shared/pipelineWalk';
 import { hasAllValues, resolveSnippet } from './utils';
 import { errorText } from './errors';
-import { showToast } from './toast';
 import {
   openBatchResultsModal,
   resetRows,
@@ -66,11 +65,16 @@ interface RunOptions {
   values?: Record<string, string>;
 }
 
+/** Whether running this graph would do anything: at least one node other than a step whose snippet has been deleted. */
+export function hasRunnableNodes(nodes: PipelineNode[]): boolean {
+  return nodes.some((n) => n.kind !== 'step' || state.snippets.some((s) => s.id === n.snippetId));
+}
+
 /**
  * Runs `{nodes, edges}` (a saved pipeline, or the pipeline editor's
  * in-progress working copy — same shape either way) interactively, with
- * live per-node rows in the shared batch-results modal. Returns null (with
- * a toast) if there's nothing left to run.
+ * live per-node rows in the shared batch-results modal. Returns null if
+ * there's nothing left to run.
  */
 export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdge[], opts: RunOptions = {}): Promise<{ ran: number; skipped: number; total: number; success: boolean } | null> {
   const snippets = state.snippets as Snippet[];
@@ -79,11 +83,7 @@ export async function runPipelineGraph(nodes: PipelineNode[], edges: PipelineEdg
   // the 'step' case below for why). Every other kind is self-contained
   // enough to at least attempt (a broken sub-pipeline reference is caught
   // per-node, below, as a skip).
-  const usable = nodes.filter((n) => n.kind !== 'step' || snippets.some((s) => s.id === n.snippetId));
-  if (usable.length === 0) {
-    if (!opts.isSubRun) showToast('This pipeline has no valid steps left to run — edit it first', 'error');
-    return null;
-  }
+  if (!hasRunnableNodes(nodes)) return null;
 
   if (!opts.isSubRun) {
     openBatchResultsModal();

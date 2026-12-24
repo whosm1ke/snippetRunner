@@ -34,7 +34,7 @@ import { onBatchModalClosed } from '../../lib/events';
 import { openModal } from '../../store/useEditorStore';
 import { state } from '../../../modules/state';
 import { persistSnippets } from '../../lib/snippetsStore';
-import { runPipelineGraph } from '../../lib/pipelineEngine';
+import { hasRunnableNodes, runPipelineGraph } from '../../lib/pipelineEngine';
 import { useEscapeLayer } from '../../hooks/useEscapeLayer';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
 import { openGroupEditor } from '../../store/useGroupsStore';
@@ -97,6 +97,11 @@ function usePipelineParamGate() {
   useEscapeLayer(gate !== null, () => setGate(null));
 
   async function runWithGate(pipeline: Pick<Pipeline, 'nodes' | 'edges' | 'maxConcurrency'>, closeScreenFirst = true) {
+    // Before anything closes: with no run there are no results to come back from.
+    if (!hasRunnableNodes(pipeline.nodes)) {
+      showToast('This pipeline has no valid steps left to run — edit it first', 'error');
+      return;
+    }
     const names = collectPipelinePlaceholders(pipeline.nodes, state.snippets as Snippet[]);
     if (names.length === 0) {
       if (closeScreenFirst) closePipelinesForRun();
