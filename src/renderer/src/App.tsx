@@ -27,11 +27,13 @@ import { TemplateModal } from './components/Modals/TemplateModal';
 import { CommandPaletteModal } from './components/Modals/CommandPaletteModal';
 import { useGroupDetailsStore, closeGroupDetails } from './store/useGroupDetailsStore';
 import { useEscapeLayer } from './hooks/useEscapeLayer';
+import { useFocusReturn } from './hooks/useFocusReturn';
 
 /** Behaviour that belongs to the overlays as a whole rather than to any one of them. */
 function OverlayKeys() {
   const { group } = useGroupDetailsStore();
   useEscapeLayer(group !== null, closeGroupDetails); // always opened from another surface, always on top of it
+  useFocusReturn();
   return null;
 }
 

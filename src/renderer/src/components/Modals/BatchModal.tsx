@@ -8,7 +8,7 @@
 // going the results view can't be closed, by the button or by Escape
 // (lib/surfaces.ts): it is the only place to watch the run and to answer a
 // pipeline's approval gate.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -266,11 +266,17 @@ function ResultsView() {
 
 export function BatchModal() {
   const { open, view } = useBatchStore();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // Takes the focus off the button that opened this: Enter would press that
+  // one again, behind the dialog, and throw the chosen order away.
+  useEffect(() => {
+    if (open) dialogRef.current?.focus();
+  }, [open, view]);
   if (!open) return null;
 
   return (
     <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget && view === 'config') closeBatchModal(); }}>
-      <div className="modal modal-wide">{view === 'config' ? <ConfigView /> : <ResultsView />}</div>
+      <div className="modal modal-wide" ref={dialogRef} tabIndex={-1} style={{ outline: 'none' }}>{view === 'config' ? <ConfigView /> : <ResultsView />}</div>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { state } from './modules/state';
 import { applyAppearance } from './src/lib/appearance';
 import { startMainSync } from './src/lib/mainSync';
 import { ReportedError } from './src/lib/errors';
+import { isAnySurfaceOpen } from './src/lib/surfaces';
 import { refresh } from './src/components/Card/SnippetList';
 import { openHistory } from './src/store/useHistoryStore';
 import { openModal } from './src/store/useEditorStore';
@@ -73,6 +74,11 @@ dom.groupViewBtn.addEventListener('click', () => {
 });
 
 window.electronAPI.onWindowShown(() => {
+  // The window hides as soon as another one is clicked, so coming back from
+  // copying something is the usual way to get here in the middle of filling
+  // a form in. Its field still has the focus: leave it, and the list, alone.
+  const typingElsewhere = document.activeElement !== dom.searchInput && document.activeElement?.matches('input:not([type="checkbox"]), textarea');
+  if (isAnySurfaceOpen() || typingElsewhere) return;
   dom.searchInput.value = '';
   dom.searchInput.focus();
   refresh();
