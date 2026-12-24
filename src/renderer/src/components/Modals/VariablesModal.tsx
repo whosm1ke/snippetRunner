@@ -1,7 +1,7 @@
 // VariablesModal.tsx — the global variables: names and values that fill in
 // the matching {{placeholder}} of every snippet. The list and every change to
 // it are useVariablesStore.ts's; this draws the rows.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { Braces, Eye, EyeOff, Link2, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import type { Variable, Snippet, ComputedRefreshMode } from '@shared/types';
 import {
@@ -111,6 +111,7 @@ function VariableRow({ variable, all }: { variable: Variable; all: Variable[] })
   const valueRef = useRef<HTMLInputElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const [sourceOpen, setSourceOpen] = useState(Boolean(computed));
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   // Both inputs are deliberately uncontrolled, so that typing redraws
   // nothing. But then a change from outside — a refresh, a value saved by a
@@ -132,7 +133,8 @@ function VariableRow({ variable, all }: { variable: Variable; all: Variable[] })
   const patch = typedPatch(id) ?? {};
   const tooLong = tooLongProblem(patch);
   const valueWrong = tooLong !== null && (patch.name ?? '').length <= VARIABLE_LIMITS.name;
-  const problem = tooLong ?? nameProblem(variable, all);
+  // With what is being typed: a warning that stays after its cause is gone reads as another one.
+  const problem = tooLong ?? nameProblem({ ...variable, name: patch.name ?? variable.name, value: patch.value ?? variable.value }, all);
   const describedBy = problem ? `variable-${id}-error` : undefined;
 
   // The message goes under the row, which in the last one is below the edge of the scrolling list.
@@ -153,7 +155,10 @@ function VariableRow({ variable, all }: { variable: Variable; all: Variable[] })
           aria-describedby={valueWrong ? undefined : describedBy}
           autoComplete="off"
           defaultValue={variable.name}
-          onChange={(e) => typeVariable(id, { name: e.target.value.trim() })}
+          onChange={(e) => {
+            typeVariable(id, { name: e.target.value.trim() });
+            if (problem) redraw();
+          }}
           onBlur={() => saveTyped()}
         />
         <input

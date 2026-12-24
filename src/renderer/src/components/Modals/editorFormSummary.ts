@@ -2,7 +2,7 @@
 // the note in the heading of each section, which stands in for the fields of
 // a folded one, and what would be lost by closing it unsaved.
 import type { FieldPath } from 'react-hook-form';
-import type { ScheduleConfig } from '@shared/types';
+import type { ScheduleConfig, Variable } from '@shared/types';
 import { computeNextRun, scheduleDescription } from '../../lib/scheduleOverview';
 import { buildSchedule, scheduleProblem, type ScheduleFields } from '../shared/scheduleForm';
 import { formPlaceholders, type FormValues } from './editorForm';
@@ -20,8 +20,18 @@ export type FoldedSection = keyof typeof FOLDED_SECTIONS;
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
-export function commandNote(data: Parameters<typeof formPlaceholders>[0]): string {
-  const names = formPlaceholders(data).join(', ');
+/** Where the values come from that the variables already have. */
+function filledIn(names: string[], variables: Variable[]): string {
+  const known = names.flatMap((name) => variables.find((v) => v.name === name) ?? []);
+  if (known.length === 0) return '';
+  const [first] = known;
+  const shown = known.length > 1 || names.length > 1 ? known.map((v) => v.name).join(', ') : first.secret ? '' : first.value;
+  return `. Filled in from your variable${known.length > 1 ? 's' : ''}${shown && `: ${shown}`}`;
+}
+
+export function commandNote(data: Parameters<typeof formPlaceholders>[0], variables: Variable[] = []): string {
+  const placeholders = formPlaceholders(data);
+  const names = placeholders.join(', ') + filledIn(placeholders, variables);
   if (data.multiStep) {
     const steps = data.steps.filter((s) => s.value.trim()).length;
     return `${steps > 0 ? count(steps, 'step') : 'Steps'}, run in this order${names && `. Asks before each run: ${names}`}`;

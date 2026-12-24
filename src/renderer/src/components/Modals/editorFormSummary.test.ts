@@ -12,6 +12,17 @@ describe('the note of a section', () => {
     expect(commandNote(form({ command: 'dir' }))).toBe('Write {{name}} for a value you want to be asked for');
   });
 
+  it('says which of them a variable already has a value for', () => {
+    const variable = (name: string, value: string, secret = false) => ({ id: name, name, value, secret, computed: null });
+    const one = form({ command: 'echo {{myname}}' });
+    expect(commandNote(one, [variable('myname', 'Oleh')])).toBe('Asks before each run: myname. Filled in from your variable: Oleh');
+    expect(commandNote(one, [variable('myname', 'hunter2', true)])).toBe('Asks before each run: myname. Filled in from your variable');
+    expect(commandNote(one, [variable('other', 'x')])).toBe('Asks before each run: myname');
+    const two = form({ command: 'ping {{host}} {{count}}' });
+    expect(commandNote(two, [variable('host', 'x')])).toBe('Asks before each run: host, count. Filled in from your variable: host');
+    expect(commandNote(two, [variable('host', 'x'), variable('count', '4')])).toBe('Asks before each run: host, count. Filled in from your variables: host, count');
+  });
+
   it('counts the steps that are filled in', () => {
     const steps = (...values: string[]) => form({ multiStep: true, steps: values.map((value) => ({ value })) });
     expect(commandNote(steps('a', ' ', 'b'))).toBe('2 steps, run in this order');

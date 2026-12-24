@@ -89,7 +89,7 @@ export function ParamForm({ names, onRun, onCancel, usedBy, initialValues, onVal
                 }
               }}
             />
-            {known && <span className="field-hint" id={`${id}-from`}>{known.secret ? 'A saved secret' : 'From the variable of the same name'}. A new value is saved back to it.</span>}
+            {known && <span className="field-hint" id={`${id}-from`}>{known.secret ? 'Your saved secret' : 'Your saved value'}. Change it here, and it changes for every snippet that uses {name}.</span>}
           </div>
         );
       })}

@@ -3,7 +3,7 @@
 // redraw the rest of the form.
 import { useEffect, useState } from 'react';
 import { Controller, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
-import { Plus } from 'lucide-react';
+import { Braces, Plus } from 'lucide-react';
 import type { ScheduleConfig, ScheduleType, ShellType, Snippet } from '@shared/types';
 import { VALID_SCHEDULE_TYPES, VALID_SHELLS } from '@shared/types';
 import { SHELL_LABELS } from '../../lib/utils';
@@ -14,7 +14,9 @@ import { NAME_RULE, unusablePlaceholders } from '../shared/placeholderNames';
 import { SnippetPickerField } from '../shared/SnippetPicker';
 import { ThemedCombobox } from '../shared/ThemedCombobox';
 import { ThemedSelect } from '../shared/ThemedSelect';
-import { ICON_PRESETS } from '../../../modules/state';
+import { useSnippetsVersion } from '../../store/useSnippetsVersion';
+import { openVariables } from '../../store/useVariablesStore';
+import { ICON_PRESETS, state } from '../../../modules/state';
 import { formPlaceholders, type FormValues } from './editorForm';
 import { FOLDED_SECTIONS, chainNote, checksNote, commandNote, extrasNote, scheduleNote } from './editorFormSummary';
 import { Check, Field, RemoveRow, Section, useErrorOf } from './editorFormParts';
@@ -121,8 +123,16 @@ export function CommandSection() {
   const { multiStep, command, steps } = fields;
   const text = multiStep ? steps.map((s) => s.value).join('\n') : command;
   const unusable = unusablePlaceholders(text);
+  useSnippetsVersion(); // a variable was added or changed
+  const asks = formPlaceholders(fields).length > 0;
   return (
-    <Section title={multiStep ? 'Steps' : 'Command'} note={commandNote(fields)} filled={text.trim() !== ''} fields={[multiStep ? 'steps' : 'command', 'cwd']}>
+    <Section
+      title={multiStep ? 'Steps' : 'Command'}
+      note={commandNote(fields, state.variables)}
+      filled={text.trim() !== ''}
+      fields={[multiStep ? 'steps' : 'command', 'cwd']}
+      control={asks && <button type="button" className="btn" data-tip="Save a value under this name, and it is filled in by itself" onClick={() => void openVariables()}><Braces /><span>Variables…</span></button>}
+    >
       {multiStep ? <StepRows /> : <Field name="command" id="newCommand" aria-label="Command" mono rows={2} placeholder="Test-NetConnection {{host}}" />}
       {unusable.length > 0 && (
         <p className="field-hint">
@@ -175,13 +185,13 @@ export function RunSection({ isNew }: { isNew: boolean }) {
   return (
     <Section title="How it runs" filled={!isNew || multiStep || background || elevated} fields={[]}>
       <div className="editor-checks">
-        <Check name="background" id="backgroundToggle" label="Run in the background" hint={multiStep ? 'one command only' : 'Start and Stop instead of Run'} disabled={multiStep} onChange={(on) => { if (!on) setValue('autoRestart', false); }} />
+        <Check name="background" id="backgroundToggle" label="Run in the background" hint={multiStep ? 'one command only' : 'for servers: Start and Stop'} disabled={multiStep} onChange={(on) => { if (!on) setValue('autoRestart', false); }} />
         <Check name="autoRestart" id="autoRestartToggle" label="Restart if it crashes" hint="up to 5 times" disabled={!background} />
         <Check
           name="multiStep"
           id="multiStepToggle"
           label="Several steps"
-          hint="run one after another"
+          hint="one snippet made of several commands"
           onChange={(on) => {
             if (!on) return;
             if (getValues('steps').length === 0) setValue('steps', [{ value: '' }, { value: '' }]);
@@ -202,7 +212,7 @@ export function ChecksSection({ fold }: { fold: Fold }) {
   const message = useErrorOf()('captures');
   const note = checksNote({ expectExitCode, expectOutput, captures });
   return (
-    <Section title="Checks and saved values" note={fold.open ? null : note ?? 'Not set'} filled={note !== null} fields={FOLDED_SECTIONS.checks} fold={fold}>
+    <Section title="Check the result, save a value from it" note={fold.open ? null : note ?? 'Not set'} filled={note !== null} fields={FOLDED_SECTIONS.checks} fold={fold}>
       <div className="field-row">
         <Field name="expectExitCode" id="expectExitCode" label="Expected exit code" width="field-code" type="number" placeholder="e.g. 0" />
         <Field name="expectOutput" id="expectOutput" label="Output must contain" placeholder="e.g. OK" />
@@ -247,7 +257,7 @@ export function ChainSection({ fold, others }: { fold: Fold; others: Snippet[] }
     </div>
   );
   return (
-    <Section title="Before and after" note={fold.open ? null : note ?? 'Not set'} filled={note !== null} fields={FOLDED_SECTIONS.chain} fold={fold}>
+    <Section title="Run another snippet first or next" note={fold.open ? null : note ?? 'Not set'} filled={note !== null} fields={FOLDED_SECTIONS.chain} fold={fold}>
       <div className="field-row">
         {picker('runBeforeId', 'Run first')}
         {picker('runAfterId', 'Run next, if this succeeds')}
@@ -332,7 +342,7 @@ export function ExtrasSection({ fold }: { fold: Fold }) {
   const message = useErrorOf()('env');
   const note = extrasNote({ multiStep, env, stdinEnabled, stdin, notes });
   return (
-    <Section title="Environment, input, notes" note={fold.open ? null : note ?? 'Empty'} filled={note !== null} fields={FOLDED_SECTIONS.extras} fold={fold} last>
+    <Section title="Environment variables, input, notes" note={fold.open ? null : note ?? 'Empty'} filled={note !== null} fields={FOLDED_SECTIONS.extras} fold={fold} last>
       <div className="editor-rows">
         {fields.length > 0 && (
           <div className="field-row row-labels">

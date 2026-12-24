@@ -36,9 +36,9 @@ const DIALOGS: Surface[] = [
   // own Close button, Escape waits until the run is over.
   { isOpen: isBatchModalOpen, close: () => { if (!isBatchRunning()) closeBatchModal(); } },
   { isOpen: isGroupEditorOpen, close: closeGroupEditor },
+  { isOpen: isVariablesOpen, close: closeVariables },
   { isOpen: isEditorOpen, close: closeModal },
   { isOpen: isDetailsOpen, close: closeDetails },
-  { isOpen: isVariablesOpen, close: closeVariables },
 ];
 
 // One at a time, except that a clicked notification opens the run history over any of the others.

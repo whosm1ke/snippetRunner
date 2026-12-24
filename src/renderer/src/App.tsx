@@ -60,10 +60,10 @@ export function App() {
           classNames: { toast: 'toast', error: 'toast-error', success: 'toast-success', actionButton: 'toast-action-btn' },
         }}
       />
-      <VariablesModal />
       <DetailsModal />
       <GroupDetailsModal />
       <EditorModal />
+      <VariablesModal /> {/* the editor opens it, over itself */}
       <GroupsModal />
       <GroupEditorModal />
       <SettingsModal />
