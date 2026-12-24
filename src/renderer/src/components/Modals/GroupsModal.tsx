@@ -24,17 +24,20 @@ import { state } from '../../../modules/state';
 import { useScreenOpenAnimation } from '../../lib/screenAnimation';
 import { runGroup, useCountGroupRuns } from './runGroup';
 
-async function persistGroups() {
-  state.groups = await window.electronAPI.saveGroups(state.groups as Group[]);
-  bumpSnippetsVersion();
-}
-
-function duplicateGroup(group: Group) {
-  const groups = state.groups as Group[];
-  const copy: Group = { ...group, id: newId('grp'), name: `${group.name || '(untitled group)'} copy`, runCount: 0, lastRunAt: null };
-  groups.push(copy);
-  void persistGroups();
-  showToast(`Duplicated "${group.name || '(untitled group)'}"`);
+async function duplicateGroup(group: Group) {
+  const name = group.name || '(untitled group)';
+  // "Never ran" would make the scheduler start the copy within seconds; its
+  // first run belongs at the next slot instead (same as a duplicated snippet).
+  const schedule = group.schedule && { ...group.schedule, lastRunAt: new Date().toISOString() };
+  const copy: Group = { ...group, id: newId('grp'), name: `${name.slice(0, 95)} copy`, runCount: 0, lastRunAt: null, schedule };
+  try {
+    state.groups = await window.electronAPI.saveGroups([...(state.groups as Group[]), copy]);
+    bumpSnippetsVersion();
+    showToast(`Duplicated "${name}"`);
+  } catch (err) {
+    console.error('Duplicating a group failed:', err);
+    showToast('Not duplicated: the groups file is read-only or in use. Try again in a moment.', 'error');
+  }
 }
 
 // Cards show at most this many member chips before collapsing the rest

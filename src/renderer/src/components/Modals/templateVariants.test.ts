@@ -31,6 +31,12 @@ describe('generate variants', () => {
     expect(made).toMatchObject({ env: [{ key: 'T', value: 'a-1' }], cwd: 'C:\\1', stdin: '1{{p}}' });
   });
 
+  it('does not make a scheduled variant due right away', () => {
+    const schedule = { enabled: true, type: 'interval', intervalMinutes: 5, lastRunAt: '2020-01-01T00:00:00.000Z' };
+    const [made] = createVariants(snippet({ command: '{{h}}', schedule }), 'h', ['1'], '');
+    expect(Date.now() - new Date(made.schedule!.lastRunAt!).getTime()).toBeLessThan(5000);
+  });
+
   it('refuses what storage would cut', () => {
     const long = 'x'.repeat(4999);
     expect(variantsProblem(createVariants(snippet({ command: '{{h}}' }), 'h', [long + 'yy'], 'short'))).toMatch(/5001 characters, the limit is 5000/);

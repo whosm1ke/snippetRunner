@@ -38,6 +38,9 @@ export function createVariants(snippet: Snippet, placeholder: string, values: st
     pinned: false,
     runCount: 0,
     lastRunAt: null,
+    // "Never ran", or the original's last run long ago, would make the
+    // scheduler start every variant within seconds.
+    schedule: snippet.schedule && { ...snippet.schedule, lastRunAt: new Date().toISOString() },
     externalSource: null,
   }));
 }
