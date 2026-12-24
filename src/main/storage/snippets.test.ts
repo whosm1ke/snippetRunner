@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { app } from 'electron';
 import { afterAll, describe, it, expect } from 'vitest';
-import { sanitizeSnippet, readSnippets, saveSnippetsFromWindow, writeSnippets, VALID_SHELLS } from './snippets';
+import { DEFAULT_SNIPPETS, sanitizeSnippet, readSnippets, saveSnippetsFromWindow, writeSnippets, VALID_SHELLS } from './snippets';
 
 describe('sanitizeSnippet', () => {
   it('backfills every field with documented defaults for a minimal input', () => {
@@ -120,5 +120,21 @@ describe('saveSnippetsFromWindow', () => {
   it('does not mind that the steps of a sequence are longer than one command together', () => {
     const steps = ['a'.repeat(4000), 'b'.repeat(4000)];
     expect(saveSnippetsFromWindow([{ id: 'a', name: 'n', command: steps.join('\n'), steps }])[0].steps).toEqual(steps);
+  });
+});
+
+describe('the ready-made snippets of a new library', () => {
+  const ids = DEFAULT_SNIPPETS.map((s) => s.id);
+  const firstOf = (...tags: string[]) => DEFAULT_SNIPPETS.findIndex((s) => tags.includes(s.tag));
+
+  it('begin with what works on any computer', () => {
+    expect(ids).toHaveLength(42);
+    expect(new Set(ids).size).toBe(42);
+    expect(ids.slice(0, 4)).toEqual(['top-cpu-processes', 'disk-space', 'system-uptime', 'ip-config']);
+    expect(firstOf('git', 'npm', 'docker')).toBeGreaterThan(9); // out of reach of the digit keys
+  });
+
+  it('end with the ones that close or delete something', () => {
+    expect(ids.slice(-7).sort()).toEqual(['clear-temp-files', 'docker-compose-down', 'docker-prune', 'flush-dns', 'kill-process-by-name', 'npm-cache-clean', 'restart-explorer']);
   });
 });
