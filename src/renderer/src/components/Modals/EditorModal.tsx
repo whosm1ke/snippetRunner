@@ -20,7 +20,7 @@
 // at save time, which isn't something a static per-field schema can check,
 // and turning them into zod rules would be new scope beyond porting the
 // form's own state management.
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useForm, useFieldArray, Controller, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -29,12 +29,13 @@ import type { ShellType, ScheduleType, Snippet, EnvVar } from '@shared/types';
 import { VALID_SHELLS, VALID_SCHEDULE_TYPES } from '@shared/types';
 import { newId, findDependencyCycle, extractPlaceholders } from '../../lib/utils';
 import { showToast } from '../../lib/toast';
+import { DiscardChangesDialog } from '../shared/ConfirmDialog';
 import { Dialog } from '../shared/Dialog';
 import { ThemedSelect } from '../shared/ThemedSelect';
 import { ThemedCombobox } from '../shared/ThemedCombobox';
 import { SnippetPickerField } from '../shared/SnippetPicker';
 import { InfoHint } from '../shared/InfoHint';
-import { useEditorStore, closeModal } from '../../store/useEditorStore';
+import { useEditorStore, closeModal, closeEditorNow, keepEditing, editorGuard } from '../../store/useEditorStore';
 import { state, ICON_PRESETS } from '../../../modules/state';
 import { persistSnippets } from '../../lib/snippetsStore';
 
@@ -88,6 +89,11 @@ const FormSchema = z
     intervalMinutes: z.string(),
     dailyTime: z.string(),
     cronExpr: z.string(),
+    // Fixed {{placeholder}} -> value overrides for THIS snippet's own
+    // schedule (see @shared/types/paramValues.ts), keyed by placeholder name.
+    // A name with no entry (or a blank one) falls back to a matching saved
+    // global variable at run time.
+    paramValues: z.record(z.string(), z.string()),
   })
   .superRefine((data, ctx) => {
     if (!data.name.trim()) {
@@ -116,6 +122,7 @@ function emptyForm(): FormValues {
     expectExitCode: '', expectOutput: '',
     runAfterId: '', runBeforeId: '',
     scheduleEnabled: false, scheduleType: 'interval', intervalMinutes: '60', dailyTime: '09:00', cronExpr: '*/15 * * * *',
+    paramValues: {},
   };
 }
 
@@ -157,17 +164,19 @@ function formFromSnippet(snippet: Snippet, candidates: Snippet[]): FormValues {
     intervalMinutes: String((snippet.schedule && snippet.schedule.intervalMinutes) || 60),
     dailyTime: (snippet.schedule && snippet.schedule.dailyTime) || '09:00',
     cronExpr: (snippet.schedule && snippet.schedule.cronExpr) || '*/15 * * * *',
+    paramValues: snippet.schedule?.paramValues || {},
   };
 }
 
 export function EditorModal() {
-  const { open, editingId } = useEditorStore();
+  const { open, editingId, confirmDiscard } = useEditorStore();
   const {
     register,
     control,
     handleSubmit,
     watch,
     setValue,
+    getValues,
     reset,
     formState: { errors },
   } = useForm<FormValues>({ resolver: zodResolver(FormSchema), defaultValues: emptyForm() });
@@ -175,13 +184,6 @@ export function EditorModal() {
   const envArray = useFieldArray({ control, name: 'env' });
   const capturesArray = useFieldArray({ control, name: 'captures' });
 
-  // Fixed {{placeholder}} -> value overrides for THIS snippet's own
-  // schedule (see @shared/types/paramValues.ts) — not a react-hook-form
-  // field since its row set tracks whatever placeholders are actually
-  // typed into command/steps right now, not a fixed-shape array the way
-  // env/captures are. Keyed by placeholder name; a name with no entry (or
-  // a blank one) falls back to a matching saved global variable at run time.
-  const [scheduleParamValues, setScheduleParamValues] = useState<Record<string, string>>({});
 
   const snippets = state.snippets as Snippet[];
   const editingSnippet = editingId ? snippets.find((s) => s.id === editingId) : null;
@@ -190,7 +192,11 @@ export function EditorModal() {
   useEffect(() => {
     if (!open) return;
     reset(editingSnippet ? formFromSnippet(editingSnippet, candidates) : emptyForm());
-    setScheduleParamValues(editingSnippet?.schedule?.paramValues || {});
+    // Compared on demand rather than through formState.isDirty: subscribing to
+    // that would re-render this whole form on every keystroke.
+    const untouched = JSON.stringify(getValues());
+    const unwatch = editorGuard.watch(() => JSON.stringify(getValues()) !== untouched);
+    return unwatch;
     // Only reset when the modal transitions open/closed or which snippet is
     // being edited changes — not on every candidates/editingSnippet
     // recompute (those are derived fresh every render).
@@ -209,6 +215,7 @@ export function EditorModal() {
   const scheduleType = watch('scheduleType');
   const watchedCommand = watch('command');
   const watchedSteps = watch('steps');
+  const paramValues = watch('paramValues');
   // Union of both, regardless of the multiStep toggle's current position —
   // simpler than branching on `multiStep` here, and harmless: whichever
   // field isn't actually used at submit time just contributes no names.
@@ -269,7 +276,7 @@ export function EditorModal() {
     // actually uses, with a non-blank value — a blank row means "fall back
     // to a global variable," not "set it to the empty string."
     const finalPlaceholderNames = extractPlaceholders(command);
-    const paramValuesEntries = Object.entries(scheduleParamValues).filter(([k, v]) => finalPlaceholderNames.includes(k) && v.trim() !== '');
+    const paramValuesEntries = Object.entries(data.paramValues).filter(([k, v]) => finalPlaceholderNames.includes(k) && v.trim() !== '');
     const schedule = data.scheduleEnabled
       ? {
           enabled: true,
@@ -294,7 +301,7 @@ export function EditorModal() {
       snippets.push({ id: newId('snip'), ...fields, pinned: false, runCount: 0, lastRunAt: null } as Snippet);
     }
 
-    persistSnippets().then(() => closeModal()); // emits 'snippets-changed' — cards/tags/favorites redraw themselves
+    persistSnippets().then(() => closeEditorNow()); // emits 'snippets-changed' — cards/tags/favorites redraw themselves
   };
 
   /** Focuses the first invalid field on a failed submit — RHF does this automatically for plain register()'d inputs (name, command), but `steps` errors attach to the array itself, not one row's input, so that case needs a manual focus. */
@@ -303,332 +310,335 @@ export function EditorModal() {
   }
 
   return (
-    <Dialog labelledBy="modalTitle" className="modal modal-wide" initialFocus="#newName" returnToSearch onRequestClose={closeModal}>
-      <h2 id="modalTitle">{editingId ? 'Edit snippet' : 'New snippet'}</h2>
+    <>
+      <Dialog labelledBy="modalTitle" className="modal modal-wide" initialFocus="#newName" returnToSearch onRequestClose={closeModal}>
+        <h2 id="modalTitle">{editingId ? 'Edit snippet' : 'New snippet'}</h2>
 
-      <div className="field-row">
-        <div className="field-col field-col-narrow">
-          <label className="field-label" htmlFor="newIcon">Icon</label>
-          <input type="text" id="newIcon" className="field-input icon-input" placeholder="Auto" maxLength={4} {...register('icon')} />
-        </div>
-        <div className="field-col">
-          <label className="field-label" htmlFor="newName">Name</label>
-          <input type="text" id="newName" className={'field-input' + (errors.name ? ' field-invalid' : '')} placeholder="e.g. Check listening ports" autoComplete="off" {...register('name')} />
-          {errors.name && <span className="field-error">{errors.name.message}</span>}
-        </div>
-      </div>
-      <div className="icon-picker">
-        {ICON_PRESETS.map((emoji: string) => (
-          <button type="button" key={emoji} className="icon-picker-btn" onClick={() => setValue('icon', emoji)}>
-            {emoji}
-          </button>
-        ))}
-      </div>
-
-      <label className="field-label" htmlFor="newTag">Tag / category</label>
-      <Controller
-        name="tag"
-        control={control}
-        render={({ field }) => (
-          <ThemedCombobox
-            id="newTag"
-            placeholder="e.g. network"
-            value={field.value}
-            onChange={field.onChange}
-            options={tags.map((t) => ({ value: t, label: t }))}
-            emptyLabel="No matching tags — type to create a new one"
-          />
-        )}
-      />
-
-      <label className="checkbox-row" htmlFor="multiStepToggle">
-        <input
-          type="checkbox"
-          id="multiStepToggle"
-          {...register('multiStep', {
-            onChange: (e) => {
-              const checked = e.target.checked;
-              if (checked && stepsArray.fields.length === 0) stepsArray.replace([{ value: '' }, { value: '' }]);
-              if (checked) setValue('background', false);
-            },
-          })}
-        />
-        <span title="Runs each step in order, shows per-step results">Multi-step sequence</span>
-      </label>
-
-      {!multiStep ? (
-        <div>
-          <label className="field-label" htmlFor="newCommand" title="Use {{name}} for a value you'll fill in before each run">
-            Command
-          </label>
-          <textarea id="newCommand" className={'field-textarea' + (errors.command ? ' field-invalid' : '')} rows={4} placeholder="Test-NetConnection {{host}}" {...register('command')} />
-          {errors.command && <span className="field-error">{errors.command.message}</span>}
-        </div>
-      ) : (
-        <div>
-          <label className="field-label">Steps</label>
-          <div className="steps-list">
-            {stepsArray.fields.map((field, i) => (
-              <div className="step-row" key={field.id}>
-                <span className="step-row-num">{i + 1}.</span>
-                <input
-                  type="text"
-                  className="step-row-input"
-                  placeholder="Get-Process {{name}}"
-                  {...register(`steps.${i}.value` as const)}
-                />
-                <button type="button" className="step-remove-btn" title="Remove step" onClick={() => stepsArray.remove(i)}>
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            ))}
+        <div className="field-row">
+          <div className="field-col field-col-narrow">
+            <label className="field-label" htmlFor="newIcon">Icon</label>
+            <input type="text" id="newIcon" className="field-input icon-input" placeholder="Auto" maxLength={4} {...register('icon')} />
           </div>
-          {/* A superRefine issue on the whole `steps` array (not one row) lands under .root, not .message directly — RHF's FieldErrors shape for a useFieldArray'd field reserves the plain key for per-row errors. */}
-          {stepsError && <span className="field-error">{stepsError}</span>}
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => stepsArray.append({ value: '' })}>
-            + Add step
-          </button>
-          <label className="checkbox-row" htmlFor="stopOnStepErrorToggle" title="Otherwise every step runs regardless">
-            <input type="checkbox" id="stopOnStepErrorToggle" {...register('stopOnStepError')} />
-            <span>Stop if a step fails</span>
-          </label>
-        </div>
-      )}
-
-      <div className="field-row">
-        <div className="field-col">
-          <label className="field-label" htmlFor="newCwd" title="Optional">
-            Working directory
-          </label>
-          <input type="text" id="newCwd" className="field-input" placeholder="C:\Projects\my-app" autoComplete="off" {...register('cwd')} />
-        </div>
-        <div className="field-col field-col-narrow">
-          <label className="field-label" htmlFor="newShell">Shell</label>
-          <Controller
-            name="shell"
-            control={control}
-            render={({ field }) => (
-              <ThemedSelect
-                id="newShell"
-                value={field.value}
-                options={SHELL_OPTIONS}
-                onChange={(value) => {
-                  field.onChange(value);
-                  if (value !== 'powershell') setValue('elevated', false);
-                }}
-              />
-            )}
-          />
-        </div>
-      </div>
-
-      <label className={'checkbox-row' + (shell !== 'powershell' ? ' disabled' : '')} htmlFor="newElevated" id="elevatedRow" title="PowerShell only — triggers a UAC prompt">
-        <input type="checkbox" id="newElevated" disabled={shell !== 'powershell'} {...register('elevated')} />
-        <span>Run as Administrator</span>
-      </label>
-
-      {shell === 'ssh' && (
-        <div className="ssh-fields">
-          <div className="field-row">
-            <div className="field-col">
-              <label className="field-label" htmlFor="sshHost">Host</label>
-              <input type="text" id="sshHost" className="field-input" placeholder="example.com" autoComplete="off" {...register('sshHost')} />
-            </div>
-            <div className="field-col field-col-narrow">
-              <label className="field-label" htmlFor="sshPort">Port</label>
-              <input type="number" id="sshPort" className="field-input" placeholder="22" {...register('sshPort')} />
-            </div>
-          </div>
-          <div className="field-row">
-            <div className="field-col">
-              <label className="field-label" htmlFor="sshUsername">Username</label>
-              <input type="text" id="sshUsername" className="field-input" placeholder="deploy" autoComplete="off" {...register('sshUsername')} />
-            </div>
-            <div className="field-col">
-              <label className="field-label" htmlFor="sshIdentityFile" title="Optional — falls back to ssh's own default/agent">
-                Identity file
-              </label>
-              <input type="text" id="sshIdentityFile" className="field-input" placeholder="C:\Users\me\.ssh\id_ed25519" autoComplete="off" {...register('sshIdentityFile')} />
-            </div>
+          <div className="field-col">
+            <label className="field-label" htmlFor="newName">Name</label>
+            <input type="text" id="newName" className={'field-input' + (errors.name ? ' field-invalid' : '')} placeholder="e.g. Check listening ports" autoComplete="off" {...register('name')} />
+            {errors.name && <span className="field-error">{errors.name.message}</span>}
           </div>
         </div>
-      )}
+        <div className="icon-picker">
+          {ICON_PRESETS.map((emoji: string) => (
+            <button type="button" key={emoji} className="icon-picker-btn" onClick={() => setValue('icon', emoji)}>
+              {emoji}
+            </button>
+          ))}
+        </div>
 
-      {!multiStep && (
-        <div>
-          <label
-            className="checkbox-row"
-            htmlFor="backgroundToggle"
-            title="Start/Stop a long-running process — dev server, docker compose up, tail -f — instead of run-once"
-          >
-            <input
-              type="checkbox"
-              id="backgroundToggle"
-              {...register('background', { onChange: (e) => { if (!e.target.checked) setValue('autoRestart', false); } })}
+        <label className="field-label" htmlFor="newTag">Tag / category</label>
+        <Controller
+          name="tag"
+          control={control}
+          render={({ field }) => (
+            <ThemedCombobox
+              id="newTag"
+              placeholder="e.g. network"
+              value={field.value}
+              onChange={field.onChange}
+              options={tags.map((t) => ({ value: t, label: t }))}
+              emptyLabel="No matching tags — type to create a new one"
             />
-            <span>Run as a background process</span>
-          </label>
-          {background && (
-            <label className="checkbox-row" htmlFor="autoRestartToggle" id="autoRestartRow" title="Gives up after 5 restarts in a row">
-              <input type="checkbox" id="autoRestartToggle" {...register('autoRestart')} />
-              <span>Restart automatically if it crashes</span>
+          )}
+        />
+
+        <label className="checkbox-row" htmlFor="multiStepToggle">
+          <input
+            type="checkbox"
+            id="multiStepToggle"
+            {...register('multiStep', {
+              onChange: (e) => {
+                const checked = e.target.checked;
+                if (checked && stepsArray.fields.length === 0) stepsArray.replace([{ value: '' }, { value: '' }]);
+                if (checked) setValue('background', false);
+              },
+            })}
+          />
+          <span title="Runs each step in order, shows per-step results">Multi-step sequence</span>
+        </label>
+
+        {!multiStep ? (
+          <div>
+            <label className="field-label" htmlFor="newCommand" title="Use {{name}} for a value you'll fill in before each run">
+              Command
             </label>
-          )}
-        </div>
-      )}
-
-      <label className="checkbox-row" htmlFor="stdinToggle" title="Piped into the command as it runs">
-        <input type="checkbox" id="stdinToggle" {...register('stdinEnabled')} />
-        <span>Provide stdin input</span>
-      </label>
-      {stdinEnabled && (
-        <div>
-          <textarea id="newStdin" className="field-textarea" rows={2} placeholder="Text piped to the command's stdin" {...register('stdin')} />
-        </div>
-      )}
-
-      <label className="field-label" title="Optional, added on top of the normal environment">Environment variables</label>
-      <div className="env-list">
-        {envArray.fields.map((field, i) => (
-          <div className="env-row" key={field.id}>
-            <input type="text" className="field-input env-key-input" placeholder="KEY" {...register(`env.${i}.key` as const)} />
-            <input type="text" className="field-input env-value-input" placeholder="value" {...register(`env.${i}.value` as const)} />
-            <button type="button" className="step-remove-btn" title="Remove" onClick={() => envArray.remove(i)}>
-              <Trash2 size={13} />
+            <textarea id="newCommand" className={'field-textarea' + (errors.command ? ' field-invalid' : '')} rows={4} placeholder="Test-NetConnection {{host}}" {...register('command')} />
+            {errors.command && <span className="field-error">{errors.command.message}</span>}
+          </div>
+        ) : (
+          <div>
+            <label className="field-label">Steps</label>
+            <div className="steps-list">
+              {stepsArray.fields.map((field, i) => (
+                <div className="step-row" key={field.id}>
+                  <span className="step-row-num">{i + 1}.</span>
+                  <input
+                    type="text"
+                    className="step-row-input"
+                    placeholder="Get-Process {{name}}"
+                    {...register(`steps.${i}.value` as const)}
+                  />
+                  <button type="button" className="step-remove-btn" title="Remove step" onClick={() => stepsArray.remove(i)}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            {/* A superRefine issue on the whole `steps` array (not one row) lands under .root, not .message directly — RHF's FieldErrors shape for a useFieldArray'd field reserves the plain key for per-row errors. */}
+            {stepsError && <span className="field-error">{stepsError}</span>}
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => stepsArray.append({ value: '' })}>
+              + Add step
             </button>
+            <label className="checkbox-row" htmlFor="stopOnStepErrorToggle" title="Otherwise every step runs regardless">
+              <input type="checkbox" id="stopOnStepErrorToggle" {...register('stopOnStepError')} />
+              <span>Stop if a step fails</span>
+            </label>
           </div>
-        ))}
-      </div>
-      <button type="button" className="btn btn-ghost btn-small" onClick={() => envArray.append({ key: '', value: '' })}>
-        + Add variable
-      </button>
-
-      <label className="field-label" title="Optional — extracts a value into a global variable after each run">Capture from output</label>
-      <div className="env-list">
-        {capturesArray.fields.map((field, i) => (
-          <div className="env-row" key={field.id}>
-            <input type="text" className="field-input env-key-input" placeholder="variable name" {...register(`captures.${i}.variable` as const)} />
-            <input type="text" className="field-input env-value-input" placeholder="regex, e.g. id: (\w+)" {...register(`captures.${i}.pattern` as const)} />
-            <button type="button" className="step-remove-btn" title="Remove" onClick={() => capturesArray.remove(i)}>
-              <Trash2 size={13} />
-            </button>
-          </div>
-        ))}
-      </div>
-      <button type="button" className="btn btn-ghost btn-small" onClick={() => capturesArray.append({ variable: '', pattern: '' })}>
-        + Add capture
-      </button>
-
-      <div className="field-row">
-        <div className="field-col">
-          <label className="field-label" htmlFor="expectExitCode" title="Optional">
-            Expect exit code
-          </label>
-          <input type="number" id="expectExitCode" className="field-input" placeholder="e.g. 0" {...register('expectExitCode')} />
-        </div>
-        <div className="field-col">
-          <label className="field-label" htmlFor="expectOutput" title="Optional">
-            Expect output contains
-          </label>
-          <input type="text" id="expectOutput" className="field-input" placeholder="e.g. OK" autoComplete="off" {...register('expectOutput')} />
-        </div>
-      </div>
-
-      <label className="field-label" title="Auto-runs once this snippet succeeds">
-        Run after this one
-      </label>
-      <Controller
-        name="runAfterId"
-        control={control}
-        render={({ field }) => (
-          <SnippetPickerField value={field.value} onChange={field.onChange} snippets={candidates} placeholder="Not set" emptyLabel="No other snippets yet" clearable />
         )}
-      />
 
-      <label className="field-label" title="Runs first, every time this snippet runs; skipped if it fails">
-        Run before this one
-      </label>
-      <Controller
-        name="runBeforeId"
-        control={control}
-        render={({ field }) => (
-          <SnippetPickerField value={field.value} onChange={field.onChange} snippets={candidates} placeholder="Not set" emptyLabel="No other snippets yet" clearable />
-        )}
-      />
-
-      <label className="checkbox-row" htmlFor="scheduleToggle" title="In the background, while the app is running">
-        <input type="checkbox" id="scheduleToggle" {...register('scheduleEnabled')} />
-        <span>Run on a schedule</span>
-      </label>
-      {scheduleEnabled && (
-        <div>
-          <div className="segmented" id="scheduleTypeSegmented">
-            {(['interval', 'daily', 'cron'] as ScheduleType[]).map((t) => (
-              <button
-                type="button"
-                key={t}
-                className={'segmented-btn' + (scheduleType === t ? ' active' : '')}
-                onClick={() => setValue('scheduleType', t)}
-              >
-                {t === 'interval' ? 'Every N minutes' : t === 'daily' ? 'Daily at' : 'Cron'}
-              </button>
-            ))}
+        <div className="field-row">
+          <div className="field-col">
+            <label className="field-label" htmlFor="newCwd" title="Optional">
+              Working directory
+            </label>
+            <input type="text" id="newCwd" className="field-input" placeholder="C:\Projects\my-app" autoComplete="off" {...register('cwd')} />
           </div>
-          {scheduleType === 'interval' && (
-            <div className="schedule-field-row">
-              <input type="number" className="field-input" min={1} placeholder="60" {...register('intervalMinutes')} />
-              <span className="field-hint">minutes</span>
-            </div>
-          )}
-          {scheduleType === 'daily' && (
-            <div className="schedule-field-row">
-              <input type="time" className="field-input" {...register('dailyTime')} />
-            </div>
-          )}
-          {scheduleType === 'cron' && (
-            <div className="schedule-field-row">
-              <input type="text" className="field-input" placeholder="*/15 * * * *" {...register('cronExpr')} />
-              <p className="field-hint">5 fields: minute hour day-of-month month day-of-week — <code>*</code>, <code>*/n</code>, ranges and lists supported.</p>
-            </div>
-          )}
-          {schedulePlaceholderNames.length > 0 && (
-            <>
-              <label className="field-label">
-                Fixed values for this schedule{' '}
-                <InfoHint text="Optional, per-placeholder — checked before falling back to a saved global variable. Leave a value blank to keep using the global variable of the same name." />
-              </label>
-              <div className="env-list">
-                {schedulePlaceholderNames.map((paramName) => (
-                  <div className="env-row" key={paramName}>
-                    <span className="schedule-param-name">{`{{${paramName}}}`}</span>
-                    <input
-                      type="text"
-                      className="field-input env-value-input"
-                      placeholder="uses a global variable if left blank"
-                      value={scheduleParamValues[paramName] || ''}
-                      onChange={(e) => setScheduleParamValues((prev) => ({ ...prev, [paramName]: e.target.value }))}
-                    />
-                  </div>
-                ))}
+          <div className="field-col field-col-narrow">
+            <label className="field-label" htmlFor="newShell">Shell</label>
+            <Controller
+              name="shell"
+              control={control}
+              render={({ field }) => (
+                <ThemedSelect
+                  id="newShell"
+                  value={field.value}
+                  options={SHELL_OPTIONS}
+                  onChange={(value) => {
+                    field.onChange(value);
+                    if (value !== 'powershell') setValue('elevated', false);
+                  }}
+                />
+              )}
+            />
+          </div>
+        </div>
+
+        <label className={'checkbox-row' + (shell !== 'powershell' ? ' disabled' : '')} htmlFor="newElevated" id="elevatedRow" title="PowerShell only — triggers a UAC prompt">
+          <input type="checkbox" id="newElevated" disabled={shell !== 'powershell'} {...register('elevated')} />
+          <span>Run as Administrator</span>
+        </label>
+
+        {shell === 'ssh' && (
+          <div className="ssh-fields">
+            <div className="field-row">
+              <div className="field-col">
+                <label className="field-label" htmlFor="sshHost">Host</label>
+                <input type="text" id="sshHost" className="field-input" placeholder="example.com" autoComplete="off" {...register('sshHost')} />
               </div>
-            </>
-          )}
+              <div className="field-col field-col-narrow">
+                <label className="field-label" htmlFor="sshPort">Port</label>
+                <input type="number" id="sshPort" className="field-input" placeholder="22" {...register('sshPort')} />
+              </div>
+            </div>
+            <div className="field-row">
+              <div className="field-col">
+                <label className="field-label" htmlFor="sshUsername">Username</label>
+                <input type="text" id="sshUsername" className="field-input" placeholder="deploy" autoComplete="off" {...register('sshUsername')} />
+              </div>
+              <div className="field-col">
+                <label className="field-label" htmlFor="sshIdentityFile" title="Optional — falls back to ssh's own default/agent">
+                  Identity file
+                </label>
+                <input type="text" id="sshIdentityFile" className="field-input" placeholder="C:\Users\me\.ssh\id_ed25519" autoComplete="off" {...register('sshIdentityFile')} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {!multiStep && (
+          <div>
+            <label
+              className="checkbox-row"
+              htmlFor="backgroundToggle"
+              title="Start/Stop a long-running process — dev server, docker compose up, tail -f — instead of run-once"
+            >
+              <input
+                type="checkbox"
+                id="backgroundToggle"
+                {...register('background', { onChange: (e) => { if (!e.target.checked) setValue('autoRestart', false); } })}
+              />
+              <span>Run as a background process</span>
+            </label>
+            {background && (
+              <label className="checkbox-row" htmlFor="autoRestartToggle" id="autoRestartRow" title="Gives up after 5 restarts in a row">
+                <input type="checkbox" id="autoRestartToggle" {...register('autoRestart')} />
+                <span>Restart automatically if it crashes</span>
+              </label>
+            )}
+          </div>
+        )}
+
+        <label className="checkbox-row" htmlFor="stdinToggle" title="Piped into the command as it runs">
+          <input type="checkbox" id="stdinToggle" {...register('stdinEnabled')} />
+          <span>Provide stdin input</span>
+        </label>
+        {stdinEnabled && (
+          <div>
+            <textarea id="newStdin" className="field-textarea" rows={2} placeholder="Text piped to the command's stdin" {...register('stdin')} />
+          </div>
+        )}
+
+        <label className="field-label" title="Optional, added on top of the normal environment">Environment variables</label>
+        <div className="env-list">
+          {envArray.fields.map((field, i) => (
+            <div className="env-row" key={field.id}>
+              <input type="text" className="field-input env-key-input" placeholder="KEY" {...register(`env.${i}.key` as const)} />
+              <input type="text" className="field-input env-value-input" placeholder="value" {...register(`env.${i}.value` as const)} />
+              <button type="button" className="step-remove-btn" title="Remove" onClick={() => envArray.remove(i)}>
+                <Trash2 size={13} />
+              </button>
+            </div>
+          ))}
         </div>
-      )}
-
-      <label className="field-label" htmlFor="newNotes" title="Optional — shown expandable on the card">
-        Notes
-      </label>
-      <textarea id="newNotes" className="field-textarea notes-textarea" rows={2} placeholder="Why this snippet exists, gotchas, links…" {...register('notes')} />
-
-      <div className="modal-actions">
-        <button type="button" id="cancelAddBtn" className="btn btn-ghost" onClick={closeModal}>
-          Cancel
+        <button type="button" className="btn btn-ghost btn-small" onClick={() => envArray.append({ key: '', value: '' })}>
+          + Add variable
         </button>
-        <button type="button" id="saveAddBtn" className="btn btn-primary" onClick={handleSubmit(onValid, onInvalid)}>
-          {editingId ? 'Save changes' : 'Save snippet'}
+
+        <label className="field-label" title="Optional — extracts a value into a global variable after each run">Capture from output</label>
+        <div className="env-list">
+          {capturesArray.fields.map((field, i) => (
+            <div className="env-row" key={field.id}>
+              <input type="text" className="field-input env-key-input" placeholder="variable name" {...register(`captures.${i}.variable` as const)} />
+              <input type="text" className="field-input env-value-input" placeholder="regex, e.g. id: (\w+)" {...register(`captures.${i}.pattern` as const)} />
+              <button type="button" className="step-remove-btn" title="Remove" onClick={() => capturesArray.remove(i)}>
+                <Trash2 size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+        <button type="button" className="btn btn-ghost btn-small" onClick={() => capturesArray.append({ variable: '', pattern: '' })}>
+          + Add capture
         </button>
-      </div>
-    </Dialog>
+
+        <div className="field-row">
+          <div className="field-col">
+            <label className="field-label" htmlFor="expectExitCode" title="Optional">
+              Expect exit code
+            </label>
+            <input type="number" id="expectExitCode" className="field-input" placeholder="e.g. 0" {...register('expectExitCode')} />
+          </div>
+          <div className="field-col">
+            <label className="field-label" htmlFor="expectOutput" title="Optional">
+              Expect output contains
+            </label>
+            <input type="text" id="expectOutput" className="field-input" placeholder="e.g. OK" autoComplete="off" {...register('expectOutput')} />
+          </div>
+        </div>
+
+        <label className="field-label" title="Auto-runs once this snippet succeeds">
+          Run after this one
+        </label>
+        <Controller
+          name="runAfterId"
+          control={control}
+          render={({ field }) => (
+            <SnippetPickerField value={field.value} onChange={field.onChange} snippets={candidates} placeholder="Not set" emptyLabel="No other snippets yet" clearable />
+          )}
+        />
+
+        <label className="field-label" title="Runs first, every time this snippet runs; skipped if it fails">
+          Run before this one
+        </label>
+        <Controller
+          name="runBeforeId"
+          control={control}
+          render={({ field }) => (
+            <SnippetPickerField value={field.value} onChange={field.onChange} snippets={candidates} placeholder="Not set" emptyLabel="No other snippets yet" clearable />
+          )}
+        />
+
+        <label className="checkbox-row" htmlFor="scheduleToggle" title="In the background, while the app is running">
+          <input type="checkbox" id="scheduleToggle" {...register('scheduleEnabled')} />
+          <span>Run on a schedule</span>
+        </label>
+        {scheduleEnabled && (
+          <div>
+            <div className="segmented" id="scheduleTypeSegmented">
+              {(['interval', 'daily', 'cron'] as ScheduleType[]).map((t) => (
+                <button
+                  type="button"
+                  key={t}
+                  className={'segmented-btn' + (scheduleType === t ? ' active' : '')}
+                  onClick={() => setValue('scheduleType', t)}
+                >
+                  {t === 'interval' ? 'Every N minutes' : t === 'daily' ? 'Daily at' : 'Cron'}
+                </button>
+              ))}
+            </div>
+            {scheduleType === 'interval' && (
+              <div className="schedule-field-row">
+                <input type="number" className="field-input" min={1} placeholder="60" {...register('intervalMinutes')} />
+                <span className="field-hint">minutes</span>
+              </div>
+            )}
+            {scheduleType === 'daily' && (
+              <div className="schedule-field-row">
+                <input type="time" className="field-input" {...register('dailyTime')} />
+              </div>
+            )}
+            {scheduleType === 'cron' && (
+              <div className="schedule-field-row">
+                <input type="text" className="field-input" placeholder="*/15 * * * *" {...register('cronExpr')} />
+                <p className="field-hint">5 fields: minute hour day-of-month month day-of-week — <code>*</code>, <code>*/n</code>, ranges and lists supported.</p>
+              </div>
+            )}
+            {schedulePlaceholderNames.length > 0 && (
+              <>
+                <label className="field-label">
+                  Fixed values for this schedule{' '}
+                  <InfoHint text="Optional, per-placeholder — checked before falling back to a saved global variable. Leave a value blank to keep using the global variable of the same name." />
+                </label>
+                <div className="env-list">
+                  {schedulePlaceholderNames.map((paramName) => (
+                    <div className="env-row" key={paramName}>
+                      <span className="schedule-param-name">{`{{${paramName}}}`}</span>
+                      <input
+                        type="text"
+                        className="field-input env-value-input"
+                        placeholder="uses a global variable if left blank"
+                        value={paramValues[paramName] || ''}
+                        onChange={(e) => setValue('paramValues', { ...paramValues, [paramName]: e.target.value })}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        <label className="field-label" htmlFor="newNotes" title="Optional — shown expandable on the card">
+          Notes
+        </label>
+        <textarea id="newNotes" className="field-textarea notes-textarea" rows={2} placeholder="Why this snippet exists, gotchas, links…" {...register('notes')} />
+
+        <div className="modal-actions">
+          <button type="button" id="cancelAddBtn" className="btn btn-ghost" onClick={closeModal}>
+            Cancel
+          </button>
+          <button type="button" id="saveAddBtn" className="btn btn-primary" onClick={handleSubmit(onValid, onInvalid)}>
+            {editingId ? 'Save changes' : 'Save snippet'}
+          </button>
+        </div>
+      </Dialog>
+      {confirmDiscard && <DiscardChangesDialog onDiscard={closeEditorNow} onKeep={keepEditing} />}
+    </>
   );
 }

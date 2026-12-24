@@ -22,14 +22,18 @@ import type { Group } from '@shared/types';
 import { state } from '../../modules/state';
 import { bumpSnippetsVersion } from './useSnippetsVersion';
 import { emitEditorClosed } from '../lib/events';
+import { createCloseGuard } from './closeGuard';
 
 interface GroupsState {
   open: boolean; // the groups list screen
   editorOpen: boolean; // the group editor modal
   editingId: string | null; // which group the editor modal is for; null = "new group"
+  confirmDiscard: boolean; // asked to close the editor with unsaved edits — GroupEditorModal.tsx shows the question
 }
 
-const useStore = create<GroupsState>(() => ({ open: false, editorOpen: false, editingId: null }));
+const useStore = create<GroupsState>(() => ({ open: false, editorOpen: false, editingId: null, confirmDiscard: false }));
+
+export const groupEditorGuard = createCloseGuard();
 
 export function useGroupsStore(): GroupsState {
   return useStore();
@@ -55,12 +59,22 @@ export function isGroupsOpen(): boolean {
 
 /** Opens the group editor modal for `group` (or blank for a new one) — safe to call from anywhere (the plain groups list, Details, Schedule, a pipeline's own Inspector, …) since it's a `.modal`, not a `.screen`. */
 export function openGroupEditor(group: Group | null): void {
-  useStore.setState({ editorOpen: true, editingId: group ? group.id : null });
+  useStore.setState({ editorOpen: true, editingId: group ? group.id : null, confirmDiscard: false });
 }
 
-/** Closes the group editor modal — see this file's own header comment on why this fires the shared onEditorClosed bus event. */
+/** Escape, a click outside: closes the group editor, unless that would lose something typed — then it asks first. */
 export function closeGroupEditor(): void {
-  useStore.setState({ editorOpen: false, editingId: null });
+  if (groupEditorGuard.hasUnsavedEdits()) useStore.setState({ confirmDiscard: true });
+  else closeGroupEditorNow();
+}
+
+export function keepEditingGroup(): void {
+  useStore.setState({ confirmDiscard: false });
+}
+
+/** Closes without asking — after a save or delete, or once the user chose to discard. See this file's own header comment on why it fires the shared onEditorClosed bus event. */
+export function closeGroupEditorNow(): void {
+  useStore.setState({ editorOpen: false, editingId: null, confirmDiscard: false });
   emitEditorClosed();
 }
 

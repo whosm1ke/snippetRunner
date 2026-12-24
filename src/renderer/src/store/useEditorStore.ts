@@ -5,13 +5,17 @@
 // opens) — this store only tracks "is it open, and editing what."
 import { create } from 'zustand';
 import { emitEditorClosed } from '../lib/events';
+import { createCloseGuard } from './closeGuard';
 
 interface EditorState {
   open: boolean;
   editingId: string | null;
+  confirmDiscard: boolean; // asked to close with unsaved edits — EditorModal.tsx shows the question
 }
 
-const useStore = create<EditorState>(() => ({ open: false, editingId: null }));
+const useStore = create<EditorState>(() => ({ open: false, editingId: null, confirmDiscard: false }));
+
+export const editorGuard = createCloseGuard();
 
 export function useEditorStore(): EditorState {
   return useStore();
@@ -19,11 +23,22 @@ export function useEditorStore(): EditorState {
 
 /** Pass null to open in "new snippet" mode, or a snippet to edit it. */
 export function openModal(snippetToEdit: { id: string } | null): void {
-  useStore.setState({ open: true, editingId: snippetToEdit ? snippetToEdit.id : null });
+  useStore.setState({ open: true, editingId: snippetToEdit ? snippetToEdit.id : null, confirmDiscard: false });
 }
 
+/** Cancel, Escape, a click outside: closes, unless that would lose something typed — then it asks first. */
 export function closeModal(): void {
-  useStore.setState({ open: false, editingId: null });
+  if (editorGuard.hasUnsavedEdits()) useStore.setState({ confirmDiscard: true });
+  else closeEditorNow();
+}
+
+export function keepEditing(): void {
+  useStore.setState({ confirmDiscard: false });
+}
+
+/** Closes without asking — after a save, or once the user chose to discard. */
+export function closeEditorNow(): void {
+  useStore.setState({ open: false, editingId: null, confirmDiscard: false });
   emitEditorClosed();
 }
 
