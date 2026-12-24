@@ -32,10 +32,10 @@ export function computeNextRun(schedule: ScheduleConfig | null, now: Date = new 
     const todaySlot = slotOn(now.getDate());
     if (now < todaySlot) return todaySlot;
     // The same rule as the scheduler's own (isScheduleDue in main/scheduler.ts):
-    // today's slot is done with if it ran, or if the schedule was only switched
-    // on after it. Otherwise it was missed, and is caught up at the next tick.
-    const { lastRunAt, activeFrom } = schedule as ScheduleConfig & { activeFrom?: string | null };
-    const handled = [lastRunAt, activeFrom].some((at) => at && new Date(at) >= todaySlot);
+    // today's slot is done with if lastRunAt is at or past it. Main also stores
+    // the slot there when a schedule is switched on after it, so that one waits
+    // for tomorrow. Otherwise it was missed, and is caught up at the next tick.
+    const handled = schedule.lastRunAt !== null && new Date(schedule.lastRunAt) >= todaySlot;
     return handled ? slotOn(now.getDate() + 1) : now;
   }
 

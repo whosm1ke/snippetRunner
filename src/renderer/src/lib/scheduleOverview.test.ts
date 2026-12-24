@@ -16,6 +16,7 @@ describe('computeNextRun for a daily schedule', () => {
     expect(computeNextRun(daily({ lastRunAt: at(23, 9, 1).toISOString() }), at(24, 15))).toEqual(at(24, 15));
   });
   it('is tomorrow when it was switched on after the time', () => {
-    expect(computeNextRun(daily({ activeFrom: at(24, 14).toISOString() }), at(24, 15))).toEqual(at(25, 9));
+    // Main stores today's slot as the last run in that case.
+    expect(computeNextRun(daily({ lastRunAt: at(24, 9).toISOString() }), at(24, 15))).toEqual(at(25, 9));
   });
 });
