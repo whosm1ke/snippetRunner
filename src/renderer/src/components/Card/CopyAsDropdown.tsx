@@ -1,5 +1,6 @@
 // CopyAsDropdown.tsx — the "Copy as…" dropdown opened from a card's copy-
-// caret button. Ported from lib/menus.ts's toggleCopyDropdown() (deleted) onto @radix-ui/react-dropdown-menu: open/close-on-
+// caret button. Ported from lib/menus.ts's toggleCopyDropdown() (deleted)
+// onto @radix-ui/react-dropdown-menu: open/close-on-
 // retrigger, outside-click, and Escape dismissal all come from the
 // primitive now instead of hand-rolled viewport-clamping math and a
 // document-level click listener.

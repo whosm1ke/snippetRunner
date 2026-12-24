@@ -22,6 +22,7 @@ import { CopyAsDropdown } from './CopyAsDropdown';
 import { openModal } from '../../store/useEditorStore';
 import { openDetails } from '../../store/useDetailsStore';
 import { groupsForSnippet } from '../../store/useGroupsStore';
+import { useUiStore } from '../../store/useUiStore';
 import {
   stopBackground,
   restartBackground,
@@ -67,6 +68,11 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
     id: snippet.id,
     disabled: !reorderable,
   });
+
+  // dnd-kit measures and moves in window pixels, but this card sits inside
+  // the scaled .app-shell, where a translate of 100px covers 100px × scale.
+  const uiScale = useUiStore((s) => s.uiScale) / 100;
+  const dragTransform = transform && { ...transform, x: transform.x / uiScale, y: transform.y / uiScale };
 
   const isProcessCard = showsProcess(snippet);
   // After "Run as a background process" was switched off, the stopped
@@ -123,7 +129,7 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
         (isDragging ? ' dragging' : '') +
         (dropIndicator === 'before' ? ' drag-over-top' : dropIndicator === 'after' ? ' drag-over-bottom' : '')
       }
-      style={{ transform: CSS.Transform.toString(transform), transition }}
+      style={{ transform: CSS.Transform.toString(dragTransform), transition }}
       data-index={index}
       data-snippet-id={snippet.id}
       onClick={() => onSelectCard(index)}
@@ -289,7 +295,7 @@ export function Card({ snippet, index, reorderable, selected, selectMode, select
         {isProcessCard ? (
           <>
             <button ref={startStopBtnRef} type="button" className="btn btn-small btn-primary bg-startstop-btn" onClick={(e) => { e.stopPropagation(); void (isProcessRunning(snippet.id) ? stopBackground(snippet) : runFromCard(snippet)); }}>
-              {/* Overwritten imperatively by processEngine.ts's syncCardBackgroundUI as soon as this snippet's live status is known (see the useEffect above) — this is just the pre-sync initial paint. */}
+              {/* Overwritten imperatively by processEngine.ts's syncCardBackgroundUI as soon as this snippet's live status is known (see the layout effect above) — this is just the pre-sync initial paint. */}
               <Play size={13} fill="currentColor" stroke="none" />
               <span>Start</span>
             </button>

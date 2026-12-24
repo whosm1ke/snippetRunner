@@ -1,6 +1,6 @@
 // CardContextMenu.tsx — the right-click context menu for a snippet card.
-// Ported from lib/menus.ts's showContextMenu() (deleted). Built on @radix-ui/react-context-menu
-// instead of a document.body-appended <div>: real keyboard nav/typeahead,
+// Ported from lib/menus.ts's showContextMenu() (deleted). Built on
+// @radix-ui/react-context-menu instead of a document.body-appended <div>: real keyboard nav/typeahead,
 // automatic viewport-collision positioning, and Escape/outside-click
 // dismissal all come from the primitive instead of hand-rolled clamping math
 // and a document-level click listener.
