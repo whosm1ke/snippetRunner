@@ -22,6 +22,7 @@ import { z } from 'zod';
 import { newId } from '../id';
 import { VALID_SHELLS, type ShellType } from './shell';
 import { ParamValuesSchema, sanitizeParamValues } from './paramValues';
+import { SNIPPET_LIMITS } from '../snippetLimits';
 
 // ---------- EnvVar ----------
 
@@ -40,11 +41,11 @@ export const EnvVarListSchema = z
     if (!Array.isArray(env)) return null;
     const cleaned = env
       .map((e) => ({
-        key: String((e && (e as Record<string, unknown>).key) ?? '').trim().slice(0, 100),
-        value: String((e && (e as Record<string, unknown>).value) ?? '').slice(0, 2000),
+        key: String((e && (e as Record<string, unknown>).key) ?? '').trim().slice(0, SNIPPET_LIMITS.envKey),
+        value: String((e && (e as Record<string, unknown>).value) ?? '').slice(0, SNIPPET_LIMITS.envValue),
       }))
       .filter((e) => e.key)
-      .slice(0, 20);
+      .slice(0, SNIPPET_LIMITS.env);
     return cleaned.length ? cleaned : null;
   })
   .pipe(EnvVarListOutputSchema);
@@ -67,10 +68,10 @@ export const CaptureListSchema = z
     const cleaned = raw
       .map((c) => ({
         variable: String((c && (c as Record<string, unknown>).variable) ?? '').trim().slice(0, 100),
-        pattern: String((c && (c as Record<string, unknown>).pattern) ?? '').slice(0, 500),
+        pattern: String((c && (c as Record<string, unknown>).pattern) ?? '').slice(0, SNIPPET_LIMITS.capturePattern),
       }))
       .filter((c) => c.variable && c.pattern)
-      .slice(0, 10);
+      .slice(0, SNIPPET_LIMITS.captures);
     return cleaned.length ? cleaned : null;
   })
   .pipe(CaptureListOutputSchema);
@@ -176,6 +177,18 @@ export const ScheduleSchema = z
 
 // ---------- Snippet ----------
 
+const characters = new Intl.Segmenter();
+
+/** The first characters of `text` that fit into `max` UTF-16 units, never half of one: a family emoji alone is 11 units, and a plain slice() turns it into another picture. The first character is always kept. */
+function wholeCharacters(text: string, max: number): string {
+  let result = '';
+  for (const { segment } of characters.segment(text)) {
+    if (result && result.length + segment.length > max) break;
+    result += segment;
+  }
+  return result.slice(0, 64); // a "character" can carry any number of combining marks
+}
+
 const SnippetOutputSchema = z.object({
   id: z.string(),
   name: z.string(), // <=200 chars
@@ -189,7 +202,7 @@ const SnippetOutputSchema = z.object({
   elevated: z.boolean(), // PowerShell only — runShellCommand errors for every other shell
   steps: z.array(z.string()).nullable(), // each <=5000 chars, max 20 steps; null (not []) when empty
   stdin: z.string().nullable(), // <=5000 chars — single-command only, sequences don't support stdin
-  icon: z.string().nullable(), // <=8 chars
+  icon: z.string().nullable(), // <=8 UTF-16 units, or one longer emoji
   notes: z.string().nullable(), // <=2000 chars
   env: EnvVarListOutputSchema, // max 20 entries
   expect: ExpectOutputSchema,
@@ -221,23 +234,23 @@ export const SnippetSchema = z
   .transform((raw) => {
     const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     const steps = Array.isArray(s.steps)
-      ? (s.steps as unknown[]).map((step) => String(step).slice(0, 5000)).slice(0, 20).filter(Boolean)
+      ? (s.steps as unknown[]).map((step) => String(step).slice(0, SNIPPET_LIMITS.command)).slice(0, SNIPPET_LIMITS.steps).filter(Boolean)
       : null;
     return {
       id: String(s.id ?? newId('snip')),
       name: String(s.name ?? '').slice(0, 200),
       tag: String(s.tag ?? 'misc').slice(0, 50),
-      command: String(s.command ?? '').slice(0, 5000),
+      command: String(s.command ?? '').slice(0, SNIPPET_LIMITS.command),
       pinned: Boolean(s.pinned),
       runCount: Number.isFinite(s.runCount) ? (s.runCount as number) : 0,
       lastRunAt: s.lastRunAt ? String(s.lastRunAt) : null,
-      cwd: s.cwd ? String(s.cwd).slice(0, 1000) : null,
+      cwd: s.cwd ? String(s.cwd).slice(0, SNIPPET_LIMITS.cwd) : null,
       shell: (VALID_SHELLS as readonly string[]).includes(s.shell as string) ? (s.shell as ShellType) : 'powershell',
       elevated: Boolean(s.elevated),
       steps: steps && steps.length > 0 ? steps : null,
-      stdin: s.stdin ? String(s.stdin).slice(0, 5000) : null,
-      icon: s.icon ? String(s.icon).slice(0, 8) : null,
-      notes: s.notes ? String(s.notes).slice(0, 2000) : null,
+      stdin: s.stdin ? String(s.stdin).slice(0, SNIPPET_LIMITS.stdin) : null,
+      icon: s.icon ? wholeCharacters(String(s.icon), 8) : null,
+      notes: s.notes ? String(s.notes).slice(0, SNIPPET_LIMITS.notes) : null,
       env: EnvVarListSchema.parse(s.env),
       expect: ExpectSchema.parse(s.expect),
       runAfterThis: s.runAfterThis ? String(s.runAfterThis) : null,

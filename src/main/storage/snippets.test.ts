@@ -2,8 +2,10 @@
 // single source of truth (CLAUDE.md). Pins down exact defaults and edge
 // cases so a future refactor can't silently change what a hand-edited or
 // older-schema snippets.json gets normalized into.
-import { describe, it, expect } from 'vitest';
-import { sanitizeSnippet, VALID_SHELLS } from './snippets';
+import fs from 'node:fs';
+import { app } from 'electron';
+import { afterAll, describe, it, expect } from 'vitest';
+import { sanitizeSnippet, readSnippets, saveSnippetsFromWindow, writeSnippets, VALID_SHELLS } from './snippets';
 
 describe('sanitizeSnippet', () => {
   it('backfills every field with documented defaults for a minimal input', () => {
@@ -88,9 +90,35 @@ describe('sanitizeSnippet', () => {
     expect(sanitizeSnippet({ schedule: { enabled: true, type: 'cron' } }).schedule?.cronExpr).toBe('*/15 * * * *');
   });
 
+  it('keeps a long emoji icon whole, and still caps ordinary text', () => {
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}';
+    expect(sanitizeSnippet({ icon: family }).icon).toBe(family);
+    expect(sanitizeSnippet({ icon: 'abcdefghijkl' }).icon).toBe('abcdefgh');
+  });
+
   it('re-sanitizing an already-sanitized snippet is idempotent', () => {
     const once = sanitizeSnippet({ name: 'Idempotent', shell: 'cmd', steps: ['a', 'b'], env: [{ key: 'K', value: 'v' }] });
     const twice = sanitizeSnippet(once as unknown as Record<string, unknown>);
     expect(twice).toEqual(once);
+  });
+});
+
+describe('saveSnippetsFromWindow', () => {
+  const dir = app.getPath('userData');
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it('refuses a value too long to keep whole and says which, leaving the file alone', () => {
+    writeSnippets([{ id: 'a', name: 'Deploy', command: 'x' }]);
+    const save = (more: object) => () => saveSnippetsFromWindow([{ id: 'a', name: 'Deploy', command: 'x', ...more }]);
+    expect(save({ command: 'x'.repeat(5001) })).toThrow('"Deploy" was not saved. The command is 5,001 characters long, and the limit is 5,000.');
+    expect(save({ steps: ['a', 'x'.repeat(5001)] })).toThrow(/Step 2 is 5,001 characters/);
+    expect(save({ steps: Array.from({ length: 21 }, () => 'a') })).toThrow('There are 21 steps, and the limit is 20.');
+    expect(save({ env: [{ key: 'K', value: 'x'.repeat(2001) }] })).toThrow(/environment variable K is 2,001/);
+    expect(readSnippets()[0].command).toBe('x');
+  });
+
+  it('does not mind that the steps of a sequence are longer than one command together', () => {
+    const steps = ['a'.repeat(4000), 'b'.repeat(4000)];
+    expect(saveSnippetsFromWindow([{ id: 'a', name: 'n', command: steps.join('\n'), steps }])[0].steps).toEqual(steps);
   });
 });

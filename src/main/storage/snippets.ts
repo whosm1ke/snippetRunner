@@ -13,6 +13,7 @@ import { keepInventedIds } from './ids';
 import { mergeRunStats } from './run-stats';
 import type { Snippet } from '@shared/types';
 import { SnippetSchema, VALID_SHELLS } from '@shared/types';
+import { findOverlongField } from '@shared/snippetLimits';
 
 export { VALID_SHELLS };
 
@@ -211,9 +212,13 @@ export function updateSnippets(mutate: (snippets: Snippet[]) => Snippet[] | null
   return saved;
 }
 
-/** Saves the window's whole edited list, keeping newer run stats that the main process wrote since the window last loaded it. */
+/** Saves the window's whole edited list, keeping newer run stats that the main process wrote since the window last loaded it. Refuses a list with a field too long to keep whole: the sanitizer would cut it, and half a command is a different command. */
 export function saveSnippetsFromWindow(snippets: unknown): Snippet[] {
   if (!Array.isArray(snippets)) throw new Error('Snippets payload must be an array.');
+  for (const snippet of snippets) {
+    const tooLong = findOverlongField(snippet);
+    if (tooLong) throw new Error(`"${String((snippet as { name?: unknown }).name ?? '').slice(0, 60)}" was not saved. ${tooLong}`);
+  }
   return writeSnippets(mergeRunStats(snippets.map(sanitizeSnippet), readSnippets()));
 }
 
