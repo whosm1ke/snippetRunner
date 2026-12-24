@@ -48,11 +48,6 @@ function emptyMessage(): string {
   return 'No snippets match your search.';
 }
 
-/** Forces a redraw without re-deriving state.filtered — for a selection-only change (arrow keys, click, favorites). Same name/contract as the original export so keyboard.js/favorites.js keep working via the shim. */
-export function updateSelectionStyles(): void {
-  bumpSnippetsVersion();
-}
-
 function GroupHeader({ tag, count }: { tag: string; count: number }) {
   const items = (state.filtered as Snippet[]).filter((s) => s.tag.toLowerCase() === tag);
   return (
@@ -93,20 +88,21 @@ export function SnippetList() {
   const [overId, setOverId] = useState<string | null>(null);
 
   function handleDragStart(event: DragStartEvent) {
+    state.dragging = true;
     setActiveId(String(event.active.id));
   }
   function handleDragOver(event: DragOverEvent) {
     setOverId(event.over ? String(event.over.id) : null);
   }
   function handleDragCancel() {
+    state.dragging = false;
     setActiveId(null);
     setOverId(null);
   }
 
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
-    setActiveId(null);
-    setOverId(null);
+    handleDragCancel();
     if (over) void moveSnippet(String(active.id), String(over.id));
   }
 

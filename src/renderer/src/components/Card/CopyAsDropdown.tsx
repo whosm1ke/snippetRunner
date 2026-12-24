@@ -1,6 +1,5 @@
 // CopyAsDropdown.tsx — the "Copy as…" dropdown opened from a card's copy-
-// caret button. Ported from lib/menus.ts's toggleCopyDropdown() (deleted —
-// see menuState.ts) onto @radix-ui/react-dropdown-menu: open/close-on-
+// caret button. Ported from lib/menus.ts's toggleCopyDropdown() (deleted) onto @radix-ui/react-dropdown-menu: open/close-on-
 // retrigger, outside-click, and Escape dismissal all come from the
 // primitive now instead of hand-rolled viewport-clamping math and a
 // document-level click listener.
@@ -9,15 +8,14 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { Snippet } from '@shared/types';
 import { runnableTextOf } from '../../lib/utils';
 import { showToast } from '../../lib/toast';
-import { setCopyDropdownOpen } from '../../lib/menuState';
 
 export function CopyAsDropdown({ snippet, children }: { snippet: Snippet; children: ReactNode }) {
   return (
-    <DropdownMenu.Root onOpenChange={setCopyDropdownOpen}>
+    <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>{children}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         {/* `static` for the same reason as in CardContextMenu.tsx: without it the menu of a card near the bottom opens past the window's edge. */}
-        <DropdownMenu.Content className="copy-dropdown" style={{ position: 'static' }} align="start" sideOffset={4} collisionPadding={6} onEscapeKeyDown={(e) => e.stopPropagation()}>
+        <DropdownMenu.Content className="copy-dropdown" style={{ position: 'static' }} align="start" sideOffset={4} collisionPadding={6}>
           <DropdownMenu.Item
             className="copy-dropdown-item"
             onSelect={async () => {

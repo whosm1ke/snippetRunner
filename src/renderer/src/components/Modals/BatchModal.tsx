@@ -109,19 +109,20 @@ function ConfigView() {
   const [overId, setOverId] = useState<string | null>(null);
 
   function handleDragStart(event: DragStartEvent) {
+    state.dragging = true;
     setActiveId(String(event.active.id));
   }
   function handleDragOver(event: DragOverEvent) {
     setOverId(event.over ? String(event.over.id) : null);
   }
   function handleDragCancel() {
+    state.dragging = false;
     setActiveId(null);
     setOverId(null);
   }
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
-    setActiveId(null);
-    setOverId(null);
+    handleDragCancel();
     if (!over || active.id === over.id) return;
     const fromIdx = order.findIndex((s) => s.id === active.id);
     const toIdx = order.findIndex((s) => s.id === over.id);

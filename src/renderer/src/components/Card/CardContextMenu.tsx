@@ -1,7 +1,5 @@
 // CardContextMenu.tsx — the right-click context menu for a snippet card.
-// Ported from lib/menus.ts's showContextMenu() (deleted — see menuState.ts's
-// header comment on the one thing that module needed to keep working:
-// keyboard.ts's Escape routing). Built on @radix-ui/react-context-menu
+// Ported from lib/menus.ts's showContextMenu() (deleted). Built on @radix-ui/react-context-menu
 // instead of a document.body-appended <div>: real keyboard nav/typeahead,
 // automatic viewport-collision positioning, and Escape/outside-click
 // dismissal all come from the primitive instead of hand-rolled clamping math
@@ -16,7 +14,6 @@ import { duplicateSnippet, togglePin } from '../../lib/snippetsStore';
 import { openModal } from '../../store/useEditorStore';
 import { openTemplateGenerator } from '../../store/useTemplateStore';
 import { runFromCard } from '../../lib/cardActions';
-import { setContextMenuOpen } from '../../lib/menuState';
 
 interface CardContextMenuProps {
   snippet: Snippet;
@@ -26,7 +23,7 @@ interface CardContextMenuProps {
 
 export function CardContextMenu({ snippet, onDelete, children }: CardContextMenuProps) {
   return (
-    <ContextMenu.Root onOpenChange={setContextMenuOpen}>
+    <ContextMenu.Root>
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
         {/* `static`: Radix positions a wrapper around this element and measures that wrapper to keep the menu inside the window. .context-menu's own `position: fixed` takes the menu out of the wrapper, which then measures 0×0. */}

@@ -27,6 +27,7 @@ export const state = {
   snippetsError: '',
   filtered: [] as Snippet[],
   selectedIndex: -1,
+  dragging: false, // a card or batch row is being moved — with the mouse or the keyboard; arrows, Enter and Escape belong to that
   activeTag: null as string | null,
   editingId: null as string | null, // null = "add" mode in the editor, otherwise the id being edited
 
